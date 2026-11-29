@@ -338,6 +338,28 @@
   background: linear-gradient(135deg, #a00000 0%, #b00000 100%);
 }
 
+/* Remove Restaurant Button */
+.remove-restaurant-btn {
+  display: block;
+  width: 100%;
+  padding: 12px 24px;
+  background: #fff;
+  color: #b00020;
+  border: 2px solid #b00020;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+  margin-top: -16px;
+  margin-bottom: 32px;
+}
+
+.remove-restaurant-btn:hover {
+  background: #b00020;
+  color: white;
+}
+
 /* Manual Edit View */
 .manual-edit-header {
   display: flex;

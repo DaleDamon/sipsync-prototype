@@ -531,6 +531,42 @@ function AdminPortal() {
     }
   };
 
+  const handleRemoveRestaurant = async () => {
+    if (!selectedRestaurant) return;
+    const name = restaurants.find(r => r.id === selectedRestaurant)?.name || 'this restaurant';
+    const confirmed = window.confirm(
+      `Remove "${name}" permanently?\n\nThis deletes the restaurant, its entire wine list (${wineCount} wines), and its upload history. This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/restaurants/${selectedRestaurant}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to remove restaurant');
+      }
+
+      setSuccessMsg(`Restaurant "${name}" removed.`);
+      setTimeout(() => setSuccessMsg(''), 5000);
+      setSelectedRestaurant(null);
+      setParsedWines(null);
+      setFilteredWines(null);
+      setCurrentView('dashboard');
+      fetchRestaurants();
+    } catch (err) {
+      console.error('Error removing restaurant:', err);
+      setError(err.message || 'Failed to remove restaurant. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Not logged in — show login
   if (!adminUser) {
     return <AdminLogin onAdminLogin={handleAdminLogin} />;
@@ -690,6 +726,13 @@ function AdminPortal() {
           <button className="edit-winelist-btn" onClick={handleManualEdit}>
             ✏️ Edit Wine List Manually
           </button>
+
+          {/* Remove Restaurant (super admin only) */}
+          {adminUser.role === 'superadmin' && (
+            <button className="remove-restaurant-btn" onClick={handleRemoveRestaurant}>
+              🗑️ Remove Restaurant
+            </button>
+          )}
 
           {/* Upload Methods */}
           <div className="upload-section">
