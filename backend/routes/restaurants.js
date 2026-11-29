@@ -4,6 +4,7 @@ const { db } = require('../firebase');
 const QRCode = require('qrcode');
 const { adminAuth } = require('../middleware/adminAuth');
 const geocoding = require('../services/geocoding');
+const { invalidateWineCache } = require('../utils/wineCache');
 
 console.log('[RESTAURANTS.JS] Module loaded');
 
@@ -259,6 +260,35 @@ router.put('/:restaurantId', adminAuth, async (req, res) => {
   } catch (error) {
     console.error('Error updating restaurant:', error);
     res.status(500).json({ error: 'Failed to update restaurant', message: error.message });
+  }
+});
+
+// DELETE /api/restaurants/:restaurantId - Remove restaurant and all its data (admin only)
+router.delete('/:restaurantId', adminAuth, async (req, res) => {
+  try {
+    const { restaurantId } = req.params;
+    const restaurantRef = db.collection('restaurants').doc(restaurantId);
+    const restaurantDoc = await restaurantRef.get();
+
+    if (!restaurantDoc.exists) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+
+    const { name } = restaurantDoc.data();
+
+    // recursiveDelete removes the document and everything under it
+    // (wines, uploadHistory, and any other subcollections)
+    await db.recursiveDelete(restaurantRef);
+    invalidateWineCache();
+
+    res.json({
+      message: 'Restaurant removed successfully',
+      restaurantId,
+      name
+    });
+  } catch (error) {
+    console.error('Error removing restaurant:', error);
+    res.status(500).json({ error: 'Failed to remove restaurant', message: error.message });
   }
 });
 
