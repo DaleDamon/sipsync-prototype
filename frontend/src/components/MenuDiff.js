@@ -6,7 +6,9 @@ function normalize(str) {
 }
 
 function wineKey(wine) {
-  return normalize(wine.producer) + '|' + normalize(wine.varietal) + '|' + normalize(wine.type);
+  // Vintage is part of a wine's identity: different years are different wines
+  // and must never match the same existing record.
+  return normalize(wine.producer) + '|' + normalize(wine.varietal) + '|' + normalize(wine.type) + '|' + normalize(String(wine.year || ''));
 }
 
 function getChangedFields(existing, incoming) {
