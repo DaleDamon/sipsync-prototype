@@ -359,37 +359,44 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, async (req, res) => {
       return res.status(400).json({ error: 'operations array is required' });
     }
 
-    const batch = db.batch();
     const winesRef = db.collection('restaurants').doc(restaurantId).collection('wines');
     let added = 0, updated = 0, deleted = 0;
 
-    for (const op of operations) {
-      if (op.action === 'add' && op.wine) {
-        const docRef = winesRef.doc();
-        batch.set(docRef, {
-          ...op.wine,
-          price: parseFloat(op.wine.price) || 0,
-          flavorProfile: op.wine.flavorProfile || [],
-          inventoryStatus: op.wine.inventoryStatus || 'available',
-          createdAt: new Date()
-        });
-        added++;
-      } else if (op.action === 'update' && op.wineId && op.wine) {
-        const docRef = winesRef.doc(op.wineId);
-        batch.update(docRef, {
-          ...op.wine,
-          price: parseFloat(op.wine.price) || 0,
-          updatedAt: new Date()
-        });
-        updated++;
-      } else if (op.action === 'delete' && op.wineId) {
-        const docRef = winesRef.doc(op.wineId);
-        batch.delete(docRef);
-        deleted++;
+    // Firestore batches cap at 500 writes. Commit the operations in chunks
+    // so large saves (e.g. a manual edit touching a 2,000-wine list) succeed
+    // instead of failing the whole batch. Counts accumulate across chunks;
+    // if a later chunk fails, earlier chunks stay committed and the error
+    // response reports that the save is partial via the server log.
+    const CHUNK_SIZE = 400;
+    for (let start = 0; start < operations.length; start += CHUNK_SIZE) {
+      const batch = db.batch();
+      for (const op of operations.slice(start, start + CHUNK_SIZE)) {
+        if (op.action === 'add' && op.wine) {
+          const docRef = winesRef.doc();
+          batch.set(docRef, {
+            ...op.wine,
+            price: parseFloat(op.wine.price) || 0,
+            flavorProfile: op.wine.flavorProfile || [],
+            inventoryStatus: op.wine.inventoryStatus || 'available',
+            createdAt: new Date()
+          });
+          added++;
+        } else if (op.action === 'update' && op.wineId && op.wine) {
+          const docRef = winesRef.doc(op.wineId);
+          batch.update(docRef, {
+            ...op.wine,
+            price: parseFloat(op.wine.price) || 0,
+            updatedAt: new Date()
+          });
+          updated++;
+        } else if (op.action === 'delete' && op.wineId) {
+          const docRef = winesRef.doc(op.wineId);
+          batch.delete(docRef);
+          deleted++;
+        }
       }
+      await batch.commit();
     }
-
-    await batch.commit();
     invalidateWineCache();
 
     // Keep wineCount on the restaurant document current so GET /restaurants skips subcollection queries

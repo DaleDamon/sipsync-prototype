@@ -443,34 +443,66 @@ function AdminPortal() {
     setLoading(true);
     setError('');
     try {
-      // Full replacement: delete all existing, then add all edited wines
-      const operations = [
-        // Delete all existing wines
-        ...existingWines.map(wine => ({
-          action: 'delete',
-          wineId: wine.wineId
-        })),
-        // Add all edited wines
-        ...wines.map(wine => ({
-          action: 'add',
-          wine: {
-            year: wine.year || '',
-            producer: wine.producer,
-            varietal: wine.varietal,
-            region: wine.region || '',
-            type: wine.type,
-            price: parseFloat(wine.price) || 0,
-            glassPrice: parseFloat(wine.glassPrice) > 0 ? parseFloat(wine.glassPrice) : null,
-            acidity: wine.acidity || 'medium',
-            tannins: wine.tannins || 'low',
-            bodyWeight: wine.bodyWeight || 'medium',
-            sweetnessLevel: wine.sweetnessLevel || 'dry',
-            flavorProfile: wine.flavorProfile || [],
-            inventoryStatus: 'available',
-            createdAt: new Date()
+      // Diff-based save: compare the edited list against the wines currently
+      // stored and push only the rows that were added, changed, or removed.
+      // (The previous full delete-all + re-add-all save produced 2x the wine
+      // count in writes, which exceeds Firestore's 500-write batch limit for
+      // any list over ~250 wines and made large lists unsavable.)
+      // Normalize a wine into the exact shape the batch endpoint persists, so
+      // the comparison covers every stored field and only real changes count.
+      const shapeWine = (wine) => ({
+        year: wine.year || '',
+        producer: wine.producer,
+        varietal: wine.varietal,
+        region: wine.region || '',
+        type: wine.type,
+        price: parseFloat(wine.price) || 0,
+        glassPrice: parseFloat(wine.glassPrice) > 0 ? parseFloat(wine.glassPrice) : null,
+        acidity: wine.acidity || 'medium',
+        tannins: wine.tannins || 'low',
+        bodyWeight: wine.bodyWeight || 'medium',
+        sweetnessLevel: wine.sweetnessLevel || 'dry',
+        flavorProfile: wine.flavorProfile || []
+      });
+      const sameWine = (a, b) => {
+        const sa = shapeWine(a);
+        const sb = shapeWine(b);
+        return Object.keys(sa).every(key =>
+          key === 'flavorProfile'
+            ? JSON.stringify([...sa[key]].sort()) === JSON.stringify([...sb[key]].sort())
+            : sa[key] === sb[key]
+        );
+      };
+
+      const existingById = new Map(existingWines.map(wine => [wine.wineId, wine]));
+      const keptIds = new Set();
+      const operations = [];
+
+      for (const wine of wines) {
+        if (wine.wineId && existingById.has(wine.wineId) && !keptIds.has(wine.wineId)) {
+          keptIds.add(wine.wineId);
+          if (!sameWine(existingById.get(wine.wineId), wine)) {
+            operations.push({ action: 'update', wineId: wine.wineId, wine: shapeWine(wine) });
           }
-        }))
-      ];
+        } else {
+          // New row, or a duplicated row reusing an existing wineId: add it
+          operations.push({ action: 'add', wine: shapeWine(wine) });
+        }
+      }
+      for (const wine of existingWines) {
+        if (!keptIds.has(wine.wineId)) {
+          operations.push({ action: 'delete', wineId: wine.wineId });
+        }
+      }
+
+      if (operations.length === 0) {
+        setSuccessMsg('No changes to save.');
+        setParsedWines(null);
+        setFilteredWines(null);
+        setCurrentView('dashboard');
+        setTimeout(() => setSuccessMsg(''), 5000);
+        return;
+      }
 
       const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
         method: 'POST',
@@ -499,7 +531,7 @@ function AdminPortal() {
           restaurantId: selectedRestaurant,
           uploadType: 'manual-edit',
           wineCount: wines.length,
-          summary: `Manual edit: ${result.added || wines.length} wines in list`
+          summary: `Manual edit: ${wines.length} wines in list (${result.added || 0} added, ${result.updated || 0} updated, ${result.deleted || 0} deleted)`
         })
       });
 
