@@ -34,6 +34,8 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [recommendations, setRecommendations] = useState([]);
   const [recsLoading, setRecsLoading] = useState(true);
   const [ratingModal, setRatingModal] = useState(null);
+  const [ratingError, setRatingError] = useState('');
+  const [ratingSaving, setRatingSaving] = useState(false);
   const [showAllPairings, setShowAllPairings] = useState(false);
   const [showAllRestaurants, setShowAllRestaurants] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -55,11 +57,12 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   }, [focusUnrated, loading]);
 
   const submitRating = async (rating) => {
-    if (!ratingModal) return;
+    if (!ratingModal || ratingSaving) return;
     const { historyId } = ratingModal;
-    setRatingModal(null);
+    setRatingError('');
+    setRatingSaving(true);
     try {
-      await fetch(`${API_URL}/pairings/rating`, {
+      const res = await fetch(`${API_URL}/pairings/rating`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -67,12 +70,19 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         },
         body: JSON.stringify({ userId: user.userId, pairingHistoryId: historyId, rating }),
       });
+      if (!res.ok) throw new Error(`Rating request failed (${res.status})`);
       setPairingHistory(prev => {
         const updated = prev.map(p => p.historyId === historyId ? { ...p, rating } : p);
         if (onUnratedCount) onUnratedCount(updated.filter(p => !p.rating).length);
         return updated;
       });
-    } catch (_) {}
+      setRatingModal(null);
+    } catch (_) {
+      // Keep the sheet open and say so — never show a failed rating as saved
+      setRatingError("Couldn't save your rating — check your connection and tap your rating again.");
+    } finally {
+      setRatingSaving(false);
+    }
   };
 
   const fetchRecommendations = async () => {
@@ -604,25 +614,26 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       </div>
 
       {ratingModal && (
-        <div className="rating-sheet-overlay" onClick={() => setRatingModal(null)}>
+        <div className="rating-sheet-overlay" onClick={() => { setRatingModal(null); setRatingError(''); }}>
           <div className="rating-sheet" onClick={e => e.stopPropagation()}>
             <p className="rating-sheet-wine">{ratingModal.wineName}</p>
             <p className="rating-sheet-prompt">How was it?</p>
+            {ratingError && <p className="rating-sheet-error">{ratingError}</p>}
             <div className="rating-sheet-buttons">
-              <button className="rating-btn rating-pass" onClick={() => submitRating('pass')}>
+              <button className="rating-btn rating-pass" disabled={ratingSaving} onClick={() => submitRating('pass')}>
                 <span className="rating-btn-label">Pass</span>
                 <span className="rating-btn-desc">Not for me</span>
               </button>
-              <button className="rating-btn rating-pour" onClick={() => submitRating('pour')}>
+              <button className="rating-btn rating-pour" disabled={ratingSaving} onClick={() => submitRating('pour')}>
                 <span className="rating-btn-label">Pour</span>
                 <span className="rating-btn-desc">Would order again</span>
               </button>
-              <button className="rating-btn rating-cellar" onClick={() => submitRating('cellar')}>
+              <button className="rating-btn rating-cellar" disabled={ratingSaving} onClick={() => submitRating('cellar')}>
                 <span className="rating-btn-label">Cellar</span>
                 <span className="rating-btn-desc">Absolutely loved it</span>
               </button>
             </div>
-            <button className="rating-skip" onClick={() => setRatingModal(null)}>cancel</button>
+            <button className="rating-skip" onClick={() => { setRatingModal(null); setRatingError(''); }}>cancel</button>
           </div>
         </div>
       )}

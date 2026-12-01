@@ -10,6 +10,7 @@ function WineQuiz({ user, onComplete }) {
   const [showResults, setShowResults] = useState(false);
   const [quizResult, setQuizResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const { trackEvent } = useEventTracker(user?.userId);
 
   useEffect(() => {
@@ -196,6 +197,7 @@ function WineQuiz({ user, onComplete }) {
 
   const submitQuiz = async (finalAnswers) => {
     setLoading(true);
+    setSubmitError('');
     try {
       const response = await fetch(`${API_URL}/auth/quiz/submit`, {
         method: 'POST',
@@ -216,11 +218,11 @@ function WineQuiz({ user, onComplete }) {
         setShowResults(true);
       } else {
         console.error('Quiz submission failed:', data.error);
-        alert('Failed to submit quiz. Please try again.');
+        setSubmitError('Failed to submit quiz. Please try again.');
       }
     } catch (error) {
       console.error('Error submitting quiz:', error);
-      alert('Error submitting quiz. Please try again.');
+      setSubmitError('Error submitting quiz. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -260,6 +262,8 @@ function WineQuiz({ user, onComplete }) {
         <div className="progress-bar" style={{ width: `${progressPercentage}%` }}></div>
         <p className="progress-text">Question {currentQuestion + 1} of {questions.length}</p>
       </div>
+
+      {submitError && <div className="quiz-submit-error">{submitError}</div>}
 
       <div className="quiz-content">
         <h3>{question.question}</h3>

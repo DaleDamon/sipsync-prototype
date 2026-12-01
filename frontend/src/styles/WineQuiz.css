@@ -232,3 +232,14 @@
     width: 100%;
   }
 }
+
+.quiz-submit-error {
+  background: #fdecea;
+  color: #b3261e;
+  border: 1px solid #f5c6c2;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  font-size: 14px;
+  text-align: center;
+}
