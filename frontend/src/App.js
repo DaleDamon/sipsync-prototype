@@ -28,7 +28,7 @@ function App() {
     const token = localStorage.getItem('sipsyncToken');
     const userId = localStorage.getItem('sipsyncUserId');
     if (token && userId) {
-      const userData = { userId, token, name: localStorage.getItem('sipsyncUserName') || '' };
+      const userData = { userId, token, name: localStorage.getItem('sipsyncUserName') || '', isPortalAdmin: localStorage.getItem('sipsyncIsPortalAdmin') === 'true' };
       setUser(userData);
 
       // Log session start
@@ -56,6 +56,10 @@ function App() {
       const response = await fetch(`${API_URL}/auth/user/${userId}`);
       if (response.ok) {
         const userData = await response.json();
+        if (userData.isPortalAdmin === true) {
+          localStorage.setItem('sipsyncIsPortalAdmin', 'true');
+          setUser(prev => (prev && !prev.isPortalAdmin ? { ...prev, isPortalAdmin: true } : prev));
+        }
         if (!userData.savedPreferences || userData.savedPreferences.length === 0) {
           setUserHasPreferences(false);
           setShowQuizPrompt(true);
@@ -73,6 +77,8 @@ function App() {
     localStorage.setItem('sipsyncToken', userData.token);
     localStorage.setItem('sipsyncUserId', userData.userId);
     if (userData.name) localStorage.setItem('sipsyncUserName', userData.name);
+    if (userData.isPortalAdmin) localStorage.setItem('sipsyncIsPortalAdmin', 'true');
+    else localStorage.removeItem('sipsyncIsPortalAdmin');
     logSession(userData.userId);
     checkUserPreferences(userData.userId);
     setCurrentScreen('discovery');
@@ -99,6 +105,7 @@ function App() {
     localStorage.removeItem('sipsyncToken');
     localStorage.removeItem('sipsyncUserId');
     localStorage.removeItem('sipsyncUserName');
+    localStorage.removeItem('sipsyncIsPortalAdmin');
     setCurrentScreen('auth');
   };
 
@@ -153,12 +160,14 @@ function App() {
             >
               Profile
             </button>
-            <button
-              className={`nav-btn ${!showQuiz && currentScreen === 'admin' ? 'active' : ''}`}
-              onClick={() => { setShowQuiz(false); setCurrentScreen('admin'); }}
-            >
-              Admin
-            </button>
+            {user?.isPortalAdmin && (
+              <button
+                className={`nav-btn ${!showQuiz && currentScreen === 'admin' ? 'active' : ''}`}
+                onClick={() => { setShowQuiz(false); setCurrentScreen('admin'); }}
+              >
+                Admin
+              </button>
+            )}
             <button className="nav-btn logout" onClick={handleLogout}>
               Logout
             </button>

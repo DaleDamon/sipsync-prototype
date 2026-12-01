@@ -26,6 +26,7 @@ function AuthScreen({ onLogin }) {
         onLogin({
           userId: data.userId,
           phoneNumber: data.phoneNumber,
+          isPortalAdmin: data.isPortalAdmin || false,
           token: data.token,
         });
       } else {
