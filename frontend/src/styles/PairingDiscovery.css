@@ -457,6 +457,12 @@
   margin-top: 6px;
 }
 
+.price-unit {
+  font-size: 0.65em;
+  font-weight: normal;
+  color: #777;
+}
+
 /* Results Section */
 .results-panel {
   background: white;

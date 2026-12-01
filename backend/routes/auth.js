@@ -47,13 +47,14 @@ router.post('/login', async (req, res) => {
     }
 
     const userId = phoneNumber;
+    const isPortalAdmin = userDoc.exists && userDoc.data().isPortalAdmin === true;
     const token = jwt.sign(
       { userId, phoneNumber },
       process.env.JWT_SECRET,
       { expiresIn: '30d' }
     );
 
-    res.json({ message: 'Logged in', token, userId, phoneNumber, name: resolvedName });
+    res.json({ message: 'Logged in', token, userId, phoneNumber, name: resolvedName, isPortalAdmin });
   } catch (error) {
     console.error('Error during login:', error);
     res.status(500).json({ error: 'Login failed' });

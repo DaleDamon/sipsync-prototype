@@ -855,8 +855,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                     </p>
                   )}
                   <p className="wine-type">{wine.type}</p>
-                  <p className="wine-price">${wine.price}</p>
-                  {wine.glassPrice && (
+                  {wine.price > 0 ? (
+                    <p className="wine-price">${wine.price}</p>
+                  ) : wine.glassPrice ? (
+                    <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
+                  ) : null}
+                  {wine.price > 0 && wine.glassPrice && (
                     <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
                   )}
 
@@ -1404,9 +1408,24 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                   </p>
                 )}
                 <p className="wine-type">{wine.type}</p>
-                <p className="wine-price">${wine.price}</p>
-                {wine.glassPrice && (
-                  <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
+                {preferences.btgOnly && wine.glassPrice ? (
+                  <>
+                    <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
+                    {wine.price > 0 && (
+                      <div className="btg-banner">🍾 Bottle: ${wine.price}</div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {wine.price > 0 ? (
+                      <p className="wine-price">${wine.price}</p>
+                    ) : wine.glassPrice ? (
+                      <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
+                    ) : null}
+                    {wine.price > 0 && wine.glassPrice && (
+                      <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
+                    )}
+                  </>
                 )}
                 <div className="wine-details">
                   <span className="detail">
