@@ -141,6 +141,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [searchPending, setSearchPending] = useState(false);
+  const searchRequestId = useRef(0);
 
   // Timestamp state
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -520,8 +523,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     // Don't search if less than 2 characters
     if (keyword.trim().length < 2) {
       setSearchResults([]);
+      setSearchError('');
+      setSearchPending(false);
       return;
     }
+
+    // A search is now pending — the UI must not claim "no wines found" until it settles
+    setSearchPending(true);
 
     // Debounce for 300ms
     searchDebounceTimer.current = setTimeout(() => {
@@ -535,9 +543,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       searchAbortController.current.abort();
     }
     searchAbortController.current = new AbortController();
+    const requestId = ++searchRequestId.current;
 
     setSearchLoading(true);
-    setError('');
+    setSearchError('');
 
     try {
       const response = await fetch(
@@ -549,15 +558,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       if (response.ok) {
         setSearchResults(data.results || []);
       } else {
-        setError(data.error || 'Search failed');
+        setSearchError(data.error || 'Search failed');
         setSearchResults([]);
       }
     } catch (err) {
       if (err.name === 'AbortError') return; // superseded by newer search — ignore
-      setError('Network error: ' + err.message);
+      setSearchError('Network error: ' + err.message);
       setSearchResults([]);
     } finally {
-      setSearchLoading(false);
+      // Only the latest request may clear the loading/pending flags — a
+      // superseded request settling must not flash the empty state
+      if (requestId === searchRequestId.current) {
+        setSearchLoading(false);
+        setSearchPending(false);
+      }
     }
   };
 
@@ -795,12 +809,25 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       return <p className="empty-state">Enter at least 2 characters to search across all restaurants</p>;
     }
 
+    if (searchResults.length === 0 && (searchLoading || searchPending)) {
+      return <p className="empty-state">Searching across all restaurants…</p>;
+    }
+
+    if (searchError && !searchLoading) {
+      return (
+        <div className="search-error-state">
+          <p className="empty-state">⚠️ Search failed — {searchError}</p>
+          <p className="empty-state-hint">Check your connection, then try your search again.</p>
+        </div>
+      );
+    }
+
     if (searchResults.length === 0 && !searchLoading) {
       return <p className="empty-state">No wines found matching "{searchKeyword}"</p>;
     }
 
     return (
-      <div className="restaurant-groups">
+      <div className={`restaurant-groups${searchLoading || searchPending ? ' results-loading' : ''}`}>
         {searchResults.map(restaurant => (
           <div key={restaurant.restaurantId} className="restaurant-group">
             <div className="restaurant-header">
@@ -1316,7 +1343,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           )}
         </div>
 
-        {loading && <p className="loading-indicator">Searching...</p>}
         {saveStatus === 'saved' && <p className="save-indicator">Preferences saved!</p>}
         </div>{/* end step-locked */}
       </div>
@@ -1358,8 +1384,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         {searchMode === 'matching' ? (
           <>
             <h3>Matching Wines</h3>
+            {loading && <p className="loading-indicator">Searching...</p>}
             {matches.length > 0 ? (
-          <div className="wine-list">
+          <div className={`wine-list${loading ? ' results-loading' : ''}`}>
             {matches.map((wine) => (
               <div key={wine.wineId} className="wine-card">
                 <div className="wine-header">

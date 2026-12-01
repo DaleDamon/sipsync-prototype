@@ -271,6 +271,12 @@
   margin: 0 0 18px;
 }
 
+.rating-sheet-error {
+  font-size: 13px;
+  color: #b3261e;
+  margin: 0 0 14px;
+}
+
 .rating-sheet-buttons {
   display: flex;
   flex-direction: row;

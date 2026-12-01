@@ -444,6 +444,19 @@
   font-size: 14px;
 }
 
+/* While fresh results load, stale results stay visible but clearly in flux */
+.results-loading {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.empty-state-hint {
+  text-align: center;
+  color: #777;
+  font-size: 13px;
+  margin-top: 6px;
+}
+
 /* Results Section */
 .results-panel {
   background: white;

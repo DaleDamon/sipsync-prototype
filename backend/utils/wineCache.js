@@ -42,6 +42,9 @@ async function getWineCache(db) {
   cache.wines = wines;
   cache.fetchedAt = Date.now();
   console.log(`[wineCache] Refreshed — ${wines.length} wines across ${Object.keys(restaurantMap).length} restaurants`);
+  if (wines.length < 1000) {
+    console.warn(`[wineCache] WARNING: refresh returned only ${wines.length} wines — cross-restaurant search results may be incomplete`);
+  }
 
   return cache;
 }

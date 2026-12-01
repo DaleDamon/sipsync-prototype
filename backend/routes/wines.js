@@ -219,6 +219,7 @@ router.get('/search', async (req, res) => {
         region: wine.region || '',
         type: wine.type || '',
         price: wine.price || 0,
+        glassPrice: wine.glassPrice || 0,
         acidity: wine.acidity || '',
         tannins: wine.tannins || '',
         bodyWeight: wine.bodyWeight || '',
