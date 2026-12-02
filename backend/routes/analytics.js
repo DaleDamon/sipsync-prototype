@@ -872,19 +872,20 @@ router.get('/engagement', adminAuth, async (req, res) => {
 
     const events = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // Funnel counts
+    // Funnel counts. The former 'wine_card_open' step was removed (H10):
+    // no code ever fired that event — wine cards have no open/expand
+    // interaction — so the step and its conversion math only ever read
+    // zero and misled every report built on them.
     const funnel = {
       restaurant_view: 0,
       filter_applied: 0,
       pairing_result_viewed: 0,
-      wine_card_open: 0,
     };
     // Unique users per funnel step
     const funnelUsers = {
       restaurant_view: new Set(),
       filter_applied: new Set(),
       pairing_result_viewed: new Set(),
-      wine_card_open: new Set(),
     };
     // Daily breakdown: { 'YYYY-MM-DD': { restaurant_view: n, ... } }
     const daily = {};
@@ -923,7 +924,7 @@ router.get('/engagement', adminAuth, async (req, res) => {
 
       // Daily breakdown
       const day = ts.toISOString().split('T')[0];
-      if (!daily[day]) daily[day] = { restaurant_view: 0, filter_applied: 0, pairing_result_viewed: 0, wine_card_open: 0 };
+      if (!daily[day]) daily[day] = { restaurant_view: 0, filter_applied: 0, pairing_result_viewed: 0 };
       if (daily[day][type] !== undefined) daily[day][type]++;
 
       // Peak hours
@@ -944,11 +945,10 @@ router.get('/engagement', adminAuth, async (req, res) => {
       // Per-restaurant conversion
       if (e.restaurantId) {
         if (!restaurantConversion[e.restaurantId]) {
-          restaurantConversion[e.restaurantId] = { views: 0, results: 0, opens: 0, saves: 0 };
+          restaurantConversion[e.restaurantId] = { views: 0, results: 0, saves: 0 };
         }
         if (type === 'restaurant_view')       restaurantConversion[e.restaurantId].views++;
         if (type === 'pairing_result_viewed') restaurantConversion[e.restaurantId].results++;
-        if (type === 'wine_card_open')        restaurantConversion[e.restaurantId].opens++;
       }
 
       // Filter dimensions
@@ -1039,7 +1039,6 @@ router.get('/engagement', adminAuth, async (req, res) => {
         name: restaurantNames[id] || id,
         views: c.views,
         results: c.results,
-        opens: c.opens,
         saves: c.saves,
         conversionRate: c.views > 0 ? Math.round((c.saves / c.views) * 1000) / 10 : 0,
       }))
@@ -1055,7 +1054,6 @@ router.get('/engagement', adminAuth, async (req, res) => {
         { step: 'Restaurant Viewed', count: funnel.restaurant_view, users: funnelUsers.restaurant_view.size },
         { step: 'Filters Applied', count: funnel.filter_applied, users: funnelUsers.filter_applied.size },
         { step: 'Results Viewed', count: funnel.pairing_result_viewed, users: funnelUsers.pairing_result_viewed.size },
-        { step: 'Wine Opened', count: funnel.wine_card_open, users: funnelUsers.wine_card_open.size },
         { step: 'Wine Saved', count: totalSaves, users: saveUsers.size },
       ],
       dailyActivity: dailyArray,
@@ -1130,7 +1128,6 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
       restaurant_view: 'Restaurant View',
       filter_applied: 'Filter Applied',
       pairing_result_viewed: 'Pairing Result Viewed',
-      wine_card_open: 'Wine Card Opened',
     };
 
     const headers = [

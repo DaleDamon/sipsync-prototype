@@ -644,7 +644,6 @@ export default function AdminAnalytics({ restaurantId, token }) {
                               { key: 'name', label: 'Restaurant' },
                               { key: 'views', label: 'Views' },
                               { key: 'results', label: 'Results Viewed' },
-                              { key: 'opens', label: 'Wine Opens' },
                               { key: 'saves', label: 'Saves' },
                               { key: 'conversionRate', label: 'Save Rate' },
                             ].map(col => (
@@ -668,7 +667,6 @@ export default function AdminAnalytics({ restaurantId, token }) {
                                 <td>{row.name}</td>
                                 <td>{row.views}</td>
                                 <td>{row.results}</td>
-                                <td>{row.opens}</td>
                                 <td>{row.saves}</td>
                                 <td style={{ fontWeight: 600, color: row.conversionRate < 5 ? '#c62828' : '#2e7d32' }}>
                                   {row.conversionRate}%
