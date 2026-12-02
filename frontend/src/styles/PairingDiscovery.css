@@ -1908,3 +1908,36 @@
   color: #b06a00;
   font-weight: 600;
 }
+
+/* Search controls (C5): by-the-glass chip, glass ceiling, price sort */
+.search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.btg-chip {
+  background: #fff;
+  color: #8b0000;
+  border: 1.5px solid #8b0000;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.btg-chip.active {
+  background: #8b0000;
+  color: #fff;
+}
+
+.search-select {
+  border: 1.5px solid #ccc;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 14px;
+  background: #fff;
+  color: #333;
+}
