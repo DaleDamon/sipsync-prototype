@@ -656,8 +656,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
   } catch (error) {
     console.error('Error submitting quiz:', error.message || error);
     res.status(500).json({
-      error: 'Failed to submit quiz',
-      details: error.message || 'Unknown error'
+      error: 'Failed to submit quiz'
     });
   }
 });
