@@ -1,14 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import '../styles/MenuDiff.css';
-
-function normalize(str) {
-  return (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-}
+import { wineIdentityKey } from '../utils/wineIdentity';
 
 function wineKey(wine) {
-  // Vintage is part of a wine's identity: different years are different wines
-  // and must never match the same existing record.
-  return normalize(wine.producer) + '|' + normalize(wine.varietal) + '|' + normalize(wine.type) + '|' + normalize(String(wine.year || ''));
+  // Shared wine identity (Batch A) — vintage is part of a wine's
+  // identity: different years are different wines and must never match
+  // the same existing record. See frontend/src/utils/wineIdentity.js.
+  return wineIdentityKey(wine);
 }
 
 function getChangedFields(existing, incoming) {
