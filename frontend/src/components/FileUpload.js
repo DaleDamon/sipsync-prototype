@@ -163,7 +163,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
     // Small delay so user sees success message
     await new Promise(resolve => setTimeout(resolve, 800));
 
-    onWinesParsed(data.wines);
+    onWinesParsed(data.wines, null, data.accounting);
   };
 
   const processImages = async () => {
@@ -195,7 +195,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
 
     await new Promise(resolve => setTimeout(resolve, 800));
 
-    onWinesParsed(data.wines, data.storedPaths);
+    onWinesParsed(data.wines, data.storedPaths, data.accounting);
   };
 
   const canProcess = () => {

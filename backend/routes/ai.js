@@ -254,7 +254,10 @@ async function detectPricingStructure(image) {
 }
 
 // Parse a batch of images/documents through Claude Vision
-async function parseImageBatch(imageGroup, label, structureContext = '') {
+// stats (optional, H5 parse accounting): when the AI response for a page
+// cannot be parsed even after repair, that page's wines would otherwise
+// vanish silently — count it so the caller can surface the loss.
+async function parseImageBatch(imageGroup, label, structureContext = '', stats = null) {
   const content = [];
 
   imageGroup.forEach((img, i) => {
@@ -323,6 +326,7 @@ async function parseImageBatch(imageGroup, label, structureContext = '') {
     const repaired = repairJSONArray(responseText);
     if (repaired) return repaired;
     console.warn(`[AI] ${label}: no parseable JSON in response (${responseText.length} chars) — returning empty array`);
+    if (stats) stats.unparseablePages = (stats.unparseablePages || 0) + 1;
     return [];
   }
 }
@@ -493,7 +497,14 @@ router.post('/parse-csv', adminAuth, async (req, res) => {
     res.json({
       wines: enrichedWines,
       count: enrichedWines.length,
-      model: 'claude-sonnet-4-6'
+      model: 'claude-sonnet-4-6',
+      // H5 parse accounting: rows the enrichment dropped are visible.
+      accounting: {
+        submitted: wines.length,
+        returned: enrichedWines.length,
+        dropped: wines.length - enrichedWines.length,
+        final: enrichedWines.length
+      }
     });
   } catch (error) {
     console.error('[AI] Error processing CSV:', error);
@@ -578,16 +589,17 @@ router.post('/parse-menu', adminAuth, async (req, res) => {
 
     // Process all content in memory-bounded chunks
     const allWines = [];
+    const parseStats = { unparseablePages: 0 };
 
     // Process regular images first (usually just 1-3)
     if (nonPdfImages.length === 1 && totalPages === 1) {
-      const wines = await parseImageBatch(nonPdfImages, 'page 1/1');
+      const wines = await parseImageBatch(nonPdfImages, 'page 1/1', '', parseStats);
       allWines.push(...wines);
     } else if (nonPdfImages.length > 0) {
       const results = await processWithConcurrency(
         nonPdfImages,
         CHUNK_SIZE,
-        (img, idx) => parseImageBatch([img], `image ${idx + 1}/${totalPages}`, structureContext)
+        (img, idx) => parseImageBatch([img], `image ${idx + 1}/${totalPages}`, structureContext, parseStats)
       );
       allWines.push(...results.flat());
     }
@@ -602,7 +614,7 @@ router.post('/parse-menu', adminAuth, async (req, res) => {
         const results = await processWithConcurrency(
           chunkPages,
           CHUNK_SIZE,
-          (img, idx) => parseImageBatch([img], `page ${pageOffset + start + idx + 1}/${totalPages}`, structureContext)
+          (img, idx) => parseImageBatch([img], `page ${pageOffset + start + idx + 1}/${totalPages}`, structureContext, parseStats)
         );
         allWines.push(...results.flat());
         // chunkPages goes out of scope here — GC can reclaim the memory
@@ -610,20 +622,32 @@ router.post('/parse-menu', adminAuth, async (req, res) => {
       pageOffset += pdf.pageCount;
     }
 
-    let parsedWines = allWines;
+    // H5 parse accounting: count the wines at each stage where rows can
+    // silently disappear, so the review screen can show exactly what the
+    // parser extracted, dropped, and merged — nothing vanishes invisibly.
+    const extractedCount = allWines.length;
+    let parsedWines = sanitizeWines(allWines);
+    const droppedNoPrice = extractedCount - parsedWines.length;
+    parsedWines = deduplicateWines(parsedWines);
+    const duplicatesMerged = extractedCount - droppedNoPrice - parsedWines.length;
 
     const storedPaths = await storagePromise;
 
-    console.log(`[AI] Total wines parsed: ${parsedWines.length}`);
-    parsedWines = sanitizeWines(parsedWines);
-    parsedWines = deduplicateWines(parsedWines);
-    console.log(`[AI] Successfully parsed ${parsedWines.length} wines from menu images`);
+    console.log(`[AI] Successfully parsed ${parsedWines.length} wines from menu images (extracted ${extractedCount}, droppedNoPrice ${droppedNoPrice}, duplicatesMerged ${duplicatesMerged}, unparseablePages ${parseStats.unparseablePages})`);
 
     res.json({
       wines: parsedWines,
       count: parsedWines.length,
       model: 'claude-sonnet-4-6',
-      pagesProcessed: images.length,
+      pagesProcessed: totalPages,
+      accounting: {
+        pagesProcessed: totalPages,
+        unparseablePages: parseStats.unparseablePages,
+        extracted: extractedCount,
+        droppedNoPrice,
+        duplicatesMerged,
+        final: parsedWines.length
+      },
       storedPaths: storedPaths.length > 0 ? storedPaths : undefined
     });
   } catch (error) {
