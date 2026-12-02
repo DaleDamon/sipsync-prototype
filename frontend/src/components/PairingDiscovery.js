@@ -144,6 +144,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [searchError, setSearchError] = useState('');
   const [searchPending, setSearchPending] = useState(false);
   const searchRequestId = useRef(0);
+  // Pagination (Phase 1.2): first page of 100 wines, then "Show more"
+  const SEARCH_PAGE_SIZE = 100;
+  const [searchTotal, setSearchTotal] = useState(0);
+  const [searchShown, setSearchShown] = useState(0);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+  const [searchMoreError, setSearchMoreError] = useState('');
+  const searchFetchedTerm = useRef('');
 
   // Timestamp state
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -527,6 +534,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       setSearchResults([]);
       setSearchError('');
       setSearchPending(false);
+      setSearchTotal(0);
+      setSearchShown(0);
+      setSearchMoreError('');
+      searchFetchedTerm.current = '';
       return;
     }
 
@@ -549,19 +560,27 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
 
     setSearchLoading(true);
     setSearchError('');
+    setSearchLoadingMore(false);
+    setSearchMoreError('');
 
     try {
       const response = await fetch(
-        `${API_URL}/wines/search?keyword=${encodeURIComponent(keyword)}`,
+        `${API_URL}/wines/search?keyword=${encodeURIComponent(keyword)}&limit=${SEARCH_PAGE_SIZE}&offset=0`,
         { signal: searchAbortController.current.signal }
       );
       const data = await response.json();
 
       if (response.ok) {
-        setSearchResults(data.results || []);
+        const groups = data.results || [];
+        setSearchResults(groups);
+        setSearchTotal(data.totalWines || 0);
+        setSearchShown(groups.reduce((n, g) => n + g.wines.length, 0));
+        searchFetchedTerm.current = keyword;
       } else {
         setSearchError(data.error || 'Search failed');
         setSearchResults([]);
+        setSearchTotal(0);
+        setSearchShown(0);
       }
     } catch (err) {
       if (err.name === 'AbortError') return; // superseded by newer search — ignore
@@ -573,6 +592,60 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       if (requestId === searchRequestId.current) {
         setSearchLoading(false);
         setSearchPending(false);
+      }
+    }
+  };
+
+  // Fetch the next page of search results and merge it into the groups
+  // already on screen (a restaurant can span pages — append its wines to
+  // the existing group rather than rendering the restaurant twice).
+  const loadMoreSearchResults = async () => {
+    const keyword = searchFetchedTerm.current;
+    if (!keyword || searchLoadingMore || searchShown >= searchTotal) return;
+
+    if (searchAbortController.current) {
+      searchAbortController.current.abort();
+    }
+    searchAbortController.current = new AbortController();
+    const requestId = ++searchRequestId.current;
+
+    setSearchLoadingMore(true);
+    setSearchMoreError('');
+
+    try {
+      const response = await fetch(
+        `${API_URL}/wines/search?keyword=${encodeURIComponent(keyword)}&limit=${SEARCH_PAGE_SIZE}&offset=${searchShown}`,
+        { signal: searchAbortController.current.signal }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Search failed');
+      if (requestId !== searchRequestId.current) return; // superseded by a newer search
+
+      const incoming = data.results || [];
+      const added = incoming.reduce((n, g) => n + g.wines.length, 0);
+      setSearchResults(prev => {
+        const merged = [...prev];
+        const indexById = {};
+        merged.forEach((g, i) => { indexById[g.restaurantId] = i; });
+        for (const group of incoming) {
+          if (indexById[group.restaurantId] !== undefined) {
+            const i = indexById[group.restaurantId];
+            merged[i] = { ...merged[i], wines: [...merged[i].wines, ...group.wines] };
+          } else {
+            indexById[group.restaurantId] = merged.length;
+            merged.push(group);
+          }
+        }
+        return merged;
+      });
+      setSearchShown(prev => prev + added);
+      if (data.totalWines) setSearchTotal(data.totalWines);
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      setSearchMoreError('Could not load more results — check your connection and try again.');
+    } finally {
+      if (requestId === searchRequestId.current) {
+        setSearchLoadingMore(false);
       }
     }
   };
@@ -912,6 +985,18 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
             </div>
           </div>
         ))}
+        {searchShown < searchTotal && (
+          <div className="search-show-more">
+            <button
+              className="show-more-btn"
+              onClick={loadMoreSearchResults}
+              disabled={searchLoadingMore}
+            >
+              {searchLoadingMore ? 'Loading…' : `Show more wines — ${searchShown} of ${searchTotal} shown`}
+            </button>
+            {searchMoreError && <p className="empty-state-hint">{searchMoreError}</p>}
+          </div>
+        )}
       </div>
     );
   };
