@@ -4,9 +4,13 @@ const { db } = require('../firebase');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
+const { rateLimit } = require('../middleware/rateLimit');
+
+// Rate limit for the admin login endpoint (Phase 0.5)
+const adminLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
 
 // POST /api/admin/login
-router.post('/login', async (req, res) => {
+router.post('/login', adminLoginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 

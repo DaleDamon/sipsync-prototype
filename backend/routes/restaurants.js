@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../firebase');
 const QRCode = require('qrcode');
-const { adminAuth } = require('../middleware/adminAuth');
+const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const geocoding = require('../services/geocoding');
 const { invalidateWineCache } = require('../utils/wineCache');
 
@@ -89,7 +89,7 @@ router.get('/:restaurantId/last-updated', async (req, res) => {
 });
 
 // NEW: POST /api/restaurants - Create restaurant with address and geocoding
-router.post('/', adminAuth, async (req, res) => {
+router.post('/', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { name, address, contact } = req.body;
 
@@ -184,7 +184,7 @@ router.get('/:restaurantId', async (req, res) => {
 });
 
 // Fourth: PUT /api/restaurants/:restaurantId - Update restaurant (address triggers re-geocoding)
-router.put('/:restaurantId', adminAuth, async (req, res) => {
+router.put('/:restaurantId', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId } = req.params;
     const { name, address, contact } = req.body;
@@ -264,7 +264,7 @@ router.put('/:restaurantId', adminAuth, async (req, res) => {
 });
 
 // DELETE /api/restaurants/:restaurantId - Remove restaurant and all its data (admin only)
-router.delete('/:restaurantId', adminAuth, async (req, res) => {
+router.delete('/:restaurantId', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId } = req.params;
     const restaurantRef = db.collection('restaurants').doc(restaurantId);

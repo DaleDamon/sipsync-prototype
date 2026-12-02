@@ -1,13 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const { db, admin } = require('../firebase');
-const { adminAuth } = require('../middleware/adminAuth');
+const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
 
 // POST /api/wines/restaurant/:restaurantId/add
 // Add a wine to a restaurant's wine list
-router.post('/restaurant/:restaurantId/add', async (req, res) => {
+router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId } = req.params;
     const {
@@ -351,7 +351,7 @@ router.get('/:wineId', async (req, res) => {
 
 // POST /api/wines/restaurant/:restaurantId/batch
 // Batch add/update/delete wines (admin only)
-router.post('/restaurant/:restaurantId/batch', adminAuth, async (req, res) => {
+router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId } = req.params;
     const { operations } = req.body;

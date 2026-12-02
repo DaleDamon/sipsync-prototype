@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const { db } = require('../firebase');
+const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 
 // POST /api/food-items/restaurant/:restaurantId/add
 // Add a food item to a restaurant's menu
-router.post('/restaurant/:restaurantId/add', async (req, res) => {
+router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId } = req.params;
     const { name, description, category } = req.body;

@@ -352,7 +352,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     if (!user || !user.userId) return;
 
     try {
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`);
+      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+      });
       if (!response.ok) return;
 
       const data = await response.json();
@@ -460,7 +462,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       setSaveStatus('saving');
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({
           savedPreferences: [preferences],
         }),
@@ -498,7 +500,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     try {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({ customProfiles: updatedProfiles }),
       });
       if (!response.ok) throw new Error('Failed to save');
