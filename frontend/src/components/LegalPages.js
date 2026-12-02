@@ -24,8 +24,9 @@ export function AboutPage({ onBack }) {
       </p>
       <p>
         Menus change, so a list here can occasionally lag the printed one. Each
-        restaurant shows when its list was last updated, and lists that haven't been
-        verified in over 30 days are marked "Not recently verified."
+        restaurant shows when its menu was last synced with the restaurant's
+        published list, and lists that haven't been synced in over 30 days are
+        marked "Not synced recently."
       </p>
 
       <h3>What the match percentage means</h3>

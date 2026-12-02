@@ -211,8 +211,8 @@ function RestaurantMap({ onRestaurantSelect }) {
                       </p>
                       {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
                         <p className="list-updated">
-                          List updated {formatListDate(restaurant.lastUpdated)}
-                          {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not recently verified</span>}
+                          Menu synced {formatListDate(restaurant.lastUpdated)}
+                          {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not synced recently</span>}
                         </p>
                       )}
                       <button
@@ -249,8 +249,8 @@ function RestaurantMap({ onRestaurantSelect }) {
                     </p>
                     {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
                       <p className="list-updated">
-                        List updated {formatListDate(restaurant.lastUpdated)}
-                        {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not recently verified</span>}
+                        Menu synced {formatListDate(restaurant.lastUpdated)}
+                        {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not synced recently</span>}
                       </p>
                     )}
                   </div>

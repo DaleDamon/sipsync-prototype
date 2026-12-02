@@ -564,6 +564,31 @@ function AdminPortal() {
     }
   };
 
+  const handleMarkSynced = async () => {
+    if (!selectedRestaurant) return;
+    const name = restaurants.find(r => r.id === selectedRestaurant)?.name || 'this restaurant';
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/restaurants/${selectedRestaurant}/menu-sync`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to record menu sync');
+      }
+      setSuccessMsg(`"${name}" marked as menu synced — its published menu matches SipSync.`);
+      setTimeout(() => setSuccessMsg(''), 5000);
+      fetchRestaurants();
+    } catch (err) {
+      console.error('Error marking menu synced:', err);
+      setError(err.message || 'Failed to record menu sync. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleRemoveRestaurant = async () => {
     if (!selectedRestaurant) return;
     const name = restaurants.find(r => r.id === selectedRestaurant)?.name || 'this restaurant';
@@ -759,6 +784,14 @@ function AdminPortal() {
           <button className="edit-winelist-btn" onClick={handleManualEdit}>
             ✏️ Edit Wine List Manually
           </button>
+
+          {/* Mark Menu Synced (super admin only) — records that the published
+              menu was checked and matches; moves the user-facing sync date */}
+          {adminUser.role === 'superadmin' && (
+            <button className="edit-winelist-btn" onClick={handleMarkSynced}>
+              🔄 Mark Menu Synced (checked, no changes)
+            </button>
+          )}
 
           {/* Remove Restaurant (super admin only) */}
           {adminUser.role === 'superadmin' && (
