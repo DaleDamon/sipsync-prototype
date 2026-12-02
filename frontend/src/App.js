@@ -53,7 +53,9 @@ function App() {
   // Check if user has saved preferences
   const checkUserPreferences = async (userId) => {
     try {
-      const response = await fetch(`${API_URL}/auth/user/${userId}`);
+      const response = await fetch(`${API_URL}/auth/user/${userId}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+      });
       if (response.ok) {
         const userData = await response.json();
         if (userData.isPortalAdmin === true) {

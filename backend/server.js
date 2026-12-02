@@ -4,6 +4,8 @@ const bodyParser = require('body-parser');
 require('dotenv').config();
 
 const app = express();
+// Behind Render's proxy: use the forwarded client IP (needed for per-IP rate limits)
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
 // Middleware

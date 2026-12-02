@@ -87,7 +87,9 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
   const fetchRecommendations = async () => {
     try {
-      const res = await fetch(`${API_URL}/analytics/user/${user.userId}/recommendations`);
+      const res = await fetch(`${API_URL}/analytics/user/${user.userId}/recommendations`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+      });
       setRecommendations(res.ok ? await res.json() : []);
     } catch (_) {
       setRecommendations([]);
@@ -102,9 +104,15 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       setError('');
 
       const [userResponse, historyResponse, restaurantsResponse] = await Promise.all([
-        fetch(`${API_URL}/auth/user/${user.userId}`),
-        fetch(`${API_URL}/auth/user/${user.userId}/pairing-history?limit=50`),
-        fetch(`${API_URL}/auth/user/${user.userId}/visited-restaurants`),
+        fetch(`${API_URL}/auth/user/${user.userId}`, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+        }),
+        fetch(`${API_URL}/auth/user/${user.userId}/pairing-history?limit=50`, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+        }),
+        fetch(`${API_URL}/auth/user/${user.userId}/visited-restaurants`, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+        }),
       ]);
 
       const [userData, historyData, restaurantsData] = await Promise.all([
@@ -130,7 +138,9 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       }
 
       // Analytics is non-critical — fire and forget after main data loads
-      fetch(`${API_URL}/analytics/user/${user.userId}`)
+      fetch(`${API_URL}/analytics/user/${user.userId}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+      })
         .then(r => r.ok ? r.json() : null)
         .then(data => { if (data) setUserAnalytics(data); })
         .catch(() => {});
@@ -147,7 +157,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     try {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({ customProfiles: updated }),
       });
       if (!response.ok) throw new Error('Failed to delete');
@@ -165,7 +175,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     try {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({ customProfiles: updated }),
       });
       if (!response.ok) throw new Error('Failed to rename');
@@ -195,7 +205,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     try {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({
           quizProfile: newName,
           savedPreferences: [newPreferences],

@@ -313,6 +313,7 @@ router.get('/preference-trends', async (req, res) => {
 // ─────────────────────────────────────────────────────────
 
 const { adminAuth } = require('../middleware/adminAuth');
+const { userAuth } = require('../middleware/userAuth');
 const { FieldValue } = require('firebase-admin/firestore');
 
 function median(arr) {
@@ -641,7 +642,7 @@ router.get('/restaurant/:restaurantId/export.csv', adminAuth, async (req, res) =
 // ─────────────────────────────────────────────────────────
 
 // GET /api/analytics/user/:userId?from=&to=
-router.get('/user/:userId', async (req, res) => {
+router.get('/user/:userId', userAuth, async (req, res) => {
   try {
     const { userId } = req.params;
     const { from, to } = req.query;
@@ -1212,7 +1213,7 @@ function shuffle(arr) {
   return arr;
 }
 
-router.get('/user/:userId/recommendations', async (req, res) => {
+router.get('/user/:userId/recommendations', userAuth, async (req, res) => {
   try {
     const { userId } = req.params;
 
@@ -1295,7 +1296,7 @@ router.get('/user/:userId/recommendations', async (req, res) => {
 
 // GET /api/analytics/user/:userId/wine-origins
 // Returns enriched list: pairing history + region fetched live from wine docs
-router.get('/user/:userId/wine-origins', async (req, res) => {
+router.get('/user/:userId/wine-origins', userAuth, async (req, res) => {
   try {
     const { userId } = req.params;
 

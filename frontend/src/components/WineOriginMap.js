@@ -176,7 +176,9 @@ function WineOriginMap({ userId }) {
 
   useEffect(() => {
     if (!userId) return;
-    fetch(`${API_URL}/analytics/user/${userId}/wine-origins`)
+    fetch(`${API_URL}/analytics/user/${userId}/wine-origins`, {
+      headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+    })
       .then(r => {
         if (!r.ok) { setFetchFailed(true); return []; }
         return r.json();

@@ -3,6 +3,7 @@ const router = express.Router();
 const { db } = require('../firebase');
 const { getWineDisplayName, calculateMatchScore } = require('../utils/wineScoring');
 const { userAuth } = require('../middleware/userAuth');
+const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 
 // POST /api/pairings/find
 // Find wine matches based on user preferences
@@ -76,7 +77,7 @@ router.post('/find', async (req, res) => {
 
 // POST /api/pairings/add-food-pairing
 // Add a food pairing for a wine
-router.post('/add-food-pairing', async (req, res) => {
+router.post('/add-food-pairing', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId, wineId, foodItemId, pairingScore, pairingReason } = req.body;
 
