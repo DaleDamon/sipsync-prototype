@@ -20,6 +20,7 @@ function AdminPortal() {
   const [wineCount, setWineCount] = useState(0);
   const [uploadHistory, setUploadHistory] = useState([]);
   const [parsedWines, setParsedWines] = useState(null);
+  const [parseAccounting, setParseAccounting] = useState(null);
   const [pendingStoredPaths, setPendingStoredPaths] = useState(null);
   const [existingWines, setExistingWines] = useState([]);
   const [filteredWines, setFilteredWines] = useState(null);
@@ -125,11 +126,71 @@ function AdminPortal() {
     setCurrentView('upload');
   };
 
-  const handleWinesParsed = (wines, storedPaths) => {
+  const handleWinesParsed = (wines, storedPaths, accounting) => {
     setParsedWines(wines);
+    setParseAccounting(accounting || null);
     setPendingStoredPaths(storedPaths || null);
     // Always show review table first so admin can see confidence flags and edit values
     setCurrentView('review');
+  };
+
+  // H5: post-save verification — re-read the list that actually landed in
+  // the database and compare it against what was meant to be saved. The
+  // review screen has historically shown glass prices that the save then
+  // dropped, so a save is not trusted until the live list agrees.
+  const verifySavedList = async (expectedWines) => {
+    try {
+      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`);
+      if (!response.ok) {
+        return { ok: false, text: 'Saved, but verification could not re-read the live list — check the wine list before trusting this save.' };
+      }
+      const data = await response.json();
+      const actual = data.wines || [];
+      const problems = [];
+      if (actual.length !== expectedWines.length) {
+        problems.push(`the live list has ${actual.length} wines, expected ${expectedWines.length}`);
+      }
+      const keyOf = (w) => [w.year || '', w.producer || '', w.varietal || '']
+        .map(s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '')).join('|');
+      const actualByKey = new Map();
+      actual.forEach(w => {
+        const k = keyOf(w);
+        if (!actualByKey.has(k)) actualByKey.set(k, []);
+        actualByKey.get(k).push(w);
+      });
+      const missingGlass = [];
+      for (const w of expectedWines) {
+        if (parseFloat(w.glassPrice) > 0) {
+          const candidates = actualByKey.get(keyOf(w)) || [];
+          if (!candidates.some(a => parseFloat(a.glassPrice) > 0)) {
+            missingGlass.push(`${w.year ? w.year + ' ' : ''}${w.producer} ${w.varietal}`);
+          }
+        }
+      }
+      if (missingGlass.length > 0) {
+        problems.push(`${missingGlass.length} wine(s) lost their glass price: ${missingGlass.slice(0, 5).join('; ')}${missingGlass.length > 5 ? '…' : ''}`);
+      }
+      if (problems.length > 0) {
+        return { ok: false, text: `Saved, but verification found differences — ${problems.join('; ')}.` };
+      }
+      const glassCount = actual.filter(w => parseFloat(w.glassPrice) > 0).length;
+      return { ok: true, text: `Verified against the live list: ${actual.length} wines, ${glassCount} by the glass ✓.` };
+    } catch (err) {
+      console.error('Post-save verification failed:', err);
+      return { ok: false, text: 'Saved, but verification could not re-read the live list — check the wine list before trusting this save.' };
+    }
+  };
+
+  // H5: one-line summary of the parse accounting returned by the AI
+  // endpoints — what was extracted, dropped, and merged, so a silent
+  // parser loss is visible before the list is ever saved.
+  const renderParseAccounting = () => {
+    if (!parseAccounting) return null;
+    const a = parseAccounting;
+    const text = a.pagesProcessed !== undefined
+      ? `Parse accounting: ${a.pagesProcessed} page${a.pagesProcessed !== 1 ? 's' : ''} → ${a.extracted} extracted · ${a.droppedNoPrice} dropped (no price) · ${a.duplicatesMerged} duplicate${a.duplicatesMerged !== 1 ? 's' : ''} merged${a.unparseablePages > 0 ? ` · ${a.unparseablePages} page${a.unparseablePages !== 1 ? 's' : ''} unparseable` : ''} → ${a.final} wines`
+      : `Parse accounting: ${a.submitted} rows submitted → ${a.returned} returned${a.dropped > 0 ? ` · ${a.dropped} dropped in enrichment` : ''} → ${a.final} wines`;
+    return <div className="append-review-notice">{text}</div>;
   };
 
   const handleReviewComplete = (wines) => {
@@ -214,8 +275,11 @@ function AdminPortal() {
         })
       });
 
-      setSuccessMsg(`Successfully added ${result.added || wines.length} wines!`);
+      const verifyNote = await verifySavedList(wines);
+      setSuccessMsg(`Successfully added ${result.added || wines.length} wines!${verifyNote.ok ? ` ${verifyNote.text}` : ''}`);
+      if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
+      setParseAccounting(null);
       setCurrentView('dashboard');
       fetchWineCount();
       fetchUploadHistory();
@@ -282,8 +346,11 @@ function AdminPortal() {
         })
       });
 
-      setSuccessMsg(`Appended ${result.added || wines.length} new wines to the list!`);
+      const verifyNote = await verifySavedList([...existingWines, ...wines]);
+      setSuccessMsg(`Appended ${result.added || wines.length} new wines to the list!${verifyNote.ok ? ` ${verifyNote.text}` : ''}`);
+      if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
+      setParseAccounting(null);
       setUploadMode('replace');
       setCurrentView('dashboard');
       fetchWineCount();
@@ -336,8 +403,11 @@ function AdminPortal() {
         })
       });
 
-      setSuccessMsg(parts.join(', ') || 'Changes applied successfully!');
+      const verifyNote = parsedWines ? await verifySavedList(parsedWines) : { ok: true, text: '' };
+      setSuccessMsg(`${parts.join(', ') || 'Changes applied successfully!'}${verifyNote.ok && verifyNote.text ? ` ${verifyNote.text}` : ''}`);
+      if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
+      setParseAccounting(null);
       setCurrentView('dashboard');
       fetchWineCount();
       fetchUploadHistory();
@@ -426,6 +496,7 @@ function AdminPortal() {
   const handleBackToDashboard = () => {
     setCurrentView('dashboard');
     setParsedWines(null);
+    setParseAccounting(null);
     setFilteredWines(null);
     setUploadMode('replace');
   };
@@ -554,8 +625,11 @@ function AdminPortal() {
         })
       });
 
-      setSuccessMsg(`Manual edits saved! Wine list updated (${wines.length} wines).`);
+      const verifyNote = await verifySavedList(wines);
+      setSuccessMsg(`Manual edits saved! Wine list updated (${wines.length} wines).${verifyNote.ok ? ` ${verifyNote.text}` : ''}`);
+      if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
+      setParseAccounting(null);
       setFilteredWines(null);
       setCurrentView('dashboard');
       fetchWineCount();
@@ -975,6 +1049,7 @@ function AdminPortal() {
           <button className="back-to-dashboard" onClick={handleBackToDashboard}>
             Back to Dashboard
           </button>
+          {renderParseAccounting()}
           <WineReviewTable wines={parsedWines} onConfirm={handleReviewComplete} />
         </>
       )}
@@ -1003,6 +1078,7 @@ function AdminPortal() {
               ? 'All wines in this upload already exist in your list. Nothing new to add.'
               : `${parsedWines.length} new wine${parsedWines.length !== 1 ? 's' : ''} found that are not yet in your list. Review and confirm to add them.`}
           </div>
+          {renderParseAccounting()}
           {parsedWines.length > 0 && (
             <WineReviewTable wines={parsedWines} onConfirm={handleAppendSave} />
           )}
