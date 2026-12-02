@@ -207,6 +207,16 @@ router.get('/search', async (req, res) => {
     }
     const phrase = tokens.join(' ');
 
+    // C5 filters/sort (2026-12-02): btgOnly keeps wines with a glass price;
+    // maxGlassPrice keeps glass pours at or under the ceiling (implies
+    // by-the-glass); sort=price_asc|price_desc orders by effective price
+    // (glass price in a by-the-glass context, else bottle price).
+    const btgOnly = req.query.btgOnly === 'true';
+    const maxGlass = parseFloat(req.query.maxGlassPrice);
+    const hasMaxGlass = Number.isFinite(maxGlass) && maxGlass > 0;
+    const sort = ['price_asc', 'price_desc'].includes(req.query.sort) ? req.query.sort : null;
+    const btgContext = btgOnly || hasMaxGlass;
+
     const { wines, restaurantLastUpdated } = await getWineCache(db);
 
     // A wine matches if EVERY token appears in at least one searchable
@@ -224,6 +234,10 @@ router.get('/search', async (req, res) => {
       const haystacks = [fields.producer, fields.varietal, fields.region, fields.year];
       if (!tokens.every(t => haystacks.some(h => h.includes(t)))) continue;
 
+      const glass = typeof wine.glassPrice === 'number' ? wine.glassPrice : 0;
+      if (btgOnly && !(glass > 0)) continue;
+      if (hasMaxGlass && !(glass > 0 && glass <= maxGlass)) continue;
+
       let rank = 3;
       if (fields.producer.includes(phrase) || fields.varietal.includes(phrase) || fields.region.includes(phrase)) {
         rank = 0;
@@ -234,7 +248,23 @@ router.get('/search', async (req, res) => {
       }
       matched.push({ wine, rank });
     }
-    matched.sort((a, b) => a.rank - b.rank);
+    if (sort) {
+      const dir = sort === 'price_asc' ? 1 : -1;
+      const effPrice = (w) => {
+        const p = btgContext ? w.glassPrice : w.price;
+        return typeof p === 'number' && p > 0 ? p : null;
+      };
+      matched.sort((a, b) => {
+        const pa = effPrice(a.wine);
+        const pb = effPrice(b.wine);
+        if (pa === null && pb === null) return (a.rank - b.rank) || (a.wine.producer || '').localeCompare(b.wine.producer || '');
+        if (pa === null) return 1; // missing price always last, either direction
+        if (pb === null) return -1;
+        return ((pa - pb) * dir) || (a.rank - b.rank);
+      });
+    } else {
+      matched.sort((a, b) => a.rank - b.rank);
+    }
 
     const totalMatched = matched.length;
 
@@ -289,8 +319,11 @@ router.get('/search', async (req, res) => {
       });
     }
 
-    const results = Object.values(byRestaurant)
-      .sort((a, b) => (a.bestRank - b.bestRank) || a.restaurantName.localeCompare(b.restaurantName))
+    // With a price sort, groups keep the flat list's order (a group leads
+    // with its cheapest/priciest wine); otherwise groups are ordered by
+    // their best wine's rank, then name, as before.
+    const grouped = Object.values(byRestaurant);
+    const results = (sort ? grouped : grouped.sort((a, b) => (a.bestRank - b.bestRank) || a.restaurantName.localeCompare(b.restaurantName)))
       .map(({ bestRank, ...rest }) => rest);
 
     res.json({ results, totalWines: totalMatched, searchTerm: keyword });
