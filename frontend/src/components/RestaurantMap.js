@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../styles/RestaurantMap.css';
 import { API_URL } from '../config';
+import { formatListDate, isStaleList } from '../utils/freshness';
 
 function RestaurantMap({ onRestaurantSelect }) {
   const [restaurants, setRestaurants] = useState([]);
@@ -208,6 +209,12 @@ function RestaurantMap({ onRestaurantSelect }) {
                       <p className="wine-count">
                         {restaurant.wineCount || 0} wines available
                       </p>
+                      {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
+                        <p className="list-updated">
+                          List updated {formatListDate(restaurant.lastUpdated)}
+                          {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not recently verified</span>}
+                        </p>
+                      )}
                       <button
                         className="popup-button"
                         onClick={() => onRestaurantSelect(restaurant.restaurantId)}
@@ -240,6 +247,12 @@ function RestaurantMap({ onRestaurantSelect }) {
                     <p className="wine-count">
                       {restaurant.wineCount || 0} wines
                     </p>
+                    {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
+                      <p className="list-updated">
+                        List updated {formatListDate(restaurant.lastUpdated)}
+                        {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not recently verified</span>}
+                      </p>
+                    )}
                   </div>
                   <button className="view-btn">→</button>
                 </div>
