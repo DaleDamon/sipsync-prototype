@@ -15,7 +15,8 @@ const userAuth = (req, res, next) => {
     }
 
     // Ensure the token owner matches the userId being written to
-    const bodyUserId = req.body.userId;
+    // (req.body is undefined on bodyless requests under Express 5)
+    const bodyUserId = req.body && req.body.userId;
     if (bodyUserId && decoded.userId !== bodyUserId) {
       return res.status(403).json({ error: 'Token does not match user' });
     }
