@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { getAdminJwtSecret } = require('../utils/tokenSecrets');
 
 // Admin JWT validation middleware
 const adminAuth = (req, res, next) => {
@@ -9,7 +10,7 @@ const adminAuth = (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, getAdminJwtSecret());
 
     if (!decoded.adminId) {
       return res.status(403).json({ error: 'Invalid admin token' });

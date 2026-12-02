@@ -6,6 +6,7 @@ const bcrypt = require('bcrypt');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { getWineCache } = require('../utils/wineCache');
+const { getAdminJwtSecret } = require('../utils/tokenSecrets');
 
 // Rate limit for the admin login endpoint (Phase 0.5)
 const adminLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
@@ -34,7 +35,7 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    // Generate JWT
+    // Generate JWT (admin tokens sign with the admin secret — Batch A)
     const token = jwt.sign(
       {
         adminId: email,
@@ -42,7 +43,7 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
         role: adminData.role,
         restaurantId: adminData.restaurantId || null
       },
-      process.env.JWT_SECRET,
+      getAdminJwtSecret(),
       { expiresIn: '30d' }
     );
 

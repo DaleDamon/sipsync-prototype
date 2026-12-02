@@ -517,8 +517,7 @@ router.post('/parse-csv', adminAuth, async (req, res) => {
     }
 
     res.status(500).json({
-      error: 'Failed to process wines with AI',
-      details: error.message
+      error: 'Failed to process wines with AI'
     });
   }
 });
@@ -661,8 +660,7 @@ router.post('/parse-menu', adminAuth, async (req, res) => {
     }
 
     res.status(500).json({
-      error: 'Failed to parse menu with AI',
-      details: error.message
+      error: 'Failed to parse menu with AI'
     });
   }
 });
@@ -753,8 +751,7 @@ router.post('/reanalyze', adminAuth, async (req, res) => {
     }
 
     res.status(500).json({
-      error: 'Failed to re-analyze menu',
-      details: error.message
+      error: 'Failed to re-analyze menu'
     });
   }
 });
