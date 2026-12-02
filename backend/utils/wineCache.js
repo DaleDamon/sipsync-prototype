@@ -6,9 +6,24 @@ function isFresh() {
   return cache.fetchedAt && (Date.now() - cache.fetchedAt) < CACHE_TTL_MS;
 }
 
+let refreshPromise = null;
+
 async function getWineCache(db) {
   if (isFresh()) return cache;
 
+  // Batch A: share a single in-flight refresh across concurrent callers —
+  // without this, N requests landing on an expired cache each run the
+  // full-catalog Firestore read (a cold-start stampede).
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = refreshWineCache(db);
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
+async function refreshWineCache(db) {
   const [winesSnap, restaurantsSnap, historySnap] = await Promise.all([
     db.collectionGroup('wines').select(
       'producer', 'varietal', 'region', 'year', 'name',
