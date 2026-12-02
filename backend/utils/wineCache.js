@@ -15,10 +15,11 @@ async function getWineCache(db) {
       'type', 'price', 'glassPrice', 'acidity', 'tannins',
       'bodyWeight', 'sweetnessLevel', 'flavorProfile', 'inventoryStatus', 'flagCount'
     ).get(),
-    db.collection('restaurants').select('name', 'city').get(),
-    // Latest upload per restaurant = the list's last-updated stamp (1.3).
-    // Same source the /restaurants/:id/last-updated endpoint treats as
-    // authoritative; max is taken in memory, so no index is needed.
+    db.collection('restaurants').select('name', 'city', 'lastMenuSyncAt').get(),
+    // The freshness stamp is the last menu sync: the latest upload OR the
+    // latest verified-unchanged check (lastMenuSyncAt on the restaurant
+    // doc, set by POST /restaurants/:id/menu-sync), whichever is newer.
+    // Upload max is taken in memory, so no index is needed.
     db.collectionGroup('uploadHistory').select('createdAt').get(),
   ]);
 
@@ -35,10 +36,19 @@ async function getWineCache(db) {
 
   const restaurantMap = {};
   restaurantsSnap.forEach(doc => {
+    const data = doc.data();
     restaurantMap[doc.id] = {
-      name: doc.data().name || 'Unnamed Restaurant',
-      city: doc.data().city || '',
+      name: data.name || 'Unnamed Restaurant',
+      city: data.city || '',
     };
+    // Fold in the last verified-unchanged sync check, if newer than the
+    // latest upload — a menu confirmed unchanged is still a sync.
+    const ts = data.lastMenuSyncAt;
+    const iso = ts && ts.toDate ? ts.toDate().toISOString()
+      : (typeof ts === 'string' ? ts : null);
+    if (iso && (!restaurantLastUpdated[doc.id] || iso > restaurantLastUpdated[doc.id])) {
+      restaurantLastUpdated[doc.id] = iso;
+    }
   });
 
   const wines = [];
