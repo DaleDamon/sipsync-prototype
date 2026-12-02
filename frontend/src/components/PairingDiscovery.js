@@ -913,8 +913,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               <span className="wine-count">{restaurant.wines.length} {restaurant.wines.length === 1 ? 'wine' : 'wines'}</span>
               {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
                 <span className="group-updated">
-                  List updated {formatListDate(restaurant.lastUpdated)}
-                  {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not recently verified</span>}
+                  Menu synced {formatListDate(restaurant.lastUpdated)}
+                  {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not synced recently</span>}
                 </span>
               )}
             </div>
@@ -1147,7 +1147,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         {selectedRestaurant && lastUpdated && (
           <div className="wine-list-updated">
             <span className="updated-icon">📅</span>
-            <span>Wine list last updated: {formatDate(lastUpdated)}</span>
+            <span>Menu last synced: {formatDate(lastUpdated)}</span>
           </div>
         )}
 
