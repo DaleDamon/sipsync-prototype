@@ -9,6 +9,7 @@ import UserProfile from './components/UserProfile';
 import WineQuiz from './components/WineQuiz';
 import AdminPortal from './components/AdminPortal';
 import FeedbackButton from './components/FeedbackButton';
+import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
 import { API_URL } from './config';
 import { logSession } from './hooks/useEventTracker';
 
@@ -207,8 +208,24 @@ function App() {
           />
         ) : currentScreen === 'admin' ? (
           <AdminPortal />
+        ) : currentScreen === 'about' ? (
+          <AboutPage onBack={() => setCurrentScreen('discovery')} />
+        ) : currentScreen === 'privacy' ? (
+          <PrivacyPage onBack={() => setCurrentScreen('discovery')} />
+        ) : currentScreen === 'terms' ? (
+          <TermsPage onBack={() => setCurrentScreen('discovery')} />
         ) : null}
       </main>
+
+      {user && (
+        <footer className="app-footer">
+          <button className="footer-link" onClick={() => { setShowQuiz(false); setCurrentScreen('about'); }}>About</button>
+          <span className="footer-sep">·</span>
+          <button className="footer-link" onClick={() => { setShowQuiz(false); setCurrentScreen('privacy'); }}>Privacy</button>
+          <span className="footer-sep">·</span>
+          <button className="footer-link" onClick={() => { setShowQuiz(false); setCurrentScreen('terms'); }}>Terms</button>
+        </footer>
+      )}
 
       {showQuizPrompt && user && (
         <div className="modal-overlay">

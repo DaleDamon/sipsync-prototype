@@ -1,0 +1,42 @@
+.legal-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  text-align: left;
+  line-height: 1.55;
+  color: #333;
+}
+
+.legal-page h2 {
+  color: #8b0000;
+  margin: 8px 0 12px;
+}
+
+.legal-page h3 {
+  color: #8b0000;
+  margin: 22px 0 6px;
+  font-size: 17px;
+}
+
+.legal-page p {
+  margin: 0 0 10px;
+}
+
+.legal-updated {
+  color: #777;
+  font-size: 13px;
+}
+
+.legal-back {
+  background: none;
+  border: none;
+  color: #8b0000;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 4px 0;
+  margin-bottom: 8px;
+}
+
+.legal-back:hover {
+  text-decoration: underline;
+}

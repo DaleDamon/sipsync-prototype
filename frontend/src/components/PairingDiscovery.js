@@ -3,6 +3,7 @@ import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
 import { useEventTracker } from '../hooks/useEventTracker';
+import { formatListDate, isStaleList } from '../utils/freshness';
 
 function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [restaurants, setRestaurants] = useState([]);
@@ -903,12 +904,19 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
 
     return (
       <div className={`restaurant-groups${searchLoading || searchPending ? ' results-loading' : ''}`}>
+        <p className="prices-note">Prices may vary at the restaurant.</p>
         {searchResults.map(restaurant => (
           <div key={restaurant.restaurantId} className="restaurant-group">
             <div className="restaurant-header">
               <h4>{restaurant.restaurantName}</h4>
               <span className="restaurant-city">{restaurant.restaurantCity}</span>
               <span className="wine-count">{restaurant.wines.length} {restaurant.wines.length === 1 ? 'wine' : 'wines'}</span>
+              {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
+                <span className="group-updated">
+                  List updated {formatListDate(restaurant.lastUpdated)}
+                  {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not recently verified</span>}
+                </span>
+              )}
             </div>
             <div className="wine-list">
               {restaurant.wines.map(wine => (
