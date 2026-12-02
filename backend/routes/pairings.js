@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { db } = require('../firebase');
 const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
+const { getWineCache } = require('../utils/wineCache');
 const { userAuth } = require('../middleware/userAuth');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 
@@ -15,20 +16,11 @@ router.post('/find', async (req, res) => {
       return res.status(400).json({ error: 'Restaurant ID and preferences are required' });
     }
 
-    // Get all wines for the restaurant
-    const winesSnapshot = await db
-      .collection('restaurants')
-      .doc(restaurantId)
-      .collection('wines')
-      .get();
-
-    const wines = [];
-    winesSnapshot.forEach((doc) => {
-      wines.push({
-        wineId: doc.id,
-        ...doc.data(),
-      });
-    });
+    // Serve from the shared wine cache (H6): the direct subcollection read
+    // cost ~2,000 Firestore reads per search on big lists; the cache holds
+    // every field scoring needs and is invalidated on every wine write.
+    const { wines: allWines } = await getWineCache(db);
+    const wines = allWines.filter((wine) => wine.restaurantId === restaurantId);
 
     // Calculate match scores (detailed form also carries the per-category
     // contributions, exposed as scoreBreakdown for a future reason line)
@@ -44,7 +36,6 @@ router.post('/find', async (req, res) => {
         if (userPreferences.btgOnly && !wine.glassPrice) return false;
         // If wine type is specified, filter to only that type
         if (userPreferences.wineType && userPreferences.wineType !== 'any') {
-          console.log(`[FILTER] Checking wine type: ${wine.type} vs ${userPreferences.wineType}`);
           if (userPreferences.wineType === 'red') {
             return wine.type === 'red' || wine.type === 'rosé' || wine.type === 'rose';
           }
@@ -61,20 +52,14 @@ router.post('/find', async (req, res) => {
         getWineDisplayName(a).localeCompare(getWineDisplayName(b))
       );
 
-    console.log(`[PAIRINGS] Before slice: ${matchedWines.length} wines`);
     matchedWines = matchedWines.slice(0, 8); // Return top 8 matches
-    console.log(`[PAIRINGS] After slice: ${matchedWines.length} wines`);
+    console.log(`[PAIRINGS] restaurant=${restaurantId} matched=${matchedWines.length}`);
 
     res.json({
       restaurantId,
       userPreferences,
       matches: matchedWines,
       totalMatches: matchedWines.length,
-      _debug: {
-        sliceLimit: 8,
-        actualCount: matchedWines.length,
-        codeVersion: '2025-02-16-optimized'
-      }
     });
   } catch (error) {
     console.error('Error finding pairings:', error);
