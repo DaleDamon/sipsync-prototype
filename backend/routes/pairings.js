@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { db } = require('../firebase');
-const { getWineDisplayName, calculateMatchScore } = require('../utils/wineScoring');
+const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
 const { userAuth } = require('../middleware/userAuth');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 
@@ -30,11 +30,12 @@ router.post('/find', async (req, res) => {
       });
     });
 
-    // Calculate match scores
-    const scoredWines = wines.map((wine) => ({
-      ...wine,
-      matchScore: calculateMatchScore(userPreferences, wine),
-    }));
+    // Calculate match scores (detailed form also carries the per-category
+    // contributions, exposed as scoreBreakdown for a future reason line)
+    const scoredWines = wines.map((wine) => {
+      const { score, contributions } = calculateMatchScoreDetailed(userPreferences, wine);
+      return { ...wine, matchScore: score, scoreBreakdown: contributions };
+    });
 
     // Filter and sort by match score
     let matchedWines = scoredWines
@@ -52,7 +53,13 @@ router.post('/find', async (req, res) => {
         return true; // If no type specified, include all wines
       })
       .filter((wine) => wine.matchScore >= 0.6) // Only show wines with 60%+ match
-      .sort((a, b) => b.matchScore - a.matchScore);
+      // Best score first; ties go to the lowest effective price (Dale's
+      // rule, 2026-12-02), then name, so ordering is fully deterministic.
+      .sort((a, b) =>
+        (b.matchScore - a.matchScore) ||
+        (effectivePrice(userPreferences, a) - effectivePrice(userPreferences, b)) ||
+        getWineDisplayName(a).localeCompare(getWineDisplayName(b))
+      );
 
     console.log(`[PAIRINGS] Before slice: ${matchedWines.length} wines`);
     matchedWines = matchedWines.slice(0, 8); // Return top 8 matches
