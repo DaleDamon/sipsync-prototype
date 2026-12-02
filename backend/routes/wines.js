@@ -189,24 +189,82 @@ router.get('/search', async (req, res) => {
       });
     }
 
-    const searchTerm = keyword.trim().toLowerCase();
+    // Normalize for matching: lowercase, strip accents, collapse
+    // punctuation to spaces — "cote" finds "Côte", and parenthetical
+    // varietal forms like "Barolo (Nebbiolo)" tokenize cleanly.
+    const normalize = (s) => String(s ?? '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+    const tokens = normalize(keyword).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) {
+      return res.status(400).json({
+        error: 'Keyword is required and must be at least 2 characters'
+      });
+    }
+    const phrase = tokens.join(' ');
+
     const { wines } = await getWineCache(db);
 
-    const matched = wines.filter(wine => {
-      const producer = (wine.producer || '').toLowerCase();
-      const varietal = (wine.varietal || '').toLowerCase();
-      const region = (wine.region || '').toLowerCase();
-      return producer.includes(searchTerm) || varietal.includes(searchTerm) || region.includes(searchTerm);
-    });
+    // A wine matches if EVERY token appears in at least one searchable
+    // field — tokens may live in different fields, so "barolo 2016" and
+    // "campillo tempranillo" match. Rank: exact-phrase field match first,
+    // then all-tokens-in-producer, then all-tokens-in-varietal, then rest.
+    const matched = [];
+    for (const wine of wines) {
+      const fields = {
+        producer: normalize(wine.producer),
+        varietal: normalize(wine.varietal),
+        region: normalize(wine.region),
+        year: normalize(wine.year),
+      };
+      const haystacks = [fields.producer, fields.varietal, fields.region, fields.year];
+      if (!tokens.every(t => haystacks.some(h => h.includes(t)))) continue;
 
-    // Group by restaurant
+      let rank = 3;
+      if (fields.producer.includes(phrase) || fields.varietal.includes(phrase) || fields.region.includes(phrase)) {
+        rank = 0;
+      } else if (tokens.every(t => fields.producer.includes(t))) {
+        rank = 1;
+      } else if (tokens.every(t => fields.varietal.includes(t))) {
+        rank = 2;
+      }
+      matched.push({ wine, rank });
+    }
+    matched.sort((a, b) => a.rank - b.rank);
+
+    const totalMatched = matched.length;
+
+    // Search instrumentation (audit H3): term + result count, no user
+    // identity attached. Fire-and-forget — never blocks or fails a search.
+    db.collection('searchLogs').add({
+      term: keyword,
+      resultCount: totalMatched,
+      createdAt: new Date(),
+    }).catch(() => {});
+    console.log(`[SEARCH] term="${keyword}" results=${totalMatched}`);
+
+    // Optional pagination over the ranked flat list. When limit/offset
+    // are absent the historical unbounded response is preserved.
+    const limit = parseInt(req.query.limit, 10);
+    const offset = parseInt(req.query.offset, 10) || 0;
+    const page = Number.isInteger(limit) && limit > 0
+      ? matched.slice(offset, offset + limit)
+      : matched.slice(offset);
+
+    // Group by restaurant; groups are ordered by their best wine's rank,
+    // then name. Wines keep rank order within a group.
     const byRestaurant = {};
-    for (const wine of matched) {
+    for (const { wine, rank } of page) {
       if (!byRestaurant[wine.restaurantId]) {
         byRestaurant[wine.restaurantId] = {
           restaurantId: wine.restaurantId,
           restaurantName: wine.restaurantName,
           restaurantCity: wine.restaurantCity,
+          bestRank: rank,
           wines: [],
         };
       }
@@ -231,9 +289,10 @@ router.get('/search', async (req, res) => {
     }
 
     const results = Object.values(byRestaurant)
-      .sort((a, b) => a.restaurantName.localeCompare(b.restaurantName));
+      .sort((a, b) => (a.bestRank - b.bestRank) || a.restaurantName.localeCompare(b.restaurantName))
+      .map(({ bestRank, ...rest }) => rest);
 
-    res.json({ results, totalWines: matched.length, searchTerm: keyword });
+    res.json({ results, totalWines: totalMatched, searchTerm: keyword });
 
   } catch (error) {
     console.error('Error searching wines:', error);
