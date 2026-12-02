@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { rateLimit } = require('../middleware/rateLimit');
+const { getWineCache } = require('../utils/wineCache');
 
 // Rate limit for the admin login endpoint (Phase 0.5)
 const adminLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
@@ -159,6 +160,76 @@ router.get('/restaurants', adminAuth, superAdminAuth, async (req, res) => {
   } catch (error) {
     console.error('Error getting restaurants:', error);
     res.status(500).json({ error: 'Failed to get restaurants' });
+  }
+});
+
+// GET /api/admin/portfolio-health (super admin only)
+// H4: one cache-backed view of portfolio freshness and data quality —
+// per-restaurant wine counts, by-the-glass coverage, menu-sync age, and
+// data exception counts. Replaces the ~100 per-restaurant API calls a
+// manual health sweep used to take; also feeds the weekly refresh queue.
+router.get('/portfolio-health', adminAuth, superAdminAuth, async (req, res) => {
+  try {
+    const { wines, restaurantLastUpdated } = await getWineCache(db);
+
+    // Seed from the restaurant list so zero-wine restaurants still appear.
+    const restaurantsSnap = await db.collection('restaurants').select('name', 'city').get();
+    const byRestaurant = new Map();
+    restaurantsSnap.forEach(doc => {
+      const data = doc.data();
+      byRestaurant.set(doc.id, {
+        restaurantId: doc.id,
+        name: data.name || 'Unnamed Restaurant',
+        city: data.city || '',
+        wineCount: 0,
+        glassCount: 0,
+        exceptions: { nonNumericPrice: 0, missingYear: 0, noPrice: 0 },
+      });
+    });
+
+    for (const wine of wines) {
+      const entry = byRestaurant.get(wine.restaurantId);
+      if (!entry) continue;
+      entry.wineCount++;
+      const bottle = typeof wine.price === 'number' ? wine.price : 0;
+      const glass = typeof wine.glassPrice === 'number' ? wine.glassPrice : 0;
+      if (glass > 0) entry.glassCount++;
+      if (wine.price !== undefined && wine.price !== null && typeof wine.price !== 'number') {
+        entry.exceptions.nonNumericPrice++;
+      }
+      if (!wine.year) entry.exceptions.missingYear++;
+      if (!(bottle > 0) && !(glass > 0)) entry.exceptions.noPrice++;
+    }
+
+    const now = Date.now();
+    const restaurants = [...byRestaurant.values()].map(entry => {
+      const lastUpdated = (restaurantLastUpdated && restaurantLastUpdated[entry.restaurantId]) || null;
+      return {
+        ...entry,
+        glassCoveragePct: entry.wineCount ? Math.round((entry.glassCount / entry.wineCount) * 1000) / 10 : 0,
+        lastUpdated,
+        ageDays: lastUpdated ? Math.floor((now - new Date(lastUpdated).getTime()) / 86400000) : null,
+      };
+    // Stalest first; never-synced (null age) counts as stalest.
+    }).sort((a, b) => (b.ageDays ?? Number.MAX_SAFE_INTEGER) - (a.ageDays ?? Number.MAX_SAFE_INTEGER));
+
+    const totals = {
+      restaurants: restaurants.length,
+      wines: restaurants.reduce((sum, r) => sum + r.wineCount, 0),
+      glassWines: restaurants.reduce((sum, r) => sum + r.glassCount, 0),
+      staleOver30Days: restaurants.filter(r => r.ageDays === null || r.ageDays > 30).length,
+      exceptions: {
+        nonNumericPrice: restaurants.reduce((sum, r) => sum + r.exceptions.nonNumericPrice, 0),
+        missingYear: restaurants.reduce((sum, r) => sum + r.exceptions.missingYear, 0),
+        noPrice: restaurants.reduce((sum, r) => sum + r.exceptions.noPrice, 0),
+      },
+    };
+    totals.glassCoveragePct = totals.wines ? Math.round((totals.glassWines / totals.wines) * 1000) / 10 : 0;
+
+    res.json({ generatedAt: new Date().toISOString(), totals, restaurants });
+  } catch (error) {
+    console.error('Error building portfolio health:', error);
+    res.status(500).json({ error: 'Failed to build portfolio health' });
   }
 });
 

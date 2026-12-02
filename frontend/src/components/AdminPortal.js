@@ -29,6 +29,8 @@ function AdminPortal() {
   const [showRestaurantForm, setShowRestaurantForm] = useState(false);
   const [flags, setFlags] = useState([]);
   const [flagsLoading, setFlagsLoading] = useState(false);
+  const [portfolio, setPortfolio] = useState(null);
+  const [portfolioLoading, setPortfolioLoading] = useState(false);
 
   // Restore admin session from localStorage
   useEffect(() => {
@@ -390,6 +392,23 @@ function AdminPortal() {
     }
   };
 
+  // H4: portfolio freshness / data-quality view (superadmin endpoint)
+  const fetchPortfolio = async () => {
+    setPortfolioLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/admin/portfolio-health`, {
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
+      if (response.ok) {
+        setPortfolio(await response.json());
+      }
+    } catch (err) {
+      console.error('Error fetching portfolio health:', err);
+    } finally {
+      setPortfolioLoading(false);
+    }
+  };
+
   const resolveFlag = async (flagId) => {
     try {
       const response = await fetch(`${API_URL}/wines/flags/${flagId}/resolve`, {
@@ -685,7 +704,7 @@ function AdminPortal() {
         </div>
       )}
 
-      {(currentView === 'dashboard' || currentView === 'analytics' || currentView === 'flags') && selectedRestaurant && (
+      {(currentView === 'dashboard' || currentView === 'analytics' || currentView === 'flags' || currentView === 'portfolio') && selectedRestaurant && (
         <div className="admin-nav">
           <button
             className={`admin-nav-btn ${currentView === 'dashboard' ? 'active' : ''}`}
@@ -705,6 +724,14 @@ function AdminPortal() {
           >
             Flags {flags.length > 0 && <span className="flag-nav-badge">{flags.length}</span>}
           </button>
+          {adminUser.role === 'superadmin' && (
+            <button
+              className={`admin-nav-btn ${currentView === 'portfolio' ? 'active' : ''}`}
+              onClick={() => { setCurrentView('portfolio'); fetchPortfolio(); }}
+            >
+              Portfolio
+            </button>
+          )}
         </div>
       )}
 
@@ -758,6 +785,59 @@ function AdminPortal() {
                 ))}
               </tbody>
             </table>
+          )}
+        </div>
+      )}
+
+      {currentView === 'portfolio' && (
+        <div className="flags-view">
+          <h3>Portfolio Health</h3>
+          {portfolioLoading ? (
+            <p style={{ color: '#666', padding: 20 }}>Loading portfolio health...</p>
+          ) : !portfolio ? (
+            <div className="history-empty">Portfolio health unavailable.</div>
+          ) : (
+            <>
+              <p style={{ color: '#666' }}>
+                {portfolio.totals.restaurants} restaurants · {portfolio.totals.wines.toLocaleString()} wines ·{' '}
+                {portfolio.totals.glassCoveragePct}% by the glass ·{' '}
+                {portfolio.totals.staleOver30Days} not synced in 30+ days ·{' '}
+                exceptions: {portfolio.totals.exceptions.noPrice} no price, {portfolio.totals.exceptions.missingYear} no year, {portfolio.totals.exceptions.nonNumericPrice} text price
+              </p>
+              <table className="history-table">
+                <thead>
+                  <tr>
+                    <th>Restaurant</th>
+                    <th>Wines</th>
+                    <th>By the glass</th>
+                    <th>Glass %</th>
+                    <th>Last synced</th>
+                    <th>Age</th>
+                    <th>Exceptions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {portfolio.restaurants.map(r => {
+                    const ex = [
+                      r.exceptions.noPrice > 0 && `${r.exceptions.noPrice} no price`,
+                      r.exceptions.missingYear > 0 && `${r.exceptions.missingYear} no year`,
+                      r.exceptions.nonNumericPrice > 0 && `${r.exceptions.nonNumericPrice} text price`,
+                    ].filter(Boolean).join(' · ');
+                    return (
+                      <tr key={r.restaurantId} style={(r.ageDays === null || r.ageDays > 30) ? { background: '#fff5f5' } : {}}>
+                        <td>{r.name}</td>
+                        <td>{r.wineCount}</td>
+                        <td>{r.glassCount}</td>
+                        <td>{r.glassCoveragePct}%</td>
+                        <td>{r.lastUpdated ? new Date(r.lastUpdated).toLocaleDateString() : '—'}</td>
+                        <td>{r.ageDays === null ? 'never' : `${r.ageDays}d`}</td>
+                        <td style={{ color: ex ? '#c62828' : '#666' }}>{ex || '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </>
           )}
         </div>
       )}
