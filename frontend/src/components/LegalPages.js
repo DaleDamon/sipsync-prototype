@@ -39,7 +39,8 @@ export function AboutPage({ onBack }) {
       <h3>Corrections and removals</h3>
       <p>
         Restaurant owners: if your list is out of date, or you'd prefer not to be
-        listed, let us know and we'll correct or remove it promptly.
+        listed, email us at <a href="mailto:contact@sipsync.tech">contact@sipsync.tech</a> and
+        we'll correct or remove it promptly.
       </p>
     </div>
   );
@@ -73,7 +74,8 @@ export function PrivacyPage({ onBack }) {
 
       <h3>Your choices</h3>
       <p>
-        You can ask us to delete your account and its data at any time, and we'll do
+        You can ask us to delete your account and its data at any time — email
+        <a href="mailto:contact@sipsync.tech"> contact@sipsync.tech</a> — and we'll do
         it. If this policy changes, we'll update this page and note the new date.
       </p>
     </div>
