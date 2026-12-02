@@ -4,7 +4,7 @@ const { db } = require('../firebase');
 const QRCode = require('qrcode');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const geocoding = require('../services/geocoding');
-const { invalidateWineCache } = require('../utils/wineCache');
+const { invalidateWineCache, getWineCache } = require('../utils/wineCache');
 
 console.log('[RESTAURANTS.JS] Module loaded');
 
@@ -15,10 +15,14 @@ router.get('/', async (req, res) => {
     const restaurantsSnapshot = await db.collection('restaurants').get();
     console.log(`[RESTAURANTS GET /] Found ${restaurantsSnapshot.size} restaurants`);
 
+    // Per-restaurant last-updated stamps from the wine cache (1.3)
+    const { restaurantLastUpdated } = await getWineCache(db);
+
     const restaurants = await Promise.all(restaurantsSnapshot.docs.map(async (doc) => {
       const rest = doc.data();
       rest.id = doc.id;
       rest.restaurantId = doc.id;
+      rest.lastUpdated = (restaurantLastUpdated && restaurantLastUpdated[doc.id]) || null;
 
       // Use stored wineCount if available; otherwise fall back to subcollection query
       if (typeof rest.wineCount !== 'number') {
