@@ -27,6 +27,10 @@
   font-size: 13px;
 }
 
+.legal-page a {
+  color: #8b0000;
+}
+
 .legal-back {
   background: none;
   border: none;
