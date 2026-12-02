@@ -4,6 +4,7 @@ const { db, admin } = require('../firebase');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
+const { wineIdentityKey } = require('../utils/wineIdentity');
 
 // POST /api/wines/restaurant/:restaurantId/add
 // Add a wine to a restaurant's wine list
@@ -299,7 +300,9 @@ router.get('/search', async (req, res) => {
           wines: [],
         };
       }
-      const matchKey = `${(wine.producer || '').toLowerCase()}-${(wine.varietal || '').toLowerCase()}-${wine.year || ''}`.trim();
+      // Shared wine identity (Batch A): same key the parser dedupe and
+      // the portal use — see backend/utils/wineIdentity.js.
+      const matchKey = wineIdentityKey(wine);
       byRestaurant[wine.restaurantId].wines.push({
         wineId: wine.wineId,
         year: wine.year || '',

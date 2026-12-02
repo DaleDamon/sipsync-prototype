@@ -9,6 +9,7 @@ import WineListFilter from './WineListFilter';
 import RestaurantForm from './RestaurantForm';
 import SearchableSelect from './SearchableSelect';
 import AdminAnalytics from './AdminAnalytics';
+import { wineIdentityKey } from '../utils/wineIdentity';
 
 function AdminPortal() {
   const [adminUser, setAdminUser] = useState(null);
@@ -150,8 +151,7 @@ function AdminPortal() {
       if (actual.length !== expectedWines.length) {
         problems.push(`the live list has ${actual.length} wines, expected ${expectedWines.length}`);
       }
-      const keyOf = (w) => [w.year || '', w.producer || '', w.varietal || '']
-        .map(s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '')).join('|');
+      const keyOf = (w) => wineIdentityKey(w);
       const actualByKey = new Map();
       actual.forEach(w => {
         const k = keyOf(w);
@@ -196,22 +196,10 @@ function AdminPortal() {
   const handleReviewComplete = (wines) => {
     setParsedWines(wines);
     if (uploadMode === 'append') {
-      const existingKeys = new Set(
-        existingWines.map(w =>
-          (w.year || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' +
-          (w.producer || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' +
-          (w.varietal || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' +
-          (w.type || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-        )
-      );
-      const newOnly = wines.filter(w => {
-        const key =
-          (w.year || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' +
-          (w.producer || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' +
-          (w.varietal || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '|' +
-          (w.type || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        return !existingKeys.has(key);
-      });
+      // Shared wine identity (Batch A): the same key search, the parser
+      // dedupe, and the diff matcher use — see utils/wineIdentity.js.
+      const existingKeys = new Set(existingWines.map(w => wineIdentityKey(w)));
+      const newOnly = wines.filter(w => !existingKeys.has(wineIdentityKey(w)));
       setParsedWines(newOnly);
       setCurrentView('appendReview');
     } else if (existingWines.length > 0) {

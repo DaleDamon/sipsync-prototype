@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth } = require('../middleware/adminAuth');
+const { wineIdentityKey } = require('../utils/wineIdentity');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
 
@@ -371,9 +372,11 @@ function deduplicateWines(wines) {
   const map = new Map();
 
   for (const wine of wines) {
-    const key = [wine.year || '', wine.producer, wine.varietal, wine.region]
-      .map(s => (s || '').toLowerCase().trim().replace(/[^a-z0-9]/g, ''))
-      .join('|');
+    // Shared wine identity (Batch A): the same key search and the portal
+    // use — see backend/utils/wineIdentity.js. (Region is not identity:
+    // a menu's by-the-glass page and bottle page often print it with
+    // different verbosity, and those rows must still merge into one.)
+    const key = wineIdentityKey(wine);
 
     if (!map.has(key)) {
       map.set(key, { ...wine });
