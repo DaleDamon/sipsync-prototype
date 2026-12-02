@@ -207,7 +207,7 @@ router.get('/search', async (req, res) => {
     }
     const phrase = tokens.join(' ');
 
-    const { wines } = await getWineCache(db);
+    const { wines, restaurantLastUpdated } = await getWineCache(db);
 
     // A wine matches if EVERY token appears in at least one searchable
     // field — tokens may live in different fields, so "barolo 2016" and
@@ -264,6 +264,7 @@ router.get('/search', async (req, res) => {
           restaurantId: wine.restaurantId,
           restaurantName: wine.restaurantName,
           restaurantCity: wine.restaurantCity,
+          lastUpdated: (restaurantLastUpdated && restaurantLastUpdated[wine.restaurantId]) || null,
           bestRank: rank,
           wines: [],
         };

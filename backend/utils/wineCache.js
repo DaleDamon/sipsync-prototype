@@ -9,14 +9,29 @@ function isFresh() {
 async function getWineCache(db) {
   if (isFresh()) return cache;
 
-  const [winesSnap, restaurantsSnap] = await Promise.all([
+  const [winesSnap, restaurantsSnap, historySnap] = await Promise.all([
     db.collectionGroup('wines').select(
       'producer', 'varietal', 'region', 'year', 'name',
       'type', 'price', 'glassPrice', 'acidity', 'tannins',
       'bodyWeight', 'sweetnessLevel', 'flavorProfile', 'inventoryStatus', 'flagCount'
     ).get(),
     db.collection('restaurants').select('name', 'city').get(),
+    // Latest upload per restaurant = the list's last-updated stamp (1.3).
+    // Same source the /restaurants/:id/last-updated endpoint treats as
+    // authoritative; max is taken in memory, so no index is needed.
+    db.collectionGroup('uploadHistory').select('createdAt').get(),
   ]);
+
+  const restaurantLastUpdated = {};
+  historySnap.forEach(doc => {
+    const restaurantId = doc.ref.parent.parent.id;
+    const ts = doc.data().createdAt;
+    const iso = ts && ts.toDate ? ts.toDate().toISOString()
+      : (typeof ts === 'string' ? ts : null);
+    if (iso && (!restaurantLastUpdated[restaurantId] || iso > restaurantLastUpdated[restaurantId])) {
+      restaurantLastUpdated[restaurantId] = iso;
+    }
+  });
 
   const restaurantMap = {};
   restaurantsSnap.forEach(doc => {
@@ -40,6 +55,7 @@ async function getWineCache(db) {
   });
 
   cache.wines = wines;
+  cache.restaurantLastUpdated = restaurantLastUpdated;
   cache.fetchedAt = Date.now();
   console.log(`[wineCache] Refreshed — ${wines.length} wines across ${Object.keys(restaurantMap).length} restaurants`);
   if (wines.length < 1000) {
