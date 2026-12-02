@@ -3,6 +3,7 @@ const router = express.Router();
 const { db } = require('../firebase');
 const QRCode = require('qrcode');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
+const { FieldValue } = require('firebase-admin/firestore');
 const geocoding = require('../services/geocoding');
 const { invalidateWineCache, getWineCache } = require('../utils/wineCache');
 
@@ -41,13 +42,20 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/restaurants/:restaurantId/last-updated - Get wine list last updated timestamp
+// GET /api/restaurants/:restaurantId/last-updated - Get the last menu sync
+// timestamp: the latest upload OR the latest verified-unchanged sync check
+// (lastMenuSyncAt), whichever is newer.
 router.get('/:restaurantId/last-updated', async (req, res) => {
   console.log('[RESTAURANTS GET /:restaurantId/last-updated] Route called');
   try {
     const { restaurantId } = req.params;
+    const toIso = (ts) => ts && ts.toDate ? ts.toDate().toISOString()
+      : (typeof ts === 'string' ? ts : null);
 
-    // Try uploadHistory first (primary source)
+    const restDoc = await db.collection('restaurants').doc(restaurantId).get();
+    const syncIso = restDoc.exists ? toIso(restDoc.data().lastMenuSyncAt) : null;
+
+    // Latest upload, if any
     const historySnapshot = await db
       .collection('restaurants')
       .doc(restaurantId)
@@ -56,13 +64,21 @@ router.get('/:restaurantId/last-updated', async (req, res) => {
       .limit(1)
       .get();
 
+    let uploadIso = null;
+    let uploadCount;
     if (!historySnapshot.empty) {
       const lastUpload = historySnapshot.docs[0].data();
-      console.log(`[RESTAURANTS GET /:restaurantId/last-updated] Found uploadHistory: ${lastUpload.createdAt}`);
+      uploadIso = toIso(lastUpload.createdAt) ||
+        (lastUpload.createdAt ? new Date(lastUpload.createdAt).toISOString() : null);
+      uploadCount = lastUpload.wineCount;
+    }
+
+    if (uploadIso || syncIso) {
+      const syncWins = syncIso && (!uploadIso || syncIso > uploadIso);
       return res.json({
-        lastUpdated: lastUpload.createdAt,
-        source: 'uploadHistory',
-        wineCount: lastUpload.wineCount
+        lastUpdated: syncWins ? syncIso : uploadIso,
+        source: syncWins ? 'menuSync' : 'uploadHistory',
+        wineCount: uploadCount
       });
     }
 
@@ -89,6 +105,31 @@ router.get('/:restaurantId/last-updated', async (req, res) => {
   } catch (error) {
     console.error('[RESTAURANTS GET /:restaurantId/last-updated] Error:', error);
     res.status(500).json({ error: 'Failed to fetch last updated date' });
+  }
+});
+
+// POST /api/restaurants/:restaurantId/menu-sync - Record that the restaurant's
+// published menu was checked and matches SipSync (no upload needed). Moves
+// the freshness stamp shown to users as "Menu synced". Superadmin only.
+router.post('/:restaurantId/menu-sync', adminAuth, superAdminAuth, async (req, res) => {
+  try {
+    const { restaurantId } = req.params;
+    const ref = db.collection('restaurants').doc(restaurantId);
+    const doc = await ref.get();
+    if (!doc.exists) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    await ref.update({ lastMenuSyncAt: FieldValue.serverTimestamp() });
+    invalidateWineCache();
+    const after = await ref.get();
+    const ts = after.data().lastMenuSyncAt;
+    res.json({
+      success: true,
+      lastMenuSyncAt: ts && ts.toDate ? ts.toDate().toISOString() : null
+    });
+  } catch (error) {
+    console.error('[RESTAURANTS POST /:restaurantId/menu-sync] Error:', error);
+    res.status(500).json({ error: 'Failed to record menu sync' });
   }
 });
 
