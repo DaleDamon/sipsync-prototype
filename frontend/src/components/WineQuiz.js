@@ -15,7 +15,7 @@ function WineQuiz({ user, onComplete }) {
   const { trackEvent } = useEventTracker(user?.userId);
 
   useEffect(() => {
-    trackEvent('quiz_started', { totalQuestions: 15 });
+    trackEvent('quiz_started', { totalQuestions: 16 });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -168,6 +168,17 @@ function WineQuiz({ user, onComplete }) {
         "Cozy dinner at home with loved ones",
         "Fancy steakhouse or upscale restaurant",
         "Brunch, casual lunch, or relaxed meal"
+      ]
+    },
+    {
+      id: 16,
+      question: "When you do drink wine, what do you reach for?",
+      answers: [
+        "Red wine",
+        "White wine",
+        "Sparkling wine",
+        "Sweet or dessert wine",
+        "I rarely drink wine, or I'm not sure yet"
       ]
     }
   ];
