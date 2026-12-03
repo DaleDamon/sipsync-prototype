@@ -165,6 +165,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [loadingTimestamp, setLoadingTimestamp] = useState(false);
 
   const debounceTimer = useRef(null);
+  const lastFilterFiredRef = useRef(null);
   const searchDebounceTimer = useRef(null);
   const searchAbortController = useRef(null);
   const { trackEvent } = useEventTracker(user?.userId);
@@ -276,7 +277,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     // Set new timer - search after 500ms of inactivity
     debounceTimer.current = setTimeout(() => {
       handleFindMatches();
-      trackEvent('filter_applied', { restaurantId: selectedRestaurant, filterState: preferences });
+      // Batch B: filter_applied means the user actually changed filters —
+      // fire only when the settled preferences differ from the last ones
+      // reported, not on restaurant switches or repeat searches with the
+      // same state, which had inflated the step to mirror results-viewed.
+      const prefsKey = JSON.stringify(preferences);
+      if (lastFilterFiredRef.current !== prefsKey) {
+        lastFilterFiredRef.current = prefsKey;
+        trackEvent('filter_applied', { restaurantId: selectedRestaurant, filterState: preferences });
+      }
     }, 500);
 
     // Cleanup function
