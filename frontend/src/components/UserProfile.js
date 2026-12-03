@@ -30,6 +30,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [editingProfileId, setEditingProfileId] = useState(null);
   const [editingProfileName, setEditingProfileName] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
+  const [pendingProfile, setPendingProfile] = useState(null);
   const [userAnalytics, setUserAnalytics] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
   const [recsLoading, setRecsLoading] = useState(true);
@@ -258,7 +259,21 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                   return custom ? `custom-${custom.id}` : '';
                 })()
               }
-              onChange={e => e.target.value && handleProfileChange(e.target.value)}
+              onChange={e => {
+                const v = e.target.value;
+                if (!v) return;
+                // Batch C: switching profiles replaces the saved taste
+                // profile — including quiz results — with no undo, so an
+                // existing profile is only overwritten after a confirm.
+                const targetName = v.startsWith('custom-')
+                  ? (customProfiles.find(p => p.id === v.replace('custom-', '')) || {}).name
+                  : (QUIZ_PROFILES.find(p => p.id === v) || {}).name;
+                if (quizProfile && targetName && targetName !== quizProfile) {
+                  setPendingProfile(v);
+                } else {
+                  handleProfileChange(v);
+                }
+              }}
               disabled={profileSaving}
             >
               {!quizProfile && <option value="">— Select a profile —</option>}
@@ -277,6 +292,25 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
             </select>
             {profileSaving && <span className="user-profile-saving">Saving…</span>}
           </div>
+          {pendingProfile && (
+            <div className="profile-switch-confirm">
+              <span>
+                Switch to “{pendingProfile.startsWith('custom-')
+                  ? (customProfiles.find(p => p.id === pendingProfile.replace('custom-', '')) || {}).name
+                  : (QUIZ_PROFILES.find(p => p.id === pendingProfile) || {}).name}”? It replaces your
+                current taste profile{quizProfile ? ` (“${quizProfile}”)` : ''}, including any quiz results.
+              </span>
+              <button
+                className="profile-switch-yes"
+                onClick={() => { const v = pendingProfile; setPendingProfile(null); handleProfileChange(v); }}
+              >
+                Switch profile
+              </button>
+              <button className="profile-switch-no" onClick={() => setPendingProfile(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
           <p className="user-stats">
             {pairingHistory.length} saved pairings • {visitedRestaurants.length} restaurants
           </p>

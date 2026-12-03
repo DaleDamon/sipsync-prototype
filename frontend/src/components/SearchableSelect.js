@@ -178,7 +178,8 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
             >
               {filteredOptions.length > 0 ? (
                 filteredOptions.map((option, index) => (
-                  <div
+                  <button
+                    type="button"
                     key={option.value}
                     className={`searchable-select-option ${
                       option.value === value ? 'selected' : ''
@@ -188,7 +189,7 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
                     aria-selected={option.value === value}
                   >
                     {option.label}
-                  </div>
+                  </button>
                 ))
               ) : (
                 <div className="searchable-select-no-results">

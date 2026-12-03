@@ -70,6 +70,8 @@ body {
   font-size: 14px;
   font-weight: 600;
   transition: all 0.3s;
+  /* Batch C: 44px minimum touch target */
+  min-height: 44px;
 }
 
 .nav-btn:hover {
@@ -240,7 +242,7 @@ body {
     border-width: 1px;
     border-radius: 4px;
     white-space: nowrap;
-    min-height: 32px;
+    min-height: 44px;
   }
 
   .main-content {
@@ -282,6 +284,6 @@ body {
 }
 
 .footer-sep {
-  color: #aaa;
+  color: #767676;
   font-size: 13.5px;
 }

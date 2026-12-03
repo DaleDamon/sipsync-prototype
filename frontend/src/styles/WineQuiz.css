@@ -21,13 +21,48 @@
   border: none;
   font-size: 24px;
   cursor: pointer;
-  color: #999;
-  width: 36px;
-  height: 36px;
+  color: #767676;
+  /* Batch C: 44px minimum touch target */
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: color 0.2s;
+}
+
+.quiz-exit-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #fff5f5;
+  border: 1px solid #e5b4b4;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 10px 0;
+  font-size: 14px;
+  color: #333;
+}
+
+.quiz-exit-confirm button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.quiz-exit-keep {
+  background: #8b0000;
+  color: #fff;
+  border: none;
+}
+
+.quiz-exit-discard {
+  background: transparent;
+  color: #8b0000;
+  border: 1px solid #8b0000;
 }
 
 .quiz-exit-btn:hover {
@@ -62,7 +97,7 @@
 .progress-text {
   text-align: center;
   font-size: 14px;
-  color: #999;
+  color: #767676;
   margin: 0;
 }
 

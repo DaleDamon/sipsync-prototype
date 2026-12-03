@@ -65,6 +65,9 @@ function AuthScreen({ onLogin }) {
             onChange={(e) => setPhoneNumber(e.target.value)}
             required
           />
+          <p className="auth-explainer">
+            Used only to sign you in and save your wines. No marketing texts, ever.
+          </p>
           <input
             type="text"
             placeholder="Your name"

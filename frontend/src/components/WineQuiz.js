@@ -11,6 +11,7 @@ function WineQuiz({ user, onComplete }) {
   const [quizResult, setQuizResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [confirmExit, setConfirmExit] = useState(false);
   const { trackEvent } = useEventTracker(user?.userId);
 
   useEffect(() => {
@@ -251,12 +252,28 @@ function WineQuiz({ user, onComplete }) {
   return (
     <div className="quiz-container">
       <div className="quiz-header">
-        <button className="quiz-exit-btn" onClick={onComplete} aria-label="Exit quiz">
+        <button
+          className="quiz-exit-btn"
+          onClick={() => (answers.length > 0 ? setConfirmExit(true) : onComplete())}
+          aria-label="Exit quiz"
+        >
           ✕
         </button>
         <h2>Discover Your Wine Profile</h2>
         <p>Answer a few questions about your food and drink preferences</p>
       </div>
+
+      {confirmExit && (
+        <div className="quiz-exit-confirm">
+          <span>Discard your {answers.length} answer{answers.length !== 1 ? 's' : ''} and exit?</span>
+          <button className="quiz-exit-keep" onClick={() => setConfirmExit(false)}>
+            Keep going
+          </button>
+          <button className="quiz-exit-discard" onClick={onComplete}>
+            Discard answers
+          </button>
+        </div>
+      )}
 
       <div className="quiz-progress">
         <div className="progress-bar" style={{ width: `${progressPercentage}%` }}></div>
