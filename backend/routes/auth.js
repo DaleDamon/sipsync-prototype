@@ -357,8 +357,8 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
   try {
     const { userId, answers } = req.body;
 
-    if (!userId || !answers || answers.length !== 15) {
-      return res.status(400).json({ error: 'User ID and 15 quiz answers are required' });
+    if (!userId || !answers || answers.length !== 16) {
+      return res.status(400).json({ error: 'User ID and 16 quiz answers are required' });
     }
 
     // Define the 10 profiles with their metadata
@@ -576,7 +576,18 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
       { 0: [{ id: 'sparkling-wine-enthusiast', points: 2 }],
         1: [{ id: 'full-bodied-white-aficionado', points: 2 }],
         2: [{ id: 'medium-bodied-red-aficionado', points: 3 }],
-        3: [{ id: 'dessert-wine-aficionado', points: 1 }] }
+        3: [{ id: 'dessert-wine-aficionado', points: 1 }] },
+      // Q16: Wine anchor (added 2026-12-02) — a pure type vote. Each answer
+      // spreads equal points across every profile of one type, so it can
+      // only settle cross-type contests, never reorder profiles within a
+      // type. Sparkling and Dessert have one profile each, so their votes
+      // concentrate in a single profile. Answer 4 awards nothing: the
+      // food questions decide, exactly as the 15-question quiz did.
+      { 0: [{ id: 'full-bodied-red-enthusiast', points: 2 }, { id: 'medium-bodied-red-aficionado', points: 2 }, { id: 'spiced-red-connoisseur', points: 2 }, { id: 'light-bodied-red-devotee', points: 2 }],
+        1: [{ id: 'crisp-acidic-white-enthusiast', points: 2 }, { id: 'full-bodied-white-aficionado', points: 2 }, { id: 'aromatic-white-connoisseur', points: 2 }, { id: 'fruit-forward-white-devotee', points: 2 }],
+        2: [{ id: 'sparkling-wine-enthusiast', points: 3 }],
+        3: [{ id: 'dessert-wine-aficionado', points: 3 }],
+        4: [] }
     ];
 
     // Calculate scores. strongHits/midHits count a profile's 3-point and
