@@ -35,6 +35,12 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    // Batch E6: scoped (restaurant) admin accounts are retired — under the
+    // consumer-first strategy the portal is superadmin-only.
+    if (adminData.role !== 'superadmin') {
+      return res.status(403).json({ error: 'This portal is restricted to superadmin accounts' });
+    }
+
     // Generate JWT (admin tokens sign with the admin secret — Batch A)
     const token = jwt.sign(
       {
@@ -235,7 +241,7 @@ router.get('/portfolio-health', adminAuth, superAdminAuth, async (req, res) => {
 });
 
 // POST /api/admin/upload-history
-router.post('/upload-history', adminAuth, async (req, res) => {
+router.post('/upload-history', adminAuth, superAdminAuth, async (req, res) => {
   try {
     const { restaurantId, uploadType, wineCount, summary } = req.body;
 
