@@ -88,7 +88,7 @@
 
 .progress-bar {
   height: 4px;
-  background: #8b0000;
+  background: linear-gradient(90deg, #8b0000 0%, #a10000 100%);
   border-radius: 2px;
   margin-bottom: 10px;
   transition: width 0.3s ease;
@@ -136,10 +136,12 @@
   align-items: center;
 }
 
-.answer-button:hover:not(:disabled) {
-  border-color: #8b0000;
-  background-color: #fff8f8;
-  transform: translateX(4px);
+@media (hover: hover) and (pointer: fine) {
+  .answer-button:hover:not(:disabled) {
+    border-color: #8b0000;
+    background-color: #fff8f8;
+    transform: translateX(4px);
+  }
 }
 
 .answer-button.selected {

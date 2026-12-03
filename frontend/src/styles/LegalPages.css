@@ -44,3 +44,14 @@
 .legal-back:hover {
   text-decoration: underline;
 }
+
+/* On the sign-in screen the legal pages render directly on the deep
+   burgundy auth backdrop; give them a solid light card so the dark
+   body text stays readable. */
+.auth-container .legal-page {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  padding: 32px 28px 40px;
+  width: 100%;
+}
