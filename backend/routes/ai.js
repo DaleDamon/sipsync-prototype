@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
-const { adminAuth } = require('../middleware/adminAuth');
+const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { wineIdentityKey } = require('../utils/wineIdentity');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
@@ -436,7 +436,7 @@ async function saveImagesToStorage(images, restaurantId) {
 
 // POST /api/ai/parse-csv
 // Receives pre-parsed wine objects and returns them with AI-estimated sensory profiles
-router.post('/parse-csv', adminAuth, async (req, res) => {
+router.post('/parse-csv', adminAuth, superAdminAuth, async (req, res) => {
   try {
     if (!anthropic) {
       return res.status(500).json({ error: 'AI service not configured. Please set ANTHROPIC_API_KEY.' });
@@ -524,7 +524,7 @@ router.post('/parse-csv', adminAuth, async (req, res) => {
 
 // POST /api/ai/parse-menu
 // Receives base64 images and returns parsed wines with sensory profiles
-router.post('/parse-menu', adminAuth, async (req, res) => {
+router.post('/parse-menu', adminAuth, superAdminAuth, async (req, res) => {
   try {
     if (!anthropic) {
       return res.status(500).json({ error: 'AI service not configured. Please set ANTHROPIC_API_KEY.' });
@@ -667,7 +667,7 @@ router.post('/parse-menu', adminAuth, async (req, res) => {
 
 // POST /api/ai/reanalyze
 // Re-runs AI parsing on previously stored menu images for a given upload history entry
-router.post('/reanalyze', adminAuth, async (req, res) => {
+router.post('/reanalyze', adminAuth, superAdminAuth, async (req, res) => {
   try {
     if (!anthropic) {
       return res.status(500).json({ error: 'AI service not configured. Please set ANTHROPIC_API_KEY.' });
