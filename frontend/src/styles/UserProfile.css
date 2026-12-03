@@ -5,7 +5,7 @@
 }
 
 .profile-header {
-  background: linear-gradient(135deg, #8b0000 0%, #a10000 100%);
+  background: #8b0000;
   color: white;
   padding: 40px;
   border-radius: 12px;
@@ -801,7 +801,7 @@
 
 /* ── Next Wine Recommendation ── */
 .ua-next-wine {
-  background: linear-gradient(135deg, #8b0000 0%, #a30000 100%);
+  background: #8b0000;
   color: #fff;
   border-radius: 10px;
   padding: 18px 20px;
@@ -854,7 +854,7 @@
 }
 
 .ua-rec-card {
-  background: linear-gradient(135deg, #8b0000 0%, #a30000 100%);
+  background: #8b0000;
   color: #fff;
   border-radius: 10px;
   padding: 16px;
