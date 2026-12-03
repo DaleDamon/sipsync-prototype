@@ -694,9 +694,12 @@ router.get('/user/:userId', userAuth, async (req, res) => {
       .collection('users').doc(userId).collection('sessions').get();
     const totalSessions = sessionsSnap.size;
 
-    // Restaurants explored (from events subcollection)
+    // Restaurants explored (from the top-level events collection — Batch B
+    // retired the per-user events subcollection; equality filters only,
+    // so no composite index is needed)
     const eventsSnap = await db
-      .collection('users').doc(userId).collection('events')
+      .collection('events')
+      .where('userId', '==', userId)
       .where('eventType', '==', 'restaurant_view').get();
     const restaurantIds = new Set(eventsSnap.docs.map(d => d.data().restaurantId).filter(Boolean));
     const restaurantsExplored = restaurantIds.size;
@@ -818,11 +821,11 @@ router.post('/event', async (req, res) => {
       timestamp: FieldValue.serverTimestamp(),
     };
 
-    // Write to both: per-user subcollection (for profile tab) and top-level (for aggregate queries)
-    await Promise.all([
-      db.collection('users').doc(userId).collection('events').add(eventData),
-      db.collection('events').add(eventData),
-    ]);
+    // Batch B: single write path. Events used to be written twice — the
+    // per-user subcollection and the top-level collection — doubling
+    // write cost and letting the copies drift. Everything now lands in
+    // the top-level collection only; per-user reads query it by userId.
+    await db.collection('events').add(eventData);
 
     res.json({ ok: true });
   } catch (err) {
