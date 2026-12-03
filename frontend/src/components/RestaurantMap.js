@@ -90,7 +90,7 @@ function RestaurantMap({ onRestaurantSelect }) {
 
   return (
     <div className="map-container">
-      <h2>🗺️ Find Restaurants Near You</h2>
+      <h2>🗺️ Restaurants Across Chicago</h2>
       <p className="map-subtitle">Hover over a restaurant to see details and pair wines</p>
 
       {error && <div className="error-message">{error}</div>}

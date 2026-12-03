@@ -46,7 +46,7 @@
 }
 
 .select-label.placeholder {
-  color: #999;
+  color: #767676;
 }
 
 .select-arrow {
@@ -111,7 +111,7 @@
   transform: translateY(-50%);
   background: none;
   border: none;
-  color: #999;
+  color: #767676;
   cursor: pointer;
   font-size: 16px;
   padding: 5px;
@@ -129,6 +129,13 @@
 }
 
 .searchable-select-option {
+  /* Rendered as a <button> (Batch C) — reset the native button chrome */
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  font: inherit;
   padding: 10px 15px;
   cursor: pointer;
   font-size: 14px;
@@ -157,7 +164,7 @@
 .searchable-select-no-results {
   padding: 15px;
   text-align: center;
-  color: #999;
+  color: #767676;
   font-size: 14px;
 }
 

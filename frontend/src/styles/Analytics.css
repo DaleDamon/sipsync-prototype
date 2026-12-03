@@ -29,7 +29,7 @@
 
 .loading {
   text-align: center;
-  color: #999;
+  color: #767676;
   font-style: italic;
   padding: 40px;
 }
@@ -134,7 +134,7 @@
 
 .empty-state {
   text-align: center;
-  color: #999;
+  color: #767676;
   padding: 60px 20px;
   font-style: italic;
 }
@@ -153,7 +153,7 @@
 }
 
 .section-subtitle {
-  color: #999;
+  color: #767676;
   font-size: 14px;
   margin-bottom: 25px;
   font-style: italic;
@@ -183,7 +183,7 @@
 }
 
 .stat-label {
-  color: #999;
+  color: #767676;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -302,7 +302,7 @@
 
 .popular-wine-restaurant {
   font-size: 11px;
-  color: #aaa;
+  color: #767676;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -456,7 +456,7 @@
 }
 
 .wine-type-small {
-  color: #999;
+  color: #767676;
   font-size: 12px;
   margin: 0 0 12px 0;
   font-weight: 600;
@@ -546,7 +546,7 @@
 }
 
 .preference-count {
-  color: #999;
+  color: #767676;
   font-size: 12px;
   text-align: right;
   font-weight: 600;

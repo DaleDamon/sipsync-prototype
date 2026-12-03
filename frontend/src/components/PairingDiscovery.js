@@ -195,9 +195,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   };
 
   // Helper to render a small dot indicating if a wine attribute matches the user's preference
-  const getMatchDot = (wineVal, prefVal) => (
-    <span className={`attr-dot ${wineVal === prefVal ? 'attr-dot--match' : 'attr-dot--no-match'}`} />
-  );
+  const getMatchDot = (wineVal, prefVal) => {
+    const isMatch = wineVal === prefVal;
+    // Batch C accessibility: the shape carries the meaning too (filled vs
+    // hollow ring), not color alone, and the label names it for screen
+    // readers and hover.
+    return (
+      <span
+        className={`attr-dot ${isMatch ? 'attr-dot--match' : 'attr-dot--no-match'}`}
+        role="img"
+        aria-label={isMatch ? 'Matches your preference' : 'Differs from your preference'}
+        title={isMatch ? 'Matches your preference' : 'Differs from your preference'}
+      />
+    );
+  };
 
   // Helper function to get color based on match percentage
   const getMatchColor = (matchScore) => {

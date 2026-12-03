@@ -83,6 +83,40 @@
   font-style: italic;
 }
 
+.profile-switch-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #fff5f5;
+  border: 1px solid #e5b4b4;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: #333;
+}
+
+.profile-switch-confirm button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.profile-switch-yes {
+  background: #8b0000;
+  color: #fff;
+  border: none;
+}
+
+.profile-switch-no {
+  background: transparent;
+  color: #8b0000;
+  border: 1px solid #8b0000;
+}
+
 .retake-quiz-btn {
   margin-top: 20px;
   padding: 10px 20px;
@@ -267,7 +301,7 @@
 
 .rating-sheet-prompt {
   font-size: 12px;
-  color: #aaa;
+  color: #767676;
   margin: 0 0 18px;
 }
 
@@ -345,7 +379,7 @@
 
 .saved-date,
 .last-visit {
-  color: #999;
+  color: #767676;
   font-size: 12px;
   margin: 0;
   font-style: italic;
@@ -363,7 +397,7 @@
 
 .empty-state {
   text-align: center;
-  color: #999;
+  color: #767676;
   padding: 30px 20px;
   font-size: 14px;
   background-color: #f5f5f5;
@@ -744,7 +778,7 @@
 /* ── Regions Explored ── */
 .ua-region-count {
   font-size: 12px;
-  color: #999;
+  color: #767676;
   font-weight: 400;
 }
 
