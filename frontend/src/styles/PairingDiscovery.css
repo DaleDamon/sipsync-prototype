@@ -587,6 +587,14 @@
 .attr-dot--match { background: #2e7d32; border: 2px solid #2e7d32; }
 .attr-dot--no-match { background: transparent; border: 2px solid #9e9e9e; }
 
+/* Slim Batch D: one-line match reason under the attribute details */
+.match-reason {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #6d2b2b;
+}
+
 .flavor-list {
   display: flex;
   flex-wrap: wrap;
