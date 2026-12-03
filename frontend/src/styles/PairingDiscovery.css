@@ -22,7 +22,7 @@
 
 /* Quiz Profile Banner */
 .quiz-banner {
-  background: linear-gradient(135deg, #8b0000 0%, #a10000 100%);
+  background: #8b0000;
   color: white;
   padding: 20px 30px;
   border-radius: 12px;
