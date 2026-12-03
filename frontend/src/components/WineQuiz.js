@@ -295,7 +295,7 @@ function WineQuiz({ user, onComplete }) {
 
       <div className="quiz-content">
         <h3>{question.question}</h3>
-        <div className="quiz-answers">
+        <div className="quiz-answers" key={currentQuestion}>
           {question.answers.map((answer, index) => (
             <button
               key={index}

@@ -210,39 +210,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     );
   };
 
-  // Slim Batch D: one-line match reason, rendered from the C4 score
-  // breakdown the API already returns. Only claims what the breakdown
-  // supports — exact attribute matches, flavors the user asked for that
-  // this wine actually has, and the glass price when there is one.
-  const buildMatchReason = (wine) => {
-    const contributions = wine.scoreBreakdown || [];
-    if (contributions.length === 0) return '';
-    const byCategory = {};
-    contributions.forEach(c => { byCategory[c.category] = c; });
-    const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-    const parts = [];
-    const attrPhrases = {
-      body: v => `${cap(v)} body`,
-      acidity: v => `${cap(v)} acidity`,
-      tannins: v => `${cap(v)} tannins`,
-      sweetness: v => cap(v),
-    };
-    ['body', 'acidity', 'tannins', 'sweetness'].forEach(cat => {
-      const c = byCategory[cat];
-      if (c && c.score === 1 && c.wine) parts.push(attrPhrases[cat](c.wine));
-    });
-    const flavor = byCategory.flavor;
-    if (flavor && Array.isArray(flavor.pref) && Array.isArray(flavor.wine)) {
-      flavor.pref
-        .filter(f => flavor.wine.includes(f))
-        .slice(0, 2)
-        .forEach(f => parts.push(cap(f)));
-    }
-    const top = parts.slice(0, 3);
-    if (wine.glassPrice) top.push(`$${wine.glassPrice} by the glass`);
-    return top.join(' · ');
-  };
-
   // Helper function to get color based on match percentage
   const getMatchColor = (matchScore) => {
     const percentage = matchScore * 100;
@@ -1656,10 +1623,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                     {getMatchDot(wine.sweetnessLevel, preferences.sweetness)}<strong>Sweetness:</strong> {wine.sweetnessLevel}
                   </span>
                 </div>
-                {(() => {
-                  const reason = buildMatchReason(wine);
-                  return reason ? <p className="match-reason">{reason}</p> : null;
-                })()}
                 {wine.flavorProfile && wine.flavorProfile.length > 0 && (
                   <div className="flavor-list">
                     {wine.flavorProfile.map((flavor) => (
