@@ -2,9 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './App.css';
 import AuthScreen from './components/AuthScreen';
 import PairingDiscovery from './components/PairingDiscovery';
-import Analytics from './components/Analytics';
 import RestaurantMap from './components/RestaurantMap';
-import QRScanner from './components/QRScanner';
 import UserProfile from './components/UserProfile';
 import WineQuiz from './components/WineQuiz';
 import AdminPortal from './components/AdminPortal';
@@ -16,7 +14,6 @@ import { logSession } from './hooks/useEventTracker';
 function App() {
   const [user, setUser] = useState(null);
   const [currentScreen, setCurrentScreen] = useState('auth');
-  const [showQRScanner, setShowQRScanner] = useState(false);
   const [preSelectedRestaurant, setPreSelectedRestaurant] = useState(null);
   const [showQuizPrompt, setShowQuizPrompt] = useState(false);
   const [showQuiz, setShowQuiz] = useState(false);
@@ -112,19 +109,9 @@ function App() {
     setCurrentScreen('auth');
   };
 
-  const handleQRScan = (restaurantId) => {
-    setPreSelectedRestaurant(restaurantId);
-    setShowQRScanner(false);
-    setCurrentScreen('discovery');
-  };
-
   const handleMapRestaurantSelect = (restaurantId) => {
     setPreSelectedRestaurant(restaurantId);
     setCurrentScreen('discovery');
-  };
-
-  const handleCloseScanner = () => {
-    setShowQRScanner(false);
   };
 
   return (
@@ -150,12 +137,6 @@ function App() {
               onClick={() => { setShowQuiz(false); setCurrentScreen('map'); }}
             >
               Map
-            </button>
-            <button
-              className={`nav-btn ${!showQuiz && currentScreen === 'analytics' ? 'active' : ''}`}
-              onClick={() => { setShowQuiz(false); setCurrentScreen('analytics'); }}
-            >
-              Community
             </button>
             <button
               className={`nav-btn ${!showQuiz && currentScreen === 'profile' ? 'active' : ''}`}
@@ -196,8 +177,6 @@ function App() {
           <PairingDiscovery user={user} preSelectedRestaurant={preSelectedRestaurant} onStartQuiz={() => setShowQuiz(true)} />
         ) : currentScreen === 'map' ? (
           <RestaurantMap onRestaurantSelect={handleMapRestaurantSelect} />
-        ) : currentScreen === 'analytics' ? (
-          <Analytics user={user} />
         ) : currentScreen === 'profile' ? (
           <UserProfile
             user={user}
@@ -242,10 +221,6 @@ function App() {
             </div>
           </div>
         </div>
-      )}
-
-      {showQRScanner && user && (
-        <QRScanner onScan={handleQRScan} onClose={handleCloseScanner} />
       )}
 
       {user && (
