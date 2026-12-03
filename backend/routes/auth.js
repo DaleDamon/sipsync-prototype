@@ -406,7 +406,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
         id: 'light-bodied-red-devotee',
         name: 'Light-Bodied Red Devotee',
         wineType: 'red',
-        dimensions: { acidity: 75, tannins: 30, body: 30, sweetness: 15, intensity: 45 },
+        dimensions: { acidity: 60, tannins: 30, body: 30, sweetness: 15, intensity: 45 },
         characteristics: {
           acidity: 'medium',
           tannins: 'low',
@@ -450,7 +450,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
           acidity: 'medium',
           tannins: 'low',
           bodyWeight: 'medium',
-          sweetness: 'dry',
+          sweetness: 'medium',
           flavorNotes: ['floral', 'citrus']
         }
       },
@@ -484,7 +484,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
         id: 'dessert-wine-aficionado',
         name: 'Dessert Wine Aficionado',
         wineType: 'dessert',
-        dimensions: { acidity: 45, tannins: 45, body: 60, sweetness: 90, intensity: 75 },
+        dimensions: { acidity: 30, tannins: 30, body: 60, sweetness: 90, intensity: 75 },
         characteristics: {
           acidity: 'low',
           tannins: 'low',
@@ -535,9 +535,11 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
         1: [{ id: 'spiced-red-connoisseur', points: 2 }],
         2: [{ id: 'light-bodied-red-devotee', points: 2 }],
         3: [{ id: 'full-bodied-white-aficionado', points: 2 }] },
-      // Q8: Soup (Creamy → Clear Broth)
-      { 0: [{ id: 'crisp-acidic-white-enthusiast', points: 2 }],
-        1: [{ id: 'medium-bodied-red-aficionado', points: 3 }],
+      // Q8: Soup (Creamy → Clear Broth) — pairs permuted 2026-12-02 so soup
+      // richness tracks wine body (creamy -> medium red, tomato -> crisp
+      // white). Same (profile, points) pairs, so profile ceilings unchanged.
+      { 0: [{ id: 'medium-bodied-red-aficionado', points: 3 }],
+        1: [{ id: 'crisp-acidic-white-enthusiast', points: 2 }],
         2: [{ id: 'light-bodied-red-devotee', points: 2 }],
         3: [{ id: 'aromatic-white-connoisseur', points: 2 }] },
       // Q9: Pasta Sauce (Meat → Light Oil)
@@ -577,34 +579,39 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
         3: [{ id: 'dessert-wine-aficionado', points: 1 }] }
     ];
 
-    // Calculate scores
+    // Calculate scores. strongHits/midHits count a profile's 3-point and
+    // 2-point answers; they exist to break ties deterministically.
     const profileScores = {};
-    profiles.forEach(p => profileScores[p.id] = 0);
+    const strongHits = {};
+    const midHits = {};
+    profiles.forEach(p => { profileScores[p.id] = 0; strongHits[p.id] = 0; midHits[p.id] = 0; });
 
     answers.forEach((answerIndex, questionIndex) => {
       const scoringForQuestion = scoringMatrix[questionIndex];
       if (scoringForQuestion && scoringForQuestion[answerIndex]) {
         scoringForQuestion[answerIndex].forEach(({ id, points }) => {
           profileScores[id] += points;
+          if (points === 3) strongHits[id] += 1;
+          else if (points === 2) midHits[id] += 1;
         });
       }
     });
 
-    // Find winning profile with random tie-breaking
-    let maxScore = -1;
-    let tiedProfiles = [];
-
-    for (const [profileId, score] of Object.entries(profileScores)) {
-      if (score > maxScore) {
-        maxScore = score;
-        tiedProfiles = [profileId];
-      } else if (score === maxScore) {
-        tiedProfiles.push(profileId);
+    // Find the winning profile. Ties break deterministically — most 3-point
+    // answers, then most 2-point answers, then profile definition order —
+    // so identical answers always produce the same profile. (Before
+    // 2026-12-02 the winner was picked randomly from the tied profiles.)
+    let winningProfileId = null;
+    let bestKey = null;
+    for (const p of profiles) {
+      const key = [profileScores[p.id], strongHits[p.id], midHits[p.id]];
+      if (!bestKey || key[0] > bestKey[0] ||
+          (key[0] === bestKey[0] && key[1] > bestKey[1]) ||
+          (key[0] === bestKey[0] && key[1] === bestKey[1] && key[2] > bestKey[2])) {
+        bestKey = key;
+        winningProfileId = p.id;
       }
     }
-
-    // Randomly select from tied profiles for fair distribution
-    const winningProfileId = tiedProfiles[Math.floor(Math.random() * tiedProfiles.length)];
 
     // Get winning profile details
     const winningProfile = profiles.find(p => p.id === winningProfileId);
