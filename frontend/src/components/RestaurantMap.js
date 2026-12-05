@@ -25,6 +25,17 @@ function ringContains(ring, x, y) {
   return inside;
 }
 
+// A few of the city's tourism micro-neighborhoods are names nobody uses;
+// roll them up to the neighborhood people actually say. One line per merge.
+const NEIGHBORHOOD_ROLLUPS = {
+  'Sheffield & DePaul': 'Lincoln Park',
+  'Rush & Division': 'Gold Coast',
+};
+
+function hoodDisplayName(rawName) {
+  return NEIGHBORHOOD_ROLLUPS[rawName] || rawName;
+}
+
 function getNeighborhood(lat, lng) {
   for (const feature of neighborhoodsData.features) {
     const geom = feature.geometry;
@@ -34,7 +45,7 @@ function getNeighborhood(lat, lng) {
         ringContains(poly[0], lng, lat) &&
         !poly.slice(1).some((hole) => ringContains(hole, lng, lat))
       ) {
-        return feature.properties.name;
+        return hoodDisplayName(feature.properties.name);
       }
     }
   }
@@ -128,15 +139,17 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
   // pins, over its deepened highlight — at any zoom.
   if (hoodFilter) {
     const members = groups.get(hoodFilter) || [];
-    const feature = neighborhoodsData.features.find(
-      (f) => f.properties.name === hoodFilter
+    // A rolled-up neighborhood can span several raw polygons (e.g. Lincoln
+    // Park includes the Sheffield & DePaul polygon); draw them all.
+    const features = neighborhoodsData.features.filter(
+      (f) => hoodDisplayName(f.properties.name) === hoodFilter
     );
     return (
       <>
-        {feature && (
+        {features.length > 0 && (
           <GeoJSON
             key={`selected-${hoodFilter}`}
-            data={feature}
+            data={{ type: 'FeatureCollection', features }}
             style={() => ({
               color: '#8b0000',
               weight: 1.5,
@@ -157,7 +170,7 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
 
   const activeHoods = [...groups.keys()].sort();
   const hoodFeatures = neighborhoodsData.features.filter((f) =>
-    activeHoods.includes(f.properties.name)
+    activeHoods.includes(hoodDisplayName(f.properties.name))
   );
 
   return (
@@ -178,7 +191,7 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
               mouseover: () => layer.setStyle({ fillOpacity: 0.2 }),
               mouseout: () => layer.setStyle({ fillOpacity: 0.07 }),
               click: () => {
-                onHoodSelect(feature.properties.name);
+                onHoodSelect(hoodDisplayName(feature.properties.name));
                 map.flyToBounds(layer.getBounds(), { padding: [30, 30] });
               },
             });
