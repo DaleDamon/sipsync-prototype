@@ -380,6 +380,32 @@
   font-weight: 600;
 }
 
+/* Neighborhood filter chip above the map */
+.hood-filter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #8b0000;
+  color: #fff;
+  font-size: 13.5px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+
+.hood-filter-clear {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 /* Neighborhood pills shown when the map is zoomed out */
 .map-neighborhood-icon {
   background: none;

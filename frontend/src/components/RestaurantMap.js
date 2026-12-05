@@ -43,10 +43,11 @@ function getNeighborhood(lat, lng) {
 
 // Zoom-aware markers: below street level, restaurants are grouped by
 // Chicago neighborhood into named pills over a soft highlight of each
-// active neighborhood; tapping a pill (or the highlight) zooms into it.
+// active neighborhood; tapping a pill (or the highlight) selects that
+// neighborhood, filtering the map and list to just its restaurants.
 // At street level and above, every restaurant gets its own wine-glass
 // marker, as before.
-function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect }) {
+function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, hoodFilter, onHoodSelect }) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
   useMapEvents({
@@ -123,6 +124,33 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
     return { groups: byHood, unassigned: outside };
   }, [restaurants, getCoords]);
 
+  // A selected neighborhood takes over the map: only its restaurants, as
+  // pins, over its deepened highlight — at any zoom.
+  if (hoodFilter) {
+    const members = groups.get(hoodFilter) || [];
+    const feature = neighborhoodsData.features.find(
+      (f) => f.properties.name === hoodFilter
+    );
+    return (
+      <>
+        {feature && (
+          <GeoJSON
+            key={`selected-${hoodFilter}`}
+            data={feature}
+            style={() => ({
+              color: '#8b0000',
+              weight: 1.5,
+              opacity: 0.7,
+              fillColor: '#8b0000',
+              fillOpacity: 0.15,
+            })}
+          />
+        )}
+        {members.map(renderMarker)}
+      </>
+    );
+  }
+
   if (zoom >= 14) {
     return <>{restaurants.map(renderMarker)}</>;
   }
@@ -149,13 +177,15 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
             layer.on({
               mouseover: () => layer.setStyle({ fillOpacity: 0.2 }),
               mouseout: () => layer.setStyle({ fillOpacity: 0.07 }),
-              click: () => map.flyToBounds(layer.getBounds(), { padding: [30, 30] }),
+              click: () => {
+                onHoodSelect(feature.properties.name);
+                map.flyToBounds(layer.getBounds(), { padding: [30, 30] });
+              },
             });
           }}
         />
       )}
       {[...groups.entries()].map(([hood, members]) => {
-        if (members.length === 1) return renderMarker(members[0]);
         const center = members.reduce(
           (acc, r) => {
             const [lat, lng] = getCoords(r);
@@ -163,7 +193,10 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
           },
           [0, 0]
         );
-        const label = `${hood.replace(/&/g, '&amp;')} · ${members.length}`;
+        const label =
+          members.length === 1
+            ? hood.replace(/&/g, '&amp;')
+            : `${hood.replace(/&/g, '&amp;')} · ${members.length}`;
         const pillIcon = L.divIcon({
           className: 'map-neighborhood-icon',
           html: `<div class="map-pill-wrap"><div class="map-neighborhood-pill">${label}</div></div>`,
@@ -176,7 +209,12 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
             icon={pillIcon}
             eventHandlers={{
               click: () => {
-                map.flyToBounds(L.latLngBounds(members.map(getCoords)), { padding: [50, 50] });
+                onHoodSelect(hood);
+                if (members.length === 1) {
+                  map.flyTo(getCoords(members[0]), 15);
+                } else {
+                  map.flyToBounds(L.latLngBounds(members.map(getCoords)), { padding: [50, 50] });
+                }
               },
             }}
           />
@@ -193,6 +231,7 @@ function RestaurantMap({ onRestaurantSelect }) {
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [hoodFilter, setHoodFilter] = useState(null);
   const searchContainerRef = useRef(null);
 
   // Custom marker icon (traditional wine glass shaped)
@@ -269,6 +308,15 @@ function RestaurantMap({ onRestaurantSelect }) {
     return [restaurant.latitude, restaurant.longitude];
   };
 
+  // When a neighborhood is selected on the map, the list below shows only
+  // that neighborhood's restaurants.
+  const visibleRestaurants = hoodFilter
+    ? filteredRestaurants.filter((restaurant) => {
+        const [lat, lng] = getCoords(restaurant);
+        return getNeighborhood(lat, lng) === hoodFilter;
+      })
+    : filteredRestaurants;
+
   return (
     <div className="map-container">
       <h2>🗺️ Restaurants Across Chicago</h2>
@@ -287,6 +335,7 @@ function RestaurantMap({ onRestaurantSelect }) {
             onChange={(e) => {
               setSearchQuery(e.target.value);
               setDropdownOpen(e.target.value.trim().length > 0);
+              setHoodFilter(null);
             }}
             onFocus={() => {
               if (searchQuery.trim()) setDropdownOpen(true);
@@ -344,6 +393,17 @@ function RestaurantMap({ onRestaurantSelect }) {
         </div>
       ) : (
         <>
+          {hoodFilter && (
+            <div className="hood-filter-chip">
+              <span>
+                Showing <strong>{hoodFilter}</strong> · {visibleRestaurants.length}{' '}
+                {visibleRestaurants.length === 1 ? 'restaurant' : 'restaurants'}
+              </span>
+              <button className="hood-filter-clear" onClick={() => setHoodFilter(null)}>
+                Show all ✕
+              </button>
+            </div>
+          )}
           <div className="map-wrapper">
             <MapContainer
               center={[41.8781, -87.6298]} // Chicago center
@@ -360,14 +420,16 @@ function RestaurantMap({ onRestaurantSelect }) {
                 icon={customIcon}
                 getCoords={getCoords}
                 onRestaurantSelect={onRestaurantSelect}
+                hoodFilter={hoodFilter}
+                onHoodSelect={setHoodFilter}
               />
             </MapContainer>
           </div>
 
           <div className="restaurants-list-sidebar">
-            <h3>Restaurants ({filteredRestaurants.length})</h3>
+            <h3>Restaurants ({visibleRestaurants.length})</h3>
             <div className="restaurants-list">
-              {filteredRestaurants.map((restaurant) => (
+              {visibleRestaurants.map((restaurant) => (
                 <div
                   key={restaurant.id}
                   className="restaurant-list-item"
