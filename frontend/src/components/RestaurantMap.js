@@ -1,15 +1,51 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from 'react-leaflet';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../styles/RestaurantMap.css';
 import { API_URL } from '../config';
 import { formatListDate, isStaleList } from '../utils/freshness';
+import neighborhoodsData from '../data/chicagoNeighborhoods.json';
 
-// Zoom-aware markers: below street level, nearby restaurants are grouped
-// into count badges so the map stays readable when zoomed out; tapping a
-// badge zooms into its members. At street level and above, every restaurant
-// gets its own wine-glass marker, as before.
+// Chicago neighborhood lookup (City of Chicago neighborhood boundaries,
+// simplified and bundled). Assignment is computed from each restaurant's
+// coordinates at runtime, so a restaurant added in a new neighborhood picks
+// up its pill and highlight with no code or data changes.
+function ringContains(ring, x, y) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function getNeighborhood(lat, lng) {
+  for (const feature of neighborhoodsData.features) {
+    const geom = feature.geometry;
+    const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+    for (const poly of polys) {
+      if (
+        ringContains(poly[0], lng, lat) &&
+        !poly.slice(1).some((hole) => ringContains(hole, lng, lat))
+      ) {
+        return feature.properties.name;
+      }
+    }
+  }
+  return null;
+}
+
+// Zoom-aware markers: below street level, restaurants are grouped by
+// Chicago neighborhood into named pills over a soft highlight of each
+// active neighborhood; tapping a pill (or the highlight) zooms into it.
+// At street level and above, every restaurant gets its own wine-glass
+// marker, as before.
 function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect }) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
@@ -69,22 +105,56 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
     </Marker>
   );
 
+  // Group by neighborhood. Restaurants outside every Chicago neighborhood
+  // polygon (none today) fall back to their own pin.
+  const { groups, unassigned } = useMemo(() => {
+    const byHood = new Map();
+    const outside = [];
+    restaurants.forEach((restaurant) => {
+      const [lat, lng] = getCoords(restaurant);
+      const hood = getNeighborhood(lat, lng);
+      if (!hood) {
+        outside.push(restaurant);
+        return;
+      }
+      if (!byHood.has(hood)) byHood.set(hood, []);
+      byHood.get(hood).push(restaurant);
+    });
+    return { groups: byHood, unassigned: outside };
+  }, [restaurants, getCoords]);
+
   if (zoom >= 14) {
     return <>{restaurants.map(renderMarker)}</>;
   }
 
-  const cell = 180 / Math.pow(2, zoom);
-  const groups = new Map();
-  restaurants.forEach((restaurant) => {
-    const [lat, lng] = getCoords(restaurant);
-    const key = `${Math.floor(lat / cell)}:${Math.floor(lng / cell)}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(restaurant);
-  });
+  const activeHoods = [...groups.keys()].sort();
+  const hoodFeatures = neighborhoodsData.features.filter((f) =>
+    activeHoods.includes(f.properties.name)
+  );
 
   return (
     <>
-      {[...groups.values()].map((members, i) => {
+      {hoodFeatures.length > 0 && (
+        <GeoJSON
+          key={activeHoods.join('|')}
+          data={{ type: 'FeatureCollection', features: hoodFeatures }}
+          style={() => ({
+            color: '#8b0000',
+            weight: 1,
+            opacity: 0.5,
+            fillColor: '#8b0000',
+            fillOpacity: 0.07,
+          })}
+          onEachFeature={(feature, layer) => {
+            layer.on({
+              mouseover: () => layer.setStyle({ fillOpacity: 0.2 }),
+              mouseout: () => layer.setStyle({ fillOpacity: 0.07 }),
+              click: () => map.flyToBounds(layer.getBounds(), { padding: [30, 30] }),
+            });
+          }}
+        />
+      )}
+      {[...groups.entries()].map(([hood, members]) => {
         if (members.length === 1) return renderMarker(members[0]);
         const center = members.reduce(
           (acc, r) => {
@@ -93,17 +163,17 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
           },
           [0, 0]
         );
-        const clusterIcon = L.divIcon({
-          className: 'map-cluster-icon',
-          html: `<div class="map-cluster-badge">${members.length}</div>`,
-          iconSize: [42, 42],
-          iconAnchor: [21, 21],
+        const label = `${hood.replace(/&/g, '&amp;')} · ${members.length}`;
+        const pillIcon = L.divIcon({
+          className: 'map-neighborhood-icon',
+          html: `<div class="map-pill-wrap"><div class="map-neighborhood-pill">${label}</div></div>`,
+          iconSize: [0, 0],
         });
         return (
           <Marker
-            key={`cluster-${i}`}
+            key={`hood-${hood}`}
             position={center}
-            icon={clusterIcon}
+            icon={pillIcon}
             eventHandlers={{
               click: () => {
                 map.flyToBounds(L.latLngBounds(members.map(getCoords)), { padding: [50, 50] });
@@ -112,6 +182,7 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect })
           />
         );
       })}
+      {unassigned.map(renderMarker)}
     </>
   );
 }
