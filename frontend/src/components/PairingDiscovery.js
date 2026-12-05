@@ -4,6 +4,7 @@ import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
+import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
 
 function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [restaurants, setRestaurants] = useState([]);
@@ -20,99 +21,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     btgOnly: false,
   };
 
-  // Mapping from quiz profiles to wine preferences
-  const quizProfilesMap = {
-    'full-bodied-red-enthusiast': {
-      wineType: 'red',
-      acidity: 'medium',
-      tannins: 'high',
-      bodyWeight: 'full',
-      flavorNotes: ['oak', 'cherry'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'medium-bodied-red-aficionado': {
-      wineType: 'red',
-      acidity: 'medium',
-      tannins: 'medium',
-      bodyWeight: 'medium',
-      flavorNotes: ['cherry', 'berry', 'vanilla'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'spiced-red-connoisseur': {
-      wineType: 'red',
-      acidity: 'medium',
-      tannins: 'medium',
-      bodyWeight: 'full',
-      flavorNotes: ['spice', 'cherry'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'light-bodied-red-devotee': {
-      wineType: 'red',
-      acidity: 'medium',
-      tannins: 'low',
-      bodyWeight: 'light',
-      flavorNotes: ['berry', 'earthy'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'crisp-&-acidic-white-enthusiast': {
-      wineType: 'white',
-      acidity: 'high',
-      tannins: 'low',
-      bodyWeight: 'light',
-      flavorNotes: ['citrus', 'floral'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'full-bodied-white-aficionado': {
-      wineType: 'white',
-      acidity: 'medium',
-      tannins: 'low',
-      bodyWeight: 'full',
-      flavorNotes: ['oak', 'vanilla', 'butter'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'aromatic-white-connoisseur': {
-      wineType: 'white',
-      acidity: 'medium',
-      tannins: 'low',
-      bodyWeight: 'light',
-      flavorNotes: ['floral', 'citrus'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'fruit-forward-white-devotee': {
-      wineType: 'white',
-      acidity: 'medium',
-      tannins: 'low',
-      bodyWeight: 'medium',
-      flavorNotes: ['citrus'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'sparkling-wine-enthusiast': {
-      wineType: 'sparkling',
-      acidity: 'high',
-      tannins: 'low',
-      bodyWeight: 'light',
-      flavorNotes: ['citrus', 'floral'],
-      sweetness: 'dry',
-      priceRange: { min: 0, max: 1000 },
-    },
-    'dessert-wine-aficionado': {
-      wineType: 'dessert',
-      acidity: 'low',
-      tannins: 'low',
-      bodyWeight: 'medium',
-      flavorNotes: ['berry', 'vanilla'],
-      sweetness: 'sweet',
-      priceRange: { min: 0, max: 1000 },
-    },
-  };
 
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [matches, setMatches] = useState([]);
@@ -428,18 +336,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     }
   };
 
-  const profileOptions = [
-    { id: 'full-bodied-red-enthusiast',      label: 'Full-Bodied Red Enthusiast' },
-    { id: 'medium-bodied-red-aficionado',    label: 'Medium-Bodied Red Aficionado' },
-    { id: 'spiced-red-connoisseur',          label: 'Spiced Red Connoisseur' },
-    { id: 'light-bodied-red-devotee',        label: 'Light-Bodied Red Devotee' },
-    { id: 'crisp-&-acidic-white-enthusiast', label: 'Crisp & Acidic White Enthusiast' },
-    { id: 'full-bodied-white-aficionado',    label: 'Full-Bodied White Aficionado' },
-    { id: 'aromatic-white-connoisseur',      label: 'Aromatic White Connoisseur' },
-    { id: 'fruit-forward-white-devotee',     label: 'Fruit-Forward White Devotee' },
-    { id: 'sparkling-wine-enthusiast',       label: 'Sparkling Wine Enthusiast' },
-    { id: 'dessert-wine-aficionado',         label: 'Dessert Wine Aficionado' },
-  ];
+  const profileOptions = QUIZ_PROFILES.map(p => ({ id: p.id, label: p.name }));
 
   const applyProfileById = (profileId) => {
     if (profileId.startsWith('custom-')) {
@@ -452,7 +349,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       }
       return;
     }
-    const profilePreferences = quizProfilesMap[profileId];
+    const profilePreferences = getProfileById(profileId)?.preferences;
     const option = profileOptions.find(p => p.id === profileId);
     if (profilePreferences && option) {
       setPreferences(profilePreferences);
@@ -463,8 +360,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
 
   const applyQuizProfile = () => {
     if (!quizProfile) return;
-    const profileId = quizProfile.toLowerCase().replace(/\s+/g, '-');
-    applyProfileById(profileId);
+    const profile = getProfileByName(quizProfile);
+    if (profile) applyProfileById(profile.id);
     localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
   };
 

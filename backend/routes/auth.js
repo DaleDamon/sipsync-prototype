@@ -77,14 +77,17 @@ router.post('/send-verification', sendCodeLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Phone number is required' });
     }
 
-    // Fail closed in production: without Twilio there is no safe way to
-    // deliver a code, and a fixed fallback code would work for every account.
-    if (!twilioClient && process.env.NODE_ENV === 'production') {
+    // Fail closed whenever Twilio is not configured: without a real SMS
+    // channel there is no safe way to deliver a code, and a fixed fallback
+    // code would work for every account. The fixed test code is available
+    // only when ALLOW_DEV_VERIFICATION_CODE=true is set explicitly (local
+    // development) — never by default, and never inferred from NODE_ENV.
+    const devCodeAllowed = process.env.ALLOW_DEV_VERIFICATION_CODE === 'true';
+    if (!twilioClient && !devCodeAllowed) {
       return res.status(500).json({ error: 'Verification is not configured' });
     }
 
     // Generate a 6-digit verification code
-    // Outside production (no Twilio), use a fixed code so testers can sign in
     const code = twilioClient
       ? Math.floor(100000 + Math.random() * 900000).toString()
       : '123456';

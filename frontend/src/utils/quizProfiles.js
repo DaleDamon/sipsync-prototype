@@ -1,0 +1,28 @@
+// Canonical quiz-profile catalog — the SINGLE frontend copy.
+//
+// Values mirror the backend quiz profiles (backend/routes/auth.js), which
+// are the source of truth: the quiz is scored there, and these preference
+// sets are what each resulting profile means. Do not copy this list into a
+// component again — import from here.
+//
+// History: UserProfile and PairingDiscovery each carried their own copy
+// and they drifted apart — three profiles applied different preferences
+// depending on the screen, Aromatic White Connoisseur's sweetness was
+// stale in both frontend copies, and PairingDiscovery derived profile IDs
+// by slugifying the display name, producing 'crisp-&-acidic-white-
+// enthusiast', which matched nothing and silently did nothing.
+export const QUIZ_PROFILES = [
+  { id: 'full-bodied-red-enthusiast',      name: 'Full-Bodied Red Enthusiast',      preferences: { wineType: 'red',      acidity: 'medium', tannins: 'high',   bodyWeight: 'full',   flavorNotes: ['oak', 'cherry'],          sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'medium-bodied-red-aficionado',    name: 'Medium-Bodied Red Aficionado',    preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['cherry', 'berry', 'vanilla'], sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
+  { id: 'spiced-red-connoisseur',          name: 'Spiced Red Connoisseur',          preferences: { wineType: 'red',      acidity: 'medium', tannins: 'medium', bodyWeight: 'full',   flavorNotes: ['spice', 'cherry'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'light-bodied-red-devotee',        name: 'Light-Bodied Red Devotee',        preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['berry', 'earthy'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'crisp-acidic-white-enthusiast',    name: 'Crisp & Acidic White Enthusiast', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'full-bodied-white-aficionado',    name: 'Full-Bodied White Aficionado',    preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'full',   flavorNotes: ['oak', 'vanilla', 'butter'],  sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'aromatic-white-connoisseur',      name: 'Aromatic White Connoisseur',      preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['floral', 'citrus'],        sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
+  { id: 'fruit-forward-white-devotee',     name: 'Fruit-Forward White Devotee',     preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['citrus'],                  sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
+  { id: 'sparkling-wine-enthusiast',       name: 'Sparkling Wine Enthusiast',       preferences: { wineType: 'sparkling', acidity: 'high',  tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'dessert-wine-aficionado',         name: 'Dessert Wine Aficionado',         preferences: { wineType: 'dessert',  acidity: 'low',    tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['berry', 'vanilla'],        sweetness: 'sweet',  priceRange: { min: 0, max: 1000 } } },
+];
+
+export const getProfileById = (id) => QUIZ_PROFILES.find(p => p.id === id) || null;
+export const getProfileByName = (name) => QUIZ_PROFILES.find(p => p.name === name) || null;
