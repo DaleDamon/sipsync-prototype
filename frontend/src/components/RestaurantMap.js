@@ -164,7 +164,11 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
     );
   }
 
-  if (zoom >= 14) {
+  // Neighborhood pills + wash stay until this zoom; past it, individual
+  // pins take over. Raised from 14 to 15 (Dale, 2026-12-04): at 14 the
+  // densest neighborhoods (River North, West Loop) were still a pile of
+  // pins the moment the pills let go.
+  if (zoom >= 15) {
     return <>{restaurants.map(renderMarker)}</>;
   }
 
