@@ -711,14 +711,23 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         wineKeyMap[wine.matchKey].push({
           restaurantName: restaurant.restaurantName,
           restaurantId: restaurant.restaurantId,
-          price: wine.price
+          price: wine.price,
+          glassPrice: wine.glassPrice
         });
       });
     });
 
     // Price lists are sorted ONCE here (C5): the render path used to re-sort
     // per card and scan an array for every card — quadratic on big results.
-    Object.values(wineKeyMap).forEach(list => list.sort((a, b) => a.price - b.price));
+    // Entries with a real bottle price sort first, cheapest first; glass-only
+    // entries (price 0) sort after them by glass price, so a $0 placeholder
+    // can never sort to the front and be tagged "Lowest".
+    Object.values(wineKeyMap).forEach(list => list.sort((a, b) => {
+      const aKey = a.price > 0 ? a.price : Number.POSITIVE_INFINITY;
+      const bKey = b.price > 0 ? b.price : Number.POSITIVE_INFINITY;
+      if (aKey !== bKey) return aKey - bKey;
+      return (a.glassPrice || 0) - (b.glassPrice || 0);
+    }));
 
     // Only wines that appear in 2+ restaurants; a Set keeps the per-card
     // lookup O(1) instead of an array scan.
@@ -993,11 +1002,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                   )}
                   <p className="wine-type">{wine.type}</p>
                   {wine.price > 0 ? (
-                    <p className="wine-price">${wine.price}</p>
+                    <p className="wine-price">${wine.price} <span className="price-unit">/ bottle</span></p>
                   ) : wine.glassPrice ? (
                     <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
                   ) : null}
-                  {wine.price > 0 && wine.glassPrice && (
+                  {wine.price > 0 && wine.glassPrice > 0 && (
                     <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
                   )}
 
@@ -1008,14 +1017,22 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                         Available at {wineKeyMap[wine.matchKey].length} restaurants
                       </span>
                       <div className="price-list">
-                        {wineKeyMap[wine.matchKey]
-                          .map((loc, i) => (
+                        {(() => {
+                          const locs = wineKeyMap[wine.matchKey];
+                          const lowestBottleIdx = locs.findIndex(l => l.price > 0);
+                          return locs.map((loc, i) => (
                             <div key={i} className="price-item">
-                              <span>{loc.restaurantName}: ${loc.price}</span>
-                              {i === 0 && <span className="best-price">Lowest</span>}
+                              <span>
+                                {loc.restaurantName}: {loc.price > 0
+                                  ? `$${loc.price}`
+                                  : loc.glassPrice > 0
+                                    ? `$${loc.glassPrice} / glass only`
+                                    : 'price not listed'}
+                              </span>
+                              {i === lowestBottleIdx && <span className="best-price">Lowest</span>}
                             </div>
-                          ))
-                        }
+                          ));
+                        })()}
                       </div>
                     </div>
                   )}
@@ -1600,11 +1617,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                 ) : (
                   <>
                     {wine.price > 0 ? (
-                      <p className="wine-price">${wine.price}</p>
+                      <p className="wine-price">${wine.price} <span className="price-unit">/ bottle</span></p>
                     ) : wine.glassPrice ? (
                       <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
                     ) : null}
-                    {wine.price > 0 && wine.glassPrice && (
+                    {wine.price > 0 && wine.glassPrice > 0 && (
                       <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
                     )}
                   </>
