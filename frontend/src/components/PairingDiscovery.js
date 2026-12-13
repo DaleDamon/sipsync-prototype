@@ -361,7 +361,17 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const applyQuizProfile = () => {
     if (!quizProfile) return;
     const profile = getProfileByName(quizProfile);
-    if (profile) applyProfileById(profile.id);
+    if (profile) {
+      applyProfileById(profile.id);
+    } else {
+      // The active profile can be a custom profile (the Profile page's
+      // switcher stores its name in the same quizProfile field). The
+      // banner must check custom profiles too — previously it looked
+      // only in the standard catalog and silently did nothing.
+      const custom = customProfiles.find(p => p.name === quizProfile);
+      if (custom) applyProfileById(`custom-${custom.id}`);
+      else setShowQuizBanner(false);
+    }
     localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
   };
 
@@ -1149,7 +1159,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               {customProfiles.length > 0 && (
                 <optgroup label="My Profiles">
                   {customProfiles.map(p => (
-                    <option key={p.id} value={`custom-${p.id}`}>{p.name}</option>
+                    <option key={p.id} value={`custom-${p.id}`}>{p.name}{quizProfile && p.name === quizProfile ? ' (Your Profile)' : ''}</option>
                   ))}
                 </optgroup>
               )}
