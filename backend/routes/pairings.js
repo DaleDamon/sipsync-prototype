@@ -149,11 +149,32 @@ router.post('/save-pairing', userAuth, async (req, res) => {
       return res.status(400).json({ error: 'userId, restaurantId, and wineId are required' });
     }
 
-    // Create pairing history entry in user's subcollection
-    const pairingHistoryRef = await db
+    // Dedupe: if this user already saved this wine at this restaurant,
+    // return the existing entry instead of creating a duplicate document.
+    const historyCollection = db
       .collection('users')
       .doc(userId)
-      .collection('pairing_history')
+      .collection('pairing_history');
+    const existingSnapshot = await historyCollection
+      .where('restaurantId', '==', restaurantId)
+      .where('wineId', '==', wineId)
+      .limit(1)
+      .get();
+    if (!existingSnapshot.empty) {
+      const existingDoc = existingSnapshot.docs[0];
+      const existing = existingDoc.data();
+      return res.json({
+        message: 'Pairing already saved',
+        alreadySaved: true,
+        pairingHistoryId: existingDoc.id,
+        saved_at: existing.saved_at && existing.saved_at.toDate
+          ? existing.saved_at.toDate()
+          : existing.saved_at
+      });
+    }
+
+    // Create pairing history entry in user's subcollection
+    const pairingHistoryRef = await historyCollection
       .add({
         restaurantId,
         restaurantName: restaurantName || '',
@@ -182,6 +203,33 @@ router.post('/save-pairing', userAuth, async (req, res) => {
   } catch (error) {
     console.error('Error saving pairing:', error);
     res.status(500).json({ error: 'Failed to save pairing' });
+  }
+});
+
+// DELETE /api/pairings/save-pairing/:pairingId
+// Remove one of the authenticated user's saved pairings. The document is
+// addressed inside the token owner's own pairing_history subcollection
+// (req.user.userId comes from the verified JWT), so a user can never
+// reach — or delete — another user's saved pairing.
+router.delete('/save-pairing/:pairingId', userAuth, async (req, res) => {
+  try {
+    const { pairingId } = req.params;
+    const pairingRef = db
+      .collection('users')
+      .doc(req.user.userId)
+      .collection('pairing_history')
+      .doc(pairingId);
+
+    const pairingDoc = await pairingRef.get();
+    if (!pairingDoc.exists) {
+      return res.status(404).json({ error: 'Saved pairing not found' });
+    }
+
+    await pairingRef.delete();
+    res.json({ message: 'Pairing removed successfully', pairingHistoryId: pairingId });
+  } catch (error) {
+    console.error('Error removing pairing:', error);
+    res.status(500).json({ error: 'Failed to remove pairing' });
   }
 });
 
