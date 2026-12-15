@@ -61,7 +61,8 @@
 }
 
 .user-profile-selector-select {
-  font-size: 14px;
+  /* 16px minimum: below this iOS Safari auto-zooms on focus (Batch 1 item 8) */
+  font-size: 16px;
   padding: 6px 10px;
   border-radius: 6px;
   border: none;

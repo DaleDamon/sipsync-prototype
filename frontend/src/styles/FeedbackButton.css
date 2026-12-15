@@ -106,7 +106,8 @@
   border: 1.5px solid #e0e0e0;
   border-radius: 10px;
   padding: 10px 12px;
-  font-size: 14px;
+  /* 16px minimum: below this iOS Safari auto-zooms on focus (Batch 1 item 8) */
+  font-size: 16px;
   font-family: inherit;
   resize: none;
   box-sizing: border-box;
