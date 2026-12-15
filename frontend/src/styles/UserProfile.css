@@ -273,6 +273,31 @@
   background: #f5f0e0;
 }
 
+.remove-pairing-btn {
+  background: none;
+  border: 1px solid #ccc;
+  color: #888;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 10px;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.remove-pairing-btn:hover {
+  background: #f7e8e8;
+  color: #8b0000;
+  border-color: #8b0000;
+}
+
+.remove-pairing-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Bottom-sheet rating modal */
 .rating-sheet-overlay {
   position: fixed;
