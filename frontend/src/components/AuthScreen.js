@@ -32,10 +32,10 @@ function AuthScreen({ onLogin }) {
           token: data.token,
         });
       } else {
-        setError(data.error || 'Login failed');
+        setError(data.error || "That sign-in didn't go through — check the number and try again.");
       }
     } catch (err) {
-      setError('Network error: ' + err.message);
+      setError("That sign-in didn't go through — check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -60,7 +60,9 @@ function AuthScreen({ onLogin }) {
         <form onSubmit={handleSubmit}>
           <input
             type="tel"
-            placeholder="Phone number (e.g., +1234567890)"
+            autoComplete="tel"
+            inputMode="tel"
+            placeholder="Phone number (e.g., 3125550123)"
             value={phoneNumber}
             onChange={(e) => setPhoneNumber(e.target.value)}
             required
