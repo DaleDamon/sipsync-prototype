@@ -733,8 +733,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       });
 
       if (response.ok) {
-        trackEvent('wine_saved', { wineId: wine.wineId, restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) });
-        setConfirmationModal({ wineName: getWineDisplayName(wine) });
+        const data = await response.json().catch(() => ({}));
+        // Dedupe: the backend returns alreadySaved when this wine is
+        // already in the user's saved pairings — no new save happened,
+        // so don't count it as one and say so in the modal.
+        if (!data.alreadySaved) {
+          trackEvent('wine_saved', { wineId: wine.wineId, restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) });
+        }
+        setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
         setTimeout(() => setConfirmationModal(null), 4000);
       } else {
         setError('Failed to save pairing');
@@ -1008,10 +1014,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           <div className="confirmation-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content">
               <div className="modal-icon">🍷</div>
-              <h3>Wine Saved!</h3>
+              <h3>{confirmationModal.alreadySaved ? 'Already Saved' : 'Wine Saved!'}</h3>
               <p className="selected-wine">{confirmationModal.wineName}</p>
               <p className="modal-message">
-                Once you've tried it, head to your Profile to give it a rating.
+                {confirmationModal.alreadySaved
+                  ? "This wine is already in your saved pairings — you'll find it in your Profile."
+                  : "Once you've tried it, head to your Profile to give it a rating."}
               </p>
               <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
                 Got it!

@@ -26,6 +26,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [ratingModal, setRatingModal] = useState(null);
   const [ratingError, setRatingError] = useState('');
   const [ratingSaving, setRatingSaving] = useState(false);
+  const [removingPairingId, setRemovingPairingId] = useState(null);
   const [showAllPairings, setShowAllPairings] = useState(false);
   const [showAllRestaurants, setShowAllRestaurants] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -72,6 +73,34 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       setRatingError("Couldn't save your rating — check your connection and tap your rating again.");
     } finally {
       setRatingSaving(false);
+    }
+  };
+
+  const removePairing = async (historyId) => {
+    if (removingPairingId) return;
+    setRemovingPairingId(historyId);
+    try {
+      const res = await fetch(`${API_URL}/pairings/save-pairing/${historyId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
+        },
+      });
+      if (!res.ok) throw new Error(`Remove request failed (${res.status})`);
+      setPairingHistory(prev => {
+        const updated = prev.filter(p => p.historyId !== historyId);
+        if (onUnratedCount) onUnratedCount(updated.filter(p => !p.rating).length);
+        return updated;
+      });
+      // Keep the analytics "Saved Pairings" stat in step without a reload
+      setUserAnalytics(prev => (prev && typeof prev.totalPairings === 'number')
+        ? { ...prev, totalPairings: Math.max(0, prev.totalPairings - 1) }
+        : prev);
+    } catch (_) {
+      // Never drop the card locally when the delete didn't go through
+      setError("Couldn't remove that saved wine — check your connection and try again.");
+    } finally {
+      setRemovingPairingId(null);
     }
   };
 
@@ -402,6 +431,13 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                             {(pairing.matchScore * 100).toFixed(0)}% match
                           </span>
                         )}
+                        <button
+                          className="remove-pairing-btn"
+                          onClick={() => removePairing(pairing.historyId)}
+                          disabled={removingPairingId === pairing.historyId}
+                        >
+                          {removingPairingId === pairing.historyId ? 'Removing…' : 'Remove'}
+                        </button>
                       </div>
                     </div>
                     <p className="saved-date">Saved {formatDate(pairing.saved_at)}</p>
