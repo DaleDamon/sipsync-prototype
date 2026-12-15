@@ -1023,7 +1023,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           {hasQuiz ? (
             <div className="banner-content">
               <div className="banner-text">
-                <h3>✨ Your Wine Profile Ready</h3>
+                <h3>✨ Your Wine Profile Is Ready</h3>
                 <p>Apply your personalized taste profile from the wine quiz to instantly match wines tailored to you.</p>
               </div>
               <div className="banner-actions">
