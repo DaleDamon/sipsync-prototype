@@ -715,7 +715,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           userId: user.userId,
           restaurantId: effectiveRestaurantId,
           wineId: wine.wineId,
-          matchScore: wine.matchScore || 0,
+          // Batch 1 item 4: send a score only when the wine actually has
+          // one (Find Matches results do; Search results don't). The
+          // backend accepts an omitted matchScore, and Profile treats a
+          // stored 0/missing score as "no score", never "0% match".
+          ...(typeof wine.matchScore === 'number' ? { matchScore: wine.matchScore } : {}),
           wineName: getWineDisplayName(wine),
           restaurantName: effectiveRestaurantName,
           wineType: wine.type || '',
@@ -1023,7 +1027,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           {hasQuiz ? (
             <div className="banner-content">
               <div className="banner-text">
-                <h3>✨ Your Wine Profile Ready</h3>
+                <h3>✨ Your Wine Profile Is Ready</h3>
                 <p>Apply your personalized taste profile from the wine quiz to instantly match wines tailored to you.</p>
               </div>
               <div className="banner-actions">
@@ -1046,7 +1050,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
             <div className="banner-content">
               <div className="banner-text">
                 <h3>🎯 Discover Your Wine Profile</h3>
-                <p>Take a quick 15-question quiz to get personalized wine recommendations based on your taste preferences.</p>
+                <p>Take a quick 16-question quiz to get personalized wine recommendations based on your taste preferences.</p>
               </div>
               <div className="banner-actions">
                 <button className="quiz-prompt-btn" onClick={onStartQuiz}>

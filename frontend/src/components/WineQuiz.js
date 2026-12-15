@@ -4,7 +4,7 @@ import QuizResults from './QuizResults';
 import { API_URL } from '../config';
 import { useEventTracker } from '../hooks/useEventTracker';
 
-function WineQuiz({ user, onComplete }) {
+function WineQuiz({ user, onComplete, onProgressChange }) {
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [showResults, setShowResults] = useState(false);
@@ -18,6 +18,12 @@ function WineQuiz({ user, onComplete }) {
     trackEvent('quiz_started', { totalQuestions: 16 });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Batch 1 item 5: report how many answers exist so App can guard
+  // top-nav taps with the same discard confirmation as the ✕ below.
+  useEffect(() => {
+    if (onProgressChange) onProgressChange(answers.length);
+  }, [answers, onProgressChange]);
 
   const questions = [
     {
@@ -271,7 +277,7 @@ function WineQuiz({ user, onComplete }) {
           ✕
         </button>
         <h2>Discover Your Wine Profile</h2>
-        <p>Answer a few questions about your food and drink preferences</p>
+        <p>Answer 16 questions about your food and drink preferences</p>
       </div>
 
       {confirmExit && (
