@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './App.css';
 import AuthScreen from './components/AuthScreen';
 import PairingDiscovery from './components/PairingDiscovery';
@@ -17,6 +17,8 @@ function App() {
   const [preSelectedRestaurant, setPreSelectedRestaurant] = useState(null);
   const [showQuizPrompt, setShowQuizPrompt] = useState(false);
   const [showQuiz, setShowQuiz] = useState(false);
+  const [quizAnswerCount, setQuizAnswerCount] = useState(0);
+  const [pendingNav, setPendingNav] = useState(null);
   const [userHasPreferences, setUserHasPreferences] = useState(true);
   const [unratedCount, setUnratedCount] = useState(0);
   const [focusUnrated, setFocusUnrated] = useState(false);
@@ -62,7 +64,11 @@ function App() {
         }
         if (!userData.savedPreferences || userData.savedPreferences.length === 0) {
           setUserHasPreferences(false);
-          setShowQuizPrompt(true);
+          // Batch 1 item 5: a remembered "Skip for Now" keeps the invite
+          // from re-popping on every launch.
+          if (localStorage.getItem(`sipsync_quiz_prompt_skipped_${userId}`) !== 'true') {
+            setShowQuizPrompt(true);
+          }
         } else {
           setUserHasPreferences(true);
         }
@@ -90,17 +96,42 @@ function App() {
   };
 
   const handleQuizPromptSkip = () => {
+    // Batch 1 item 5: persist the skip (per user) so it survives relaunch.
+    if (user?.userId) localStorage.setItem(`sipsync_quiz_prompt_skipped_${user.userId}`, 'true');
     setShowQuizPrompt(false);
+  };
+
+  const handleQuizProgress = useCallback((count) => setQuizAnswerCount(count), []);
+
+  // Batch 1 item 5: while a quiz has answers, a top-nav tap asks before
+  // discarding them — the same protection as the quiz's own ✕.
+  const guardNav = (action) => {
+    if (showQuiz && quizAnswerCount > 0) {
+      setPendingNav(() => action);
+    } else {
+      action();
+    }
+  };
+
+  const confirmDiscardAndNav = () => {
+    const action = pendingNav;
+    setPendingNav(null);
+    setQuizAnswerCount(0);
+    if (action) action();
   };
 
   const handleQuizComplete = () => {
     setShowQuiz(false);
+    setQuizAnswerCount(0);
+    setPendingNav(null);
     setUserHasPreferences(true);
     setCurrentScreen('discovery');
     if (user?.userId) localStorage.removeItem(`sipsync_banner_dismissed_${user.userId}`);
   };
 
   const handleLogout = () => {
+    setPendingNav(null);
+    setQuizAnswerCount(0);
     setUser(null);
     localStorage.removeItem('sipsyncToken');
     localStorage.removeItem('sipsyncUserId');
@@ -124,23 +155,23 @@ function App() {
           <div className="nav-menu">
             <button
               className={`nav-btn ${!showQuiz && currentScreen === 'discovery' ? 'active' : ''}`}
-              onClick={() => {
+              onClick={() => guardNav(() => {
                 setShowQuiz(false);
                 setCurrentScreen('discovery');
                 setPreSelectedRestaurant(null);
-              }}
+              })}
             >
               Find Wines
             </button>
             <button
               className={`nav-btn ${!showQuiz && currentScreen === 'map' ? 'active' : ''}`}
-              onClick={() => { setShowQuiz(false); setCurrentScreen('map'); }}
+              onClick={() => guardNav(() => { setShowQuiz(false); setCurrentScreen('map'); })}
             >
               Map
             </button>
             <button
               className={`nav-btn ${!showQuiz && currentScreen === 'profile' ? 'active' : ''}`}
-              onClick={() => { setShowQuiz(false); setCurrentScreen('profile'); }}
+              onClick={() => guardNav(() => { setShowQuiz(false); setCurrentScreen('profile'); })}
             >
               Profile
             </button>
@@ -160,6 +191,17 @@ function App() {
       </nav>
 
       <main className="main-content">
+        {pendingNav && (
+          <div className="quiz-exit-confirm">
+            <span>Discard your {quizAnswerCount} answer{quizAnswerCount !== 1 ? 's' : ''} and exit?</span>
+            <button className="quiz-exit-keep" onClick={() => setPendingNav(null)}>
+              Keep going
+            </button>
+            <button className="quiz-exit-discard" onClick={confirmDiscardAndNav}>
+              Discard answers
+            </button>
+          </div>
+        )}
         {user && unratedCount > 0 && (
           <div
             className="pending-ratings-banner"
@@ -172,7 +214,7 @@ function App() {
         {!user ? (
           <AuthScreen onLogin={handleLogin} />
         ) : showQuiz ? (
-          <WineQuiz user={user} onComplete={handleQuizComplete} />
+          <WineQuiz user={user} onComplete={handleQuizComplete} onProgressChange={handleQuizProgress} />
         ) : currentScreen === 'discovery' ? (
           <PairingDiscovery user={user} preSelectedRestaurant={preSelectedRestaurant} onStartQuiz={() => setShowQuiz(true)} />
         ) : currentScreen === 'map' ? (
