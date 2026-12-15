@@ -271,7 +271,7 @@ function WineQuiz({ user, onComplete }) {
           ✕
         </button>
         <h2>Discover Your Wine Profile</h2>
-        <p>Answer a few questions about your food and drink preferences</p>
+        <p>Answer 16 questions about your food and drink preferences</p>
       </div>
 
       {confirmExit && (
