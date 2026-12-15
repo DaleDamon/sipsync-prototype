@@ -397,9 +397,11 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                             Rate it
                           </button>
                         )}
-                        <span className="match-score">
-                          {(pairing.matchScore * 100).toFixed(0)}% match
-                        </span>
+                        {typeof pairing.matchScore === 'number' && pairing.matchScore > 0 && (
+                          <span className="match-score">
+                            {(pairing.matchScore * 100).toFixed(0)}% match
+                          </span>
+                        )}
                       </div>
                     </div>
                     <p className="saved-date">Saved {formatDate(pairing.saved_at)}</p>
@@ -451,17 +453,22 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         {(() => {
           const totalPairings = userAnalytics?.totalPairings ?? pairingHistory.length;
           const restaurantsExplored = userAnalytics?.restaurantsExplored ?? visitedRestaurants.length;
-          const avgMatchScore = pairingHistory.length > 0
-            ? Math.round(pairingHistory.reduce((s, p) => s + (p.matchScore || 0), 0) / pairingHistory.length * 100)
+          // Batch 1 item 4: wines saved from Search carry no score (stored
+          // as 0) — leave them out so they don't drag the average down.
+          const scoredPairings = pairingHistory.filter(p => typeof p.matchScore === 'number' && p.matchScore > 0);
+          const avgMatchScore = scoredPairings.length > 0
+            ? Math.round(scoredPairings.reduce((s, p) => s + p.matchScore, 0) / scoredPairings.length * 100)
             : null;
           const totalSessions = userAnalytics?.totalSessions ?? null;
 
 
 
-          const matchScoreOverTime = userAnalytics?.matchScoreOverTime ?? pairingHistory.slice(0, 20).reverse().map(p => ({
+          // Batch 1 item 4: drop no-score saves (score 0) from the history
+          // chart, whichever source the points came from.
+          const matchScoreOverTime = (userAnalytics?.matchScoreOverTime ?? pairingHistory.slice(0, 20).reverse().map(p => ({
             date: new Date(p.saved_at).toLocaleDateString(),
             score: Math.round((p.matchScore || 0) * 100),
-          }));
+          }))).filter(point => point.score > 0);
 
           // Wine type breakdown — fallback to local pairing history
           const wineTypeBreakdown = userAnalytics?.wineTypeBreakdown ?? (() => {
@@ -473,12 +480,18 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           })();
           const dominantType = userAnalytics?.dominantType ?? (wineTypeBreakdown?.[0]?.type || null);
 
-          // Comfort zone — fallback from local match scores
-          const comfortZone = userAnalytics?.comfortZone ?? (() => {
-            if (!pairingHistory.length) return null;
-            const adventurous = pairingHistory.filter(p => (p.matchScore || 0) < 0.85).length;
-            const pct = Math.round(adventurous / pairingHistory.length * 100);
-            return { adventurousPct: pct, label: pct >= 40 ? 'Adventurous Sipper' : pct >= 20 ? 'Curious Explorer' : 'Profile Loyalist' };
+          // Comfort zone — computed from scored saves only (Batch 1 item 4:
+          // a no-score Search save is not an off-profile pick). The
+          // analytics endpoint still counts no-score saves, so the local
+          // figure wins whenever history is loaded; its value is the
+          // fallback only when there is no local history at all.
+          const comfortZone = (() => {
+            if (scoredPairings.length) {
+              const adventurous = scoredPairings.filter(p => p.matchScore < 0.85).length;
+              const pct = Math.round(adventurous / scoredPairings.length * 100);
+              return { adventurousPct: pct, label: pct >= 40 ? 'Adventurous Sipper' : pct >= 20 ? 'Curious Explorer' : 'Profile Loyalist' };
+            }
+            return userAnalytics?.comfortZone ?? null;
           })();
 
           // Favorite restaurant — fallback from visitedRestaurants

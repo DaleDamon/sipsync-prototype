@@ -715,7 +715,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           userId: user.userId,
           restaurantId: effectiveRestaurantId,
           wineId: wine.wineId,
-          matchScore: wine.matchScore || 0,
+          // Batch 1 item 4: send a score only when the wine actually has
+          // one (Find Matches results do; Search results don't). The
+          // backend accepts an omitted matchScore, and Profile treats a
+          // stored 0/missing score as "no score", never "0% match".
+          ...(typeof wine.matchScore === 'number' ? { matchScore: wine.matchScore } : {}),
           wineName: getWineDisplayName(wine),
           restaurantName: effectiveRestaurantName,
           wineType: wine.type || '',
