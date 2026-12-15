@@ -110,7 +110,7 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
             className="popup-button"
             onClick={() => onRestaurantSelect(restaurant.restaurantId)}
           >
-            Pair Now
+            Find Matches
           </button>
         </div>
       </Popup>
@@ -337,7 +337,7 @@ function RestaurantMap({ onRestaurantSelect }) {
   return (
     <div className="map-container">
       <h2>🗺️ Restaurants Across Chicago</h2>
-      <p className="map-subtitle">Hover over a restaurant to see details and pair wines</p>
+      <p className="map-subtitle">Tap a restaurant to see details and find matches</p>
 
       {error && <div className="error-message">{error}</div>}
 
