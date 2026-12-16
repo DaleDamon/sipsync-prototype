@@ -916,14 +916,18 @@ router.get('/user/:userId/recommendations', userAuth, async (req, res) => {
 
     const savedProfile = deriveProfileFromSavedWines(allPairings);
 
-    const allWinesSnap = await db.collectionGroup('wines').get();
+    // Phase 0 Batch 1 (item 3): serve from the shared wine cache rather
+    // than a raw full-catalog collectionGroup scan on every request. The
+    // cache projects every field used below (identity, type, region,
+    // price, and the match-scoring inputs) and carries wineId +
+    // restaurantId on each entry. Response shape is unchanged.
+    const { wines: cachedWines } = await getWineCache(db);
 
     const overlapPool = [];
     const quizOnlyPool = [];
 
-    allWinesSnap.forEach(doc => {
-      const wine = { wineId: doc.id, ...doc.data() };
-      const restaurantId = doc.ref.parent.parent.id;
+    cachedWines.forEach(wine => {
+      const restaurantId = wine.restaurantId;
       if (savedWineIds.has(wine.wineId)) return;
 
       const quizScore  = quizPrefs    ? calculateMatchScore(quizPrefs,    wine) : 0;
