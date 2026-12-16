@@ -540,6 +540,102 @@ router.post('/session', userAuth, async (req, res) => {
   }
 });
 
+// GET /api/analytics/activation-funnel
+// Phase 0 Batch 1 (item 7, plan 0.3): the activation chain, per user —
+// quiz started -> quiz completed -> restaurant viewed -> first wine
+// saved — over all recorded events. Headline metric: the share of quiz
+// completers whose first save lands within 14 days of completing the
+// quiz (the window Phase 1 is meant to move). A step counts only when
+// it happens at or after the previous step in the chain.
+router.get('/activation-funnel', adminAuth, async (req, res) => {
+  try {
+    const [eventsSnap, usersSnap] = await Promise.all([
+      db.collection('events').orderBy('timestamp', 'asc').get(),
+      db.collection('users').get(),
+    ]);
+
+    const names = {};
+    usersSnap.forEach(d => { names[d.id] = d.data().name || ''; });
+
+    const first = {}; // userId -> { eventType: firstTimestampMs }
+    eventsSnap.forEach(doc => {
+      const e = doc.data();
+      if (!e.userId || !e.eventType) return;
+      const ts = e.timestamp?.toDate ? e.timestamp.toDate().getTime()
+        : (e.timestamp ? new Date(e.timestamp).getTime() : null);
+      if (!ts) return;
+      if (!first[e.userId]) first[e.userId] = {};
+      if (first[e.userId][e.eventType] === undefined) first[e.userId][e.eventType] = ts;
+    });
+
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const stepUsers = { quiz_started: 0, quiz_completed: 0, restaurant_view: 0, wine_saved: 0 };
+    let completers = 0;
+    let savedWithin14Days = 0;
+    const users = [];
+
+    Object.entries(first).forEach(([userId, f]) => {
+      const started = f.quiz_started ?? null;
+      const completed = f.quiz_completed ?? null;
+      const viewed = f.restaurant_view ?? null;
+      const saved = f.wine_saved ?? null;
+
+      const reachedStarted = started !== null;
+      const reachedCompleted = completed !== null && (started === null || completed >= started);
+      const viewAnchor = completed ?? started;
+      const reachedViewed = reachedCompleted && viewed !== null && (viewAnchor === null || viewed >= viewAnchor);
+      const saveAnchor = viewed ?? completed ?? started;
+      const reachedSaved = reachedViewed && saved !== null && (saveAnchor === null || saved >= saveAnchor);
+
+      if (reachedStarted) stepUsers.quiz_started++;
+      if (reachedCompleted) stepUsers.quiz_completed++;
+      if (reachedViewed) stepUsers.restaurant_view++;
+      if (reachedSaved) stepUsers.wine_saved++;
+
+      let daysToSave = null;
+      let within14Days = false;
+      if (reachedCompleted) {
+        completers++;
+        if (saved !== null && saved >= completed) {
+          daysToSave = Math.round(((saved - completed) / DAY_MS) * 10) / 10;
+          within14Days = daysToSave <= 14;
+          if (within14Days) savedWithin14Days++;
+        }
+      }
+
+      const iso = (ms) => (ms === null ? null : new Date(ms).toISOString());
+      users.push({
+        userId,
+        name: names[userId] || '',
+        quizStarted: iso(started),
+        quizCompleted: iso(completed),
+        restaurantViewed: iso(viewed),
+        firstSave: iso(saved),
+        daysToSave,
+        within14Days,
+      });
+    });
+
+    users.sort((a, b) => (b.quizCompleted || '').localeCompare(a.quizCompleted || ''));
+
+    res.json({
+      steps: [
+        { step: 'Quiz started', users: stepUsers.quiz_started },
+        { step: 'Quiz completed', users: stepUsers.quiz_completed },
+        { step: 'Restaurant viewed', users: stepUsers.restaurant_view },
+        { step: 'First wine saved', users: stepUsers.wine_saved },
+      ],
+      completers,
+      savedWithin14Days,
+      activationRatePct: completers > 0 ? Math.round((savedWithin14Days / completers) * 1000) / 10 : 0,
+      users,
+    });
+  } catch (err) {
+    console.error('[Analytics] activation funnel error:', err);
+    res.status(500).json({ error: 'Failed to build activation funnel' });
+  }
+});
+
 // ─────────────────────────────────────────────────────────
 // ENGAGEMENT AGGREGATE (top-level events collection)
 // ─────────────────────────────────────────────────────────
