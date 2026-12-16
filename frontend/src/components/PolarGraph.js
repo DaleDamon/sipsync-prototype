@@ -35,7 +35,6 @@ function PolarGraph({ preferences, profileName }) {
     { name: 'Tannins', value: mapValue(preferences.tannins || 'medium') },
     { name: 'Body', value: mapValue(preferences.bodyWeight || 'medium') },
     { name: 'Sweetness', value: mapValue(preferences.sweetness || 'dry') },
-    { name: 'Flavor Intensity', value: 65 }, // Default flavor intensity
   ];
 
   const radius = 120;
