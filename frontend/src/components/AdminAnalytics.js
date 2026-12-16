@@ -64,6 +64,32 @@ export default function AdminAnalytics({ restaurantId, token }) {
     fetchEngagement();
   }, [fetchEngagement]);
 
+  // Activation funnel (Phase 0 Batch 1, item 7 / plan 0.3): all-time
+  // per-user chain, independent of the date range above.
+  const [funnel, setFunnel] = useState(null);
+  const [funnelLoading, setFunnelLoading] = useState(false);
+  const [funnelError, setFunnelError] = useState('');
+
+  const fetchFunnel = useCallback(async () => {
+    setFunnelLoading(true);
+    setFunnelError('');
+    try {
+      const res = await fetch(`${API_URL}/analytics/activation-funnel`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load activation funnel');
+      setFunnel(await res.json());
+    } catch {
+      setFunnelError('Could not load the activation funnel. Please try again.');
+    } finally {
+      setFunnelLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchFunnel();
+  }, [fetchFunnel]);
+
   if (!restaurantId) {
     return <div className="analytics-empty">Select a restaurant to view analytics.</div>;
   }
@@ -82,6 +108,90 @@ export default function AdminAnalytics({ restaurantId, token }) {
           onClick={() => downloadCsv(`${API_URL}/analytics/events/export.csv?from=${from}&to=${to}`, 'events.csv')}>
           ↓ Export Events CSV
         </button>
+      </div>
+
+      {/* ── ACTIVATION FUNNEL (plan 0.3) ── */}
+      <div className="analytics-section">
+        <div className="analytics-chart-wrap">
+          <h3 style={{ marginTop: 0 }}>Activation Funnel</h3>
+          <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+            Of the people who finish the quiz, how many save a wine at a real restaurant within
+            two weeks — the number Phase 1 is meant to move. All recorded events, per user, in order.
+          </p>
+          {funnelError && <div className="admin-error-msg" style={{ marginBottom: 16 }}>{funnelError}</div>}
+          {funnelLoading && <div className="analytics-loading">Loading activation funnel…</div>}
+          {!funnelLoading && funnel && (
+            <>
+              <div className="analytics-stats-row" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 24 }}>
+                <div className="analytics-stat-card">
+                  <div className="analytics-stat-value">{funnel.activationRatePct}%</div>
+                  <div className="analytics-stat-label">Save within 14 days of quiz</div>
+                  <div className="analytics-stat-benchmark">{funnel.savedWithin14Days} of {funnel.completers} quiz completers</div>
+                </div>
+                <div className="analytics-stat-card">
+                  <div className="analytics-stat-value">{funnel.completers}</div>
+                  <div className="analytics-stat-label">Quiz Completers</div>
+                </div>
+                <div className="analytics-stat-card">
+                  <div className="analytics-stat-value">{funnel.savedWithin14Days}</div>
+                  <div className="analytics-stat-label">Activated (saved ≤ 14 days)</div>
+                </div>
+              </div>
+              {funnel.steps.every(s => s.users === 0) ? (
+                <div className="analytics-empty">
+                  No activation events recorded yet — quiz, restaurant-view and save events appear here as users move through the app.
+                </div>
+              ) : (
+                <div className="funnel-steps">
+                  {funnel.steps.map((step, i) => {
+                    const top = funnel.steps[0].users || 1;
+                    const pct = Math.round((step.users / top) * 100);
+                    return (
+                      <div key={step.step} className="funnel-step">
+                        <div className="funnel-step-label">
+                          <span className="funnel-step-name">{step.step}</span>
+                          <span className="funnel-step-count">{step.users} users</span>
+                        </div>
+                        <div className="funnel-bar-track">
+                          <div className="funnel-bar-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        {i < funnel.steps.length - 1 && funnel.steps[i + 1].users > 0 && step.users > 0 && (
+                          <div className="funnel-dropoff">
+                            ↓ {Math.round((funnel.steps[i + 1].users / step.users) * 100)}% continued
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {funnel.users.length > 0 && (
+                <table className="analytics-history-table" style={{ marginTop: 20 }}>
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Quiz completed</th>
+                      <th>First wine saved</th>
+                      <th>Days to save</th>
+                      <th>Within 14 days</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {funnel.users.map(u => (
+                      <tr key={u.userId}>
+                        <td>{u.name || u.userId}</td>
+                        <td>{u.quizCompleted ? new Date(u.quizCompleted).toLocaleDateString() : '—'}</td>
+                        <td>{u.firstSave ? new Date(u.firstSave).toLocaleDateString() : '—'}</td>
+                        <td>{u.daysToSave !== null ? u.daysToSave : '—'}</td>
+                        <td>{u.quizCompleted ? (u.within14Days ? 'Yes' : 'No') : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* ── ENGAGEMENT TAB ── */}
