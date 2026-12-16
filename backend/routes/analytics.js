@@ -492,7 +492,7 @@ router.get('/user/:userId', userAuth, async (req, res) => {
 // ─────────────────────────────────────────────────────────
 
 // POST /api/analytics/event
-router.post('/event', async (req, res) => {
+router.post('/event', userAuth, async (req, res) => {
   try {
     const { userId, eventType, restaurantId, wineId, filterState, sessionId, ...metadata } = req.body;
     if (!userId || !eventType) return res.status(400).json({ error: 'userId and eventType required' });
@@ -522,7 +522,7 @@ router.post('/event', async (req, res) => {
 });
 
 // POST /api/analytics/session
-router.post('/session', async (req, res) => {
+router.post('/session', userAuth, async (req, res) => {
   try {
     const { userId, sessionId, platform } = req.body;
     if (!userId || !sessionId) return res.status(400).json({ error: 'userId and sessionId required' });
@@ -1070,7 +1070,7 @@ router.get('/feedback', adminAuth, async (req, res) => {
 });
 
 // POST /api/analytics/session-end
-router.post('/session-end', async (req, res) => {
+router.post('/session-end', userAuth, async (req, res) => {
   try {
     const { userId, sessionId, durationMs } = req.body;
     if (!userId || !sessionId) return res.status(400).json({ error: 'userId and sessionId required' });
