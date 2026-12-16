@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import '../styles/AuthScreen.css';
 import { API_URL } from '../config';
 import { PrivacyPage } from './LegalPages';
+import { takeSignedOutMessage } from '../utils/sessionExpiry';
 
 function AuthScreen({ onLogin }) {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  // Item 5: if we arrived here via an expired session, say so plainly.
+  const [error, setError] = useState(() => takeSignedOutMessage() || '');
   const [showPrivacy, setShowPrivacy] = useState(false);
 
   const handleSubmit = async (e) => {
