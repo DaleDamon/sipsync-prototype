@@ -3,6 +3,7 @@ import '../styles/WineQuiz.css';
 import QuizResults from './QuizResults';
 import { API_URL } from '../config';
 import { useEventTracker } from '../hooks/useEventTracker';
+import { handleSessionExpired } from '../utils/sessionExpiry';
 
 function WineQuiz({ user, onComplete, onProgressChange }) {
   const [currentQuestion, setCurrentQuestion] = useState(0);
@@ -229,6 +230,7 @@ function WineQuiz({ user, onComplete, onProgressChange }) {
         })
       });
 
+      if (handleSessionExpired(response)) return;
       const data = await response.json();
       if (response.ok) {
         trackEvent('quiz_completed', { profile: data.profile, profileId: data.profileId, answers: finalAnswers });

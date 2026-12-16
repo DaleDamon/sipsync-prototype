@@ -10,6 +10,7 @@ import FeedbackButton from './components/FeedbackButton';
 import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
 import { API_URL } from './config';
 import { logSession } from './hooks/useEventTracker';
+import { handleSessionExpired } from './utils/sessionExpiry';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -56,6 +57,9 @@ function App() {
       const response = await fetch(`${API_URL}/auth/user/${userId}`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
+      // Item 5: an expired/invalid token ends the session cleanly instead
+      // of leaving the app looking signed in with nothing loading.
+      if (handleSessionExpired(response)) return;
       if (response.ok) {
         const userData = await response.json();
         if (userData.isPortalAdmin === true) {

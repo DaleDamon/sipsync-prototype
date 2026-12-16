@@ -4,6 +4,7 @@ import PolarGraph from './PolarGraph';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
+import { handleSessionExpired } from '../utils/sessionExpiry';
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line,
@@ -109,6 +110,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       const res = await fetch(`${API_URL}/analytics/user/${user.userId}/recommendations`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
+      if (handleSessionExpired(res)) return;
       setRecommendations(res.ok ? await res.json() : []);
     } catch (_) {
       setRecommendations([]);
@@ -133,6 +135,9 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         }),
       ]);
+
+      // Item 5: expired session -> clean sign-out, not a silent empty Profile
+      if (handleSessionExpired(userResponse)) return;
 
       const [userData, historyData, restaurantsData] = await Promise.all([
         userResponse.json(),

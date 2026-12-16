@@ -5,6 +5,7 @@ import SearchableSelect from './SearchableSelect';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
+import { handleSessionExpired } from '../utils/sessionExpiry';
 
 function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [restaurants, setRestaurants] = useState([]);
@@ -298,6 +299,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
+      if (handleSessionExpired(response)) return;
       if (!response.ok) return;
 
       const data = await response.json();
