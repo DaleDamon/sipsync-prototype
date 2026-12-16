@@ -12,12 +12,22 @@ function getSessionId() {
   return id;
 }
 
+// Phase 0 Batch 1 (item 2): the analytics write endpoints now require a
+// valid user token (backend userAuth also checks the token owner matches
+// the userId in the body). Every sender attaches the stored token.
+function authHeaders() {
+  const token = localStorage.getItem('sipsyncToken');
+  return token
+    ? { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+}
+
 export function useEventTracker(userId) {
   const trackEvent = useCallback((eventType, extra = {}) => {
     if (!userId) return;
     fetch(`${API_URL}/analytics/event`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({ userId, eventType, sessionId: getSessionId(), ...extra }),
       // Batch B: failures are logged, not silently swallowed — a broken
       // analytics pipeline should be visible in the console, not read as
@@ -44,7 +54,7 @@ export function logSession(userId) {
 
   fetch(`${API_URL}/analytics/session`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify({
       userId,
       sessionId,
@@ -55,17 +65,20 @@ export function logSession(userId) {
   if (sessionEndListenerRegistered) return;
   sessionEndListenerRegistered = true;
 
-  // Fire session_end with duration when user leaves or tabs away
+  // Fire session_end with duration when user leaves or tabs away.
+  // Phase 0 Batch 1 (item 2): this used navigator.sendBeacon, which cannot
+  // set an Authorization header; the endpoint now requires one, so it
+  // switches to fetch with keepalive — same payload, still delivered
+  // while the page is unloading.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && currentSession) {
       const durationMs = Date.now() - currentSession.startTime;
-      navigator.sendBeacon(
-        `${API_URL}/analytics/session-end`,
-        new Blob(
-          [JSON.stringify({ userId: currentSession.userId, sessionId: currentSession.sessionId, durationMs })],
-          { type: 'application/json' }
-        )
-      );
+      fetch(`${API_URL}/analytics/session-end`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ userId: currentSession.userId, sessionId: currentSession.sessionId, durationMs }),
+        keepalive: true,
+      }).catch(err => console.warn('[analytics] failed to log session end:', err));
     }
   });
 }
