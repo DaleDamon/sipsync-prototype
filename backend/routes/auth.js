@@ -15,8 +15,12 @@ if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_ACCOUNT_SID !== 'your_t
   );
 }
 
-// Store verification codes temporarily (in production, use Redis or database)
-const verificationCodes = {};
+// Verification codes live in Firestore (Phase 0 Batch 1, item 6) — the
+// previous process-global object vanished on every restart and would
+// have broken silently if the backend ever ran two instances. One doc
+// per phone number in the 'verificationCodes' collection:
+// { code, expiresAt (ms epoch), attempts, createdAt }.
+const verificationCodesRef = () => db.collection('verificationCodes');
 
 // Rate limits for the sensitive auth endpoints (Phase 0.5)
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
@@ -93,11 +97,12 @@ router.post('/send-verification', sendCodeLimiter, async (req, res) => {
       : '123456';
 
     // Store the code (expires in 10 minutes, max 5 attempts)
-    verificationCodes[phoneNumber] = {
+    await verificationCodesRef().doc(phoneNumber).set({
       code,
       expiresAt: Date.now() + 10 * 60 * 1000,
       attempts: 0,
-    };
+      createdAt: new Date(),
+    });
 
     // Send SMS via Twilio (if configured). Codes are never written to logs.
     if (twilioClient) {
@@ -129,23 +134,25 @@ router.post('/verify', verifyLimiter, async (req, res) => {
     }
 
     // Check if code is valid and not expired. Codes are never written to logs.
-    const storedData = verificationCodes[phoneNumber];
+    const codeDoc = await verificationCodesRef().doc(phoneNumber).get();
+    const storedData = codeDoc.exists ? codeDoc.data() : null;
 
     if (!storedData || storedData.expiresAt < Date.now()) {
       return res.status(401).json({ error: 'Invalid or expired verification code' });
     }
 
     if (storedData.code !== code) {
-      storedData.attempts = (storedData.attempts || 0) + 1;
-      if (storedData.attempts >= 5) {
-        delete verificationCodes[phoneNumber];
+      const attempts = (storedData.attempts || 0) + 1;
+      if (attempts >= 5) {
+        await codeDoc.ref.delete();
         return res.status(401).json({ error: 'Too many incorrect attempts. Please request a new code.' });
       }
+      await codeDoc.ref.update({ attempts });
       return res.status(401).json({ error: 'Invalid or expired verification code' });
     }
 
     // Remove used code
-    delete verificationCodes[phoneNumber];
+    await codeDoc.ref.delete();
 
     // Check if user exists in Firestore
     const userRef = db.collection('users').doc(phoneNumber);
