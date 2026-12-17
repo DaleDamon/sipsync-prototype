@@ -29,6 +29,7 @@ function AdminPortal() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [showRestaurantForm, setShowRestaurantForm] = useState(false);
+  const [showEditRestaurantForm, setShowEditRestaurantForm] = useState(false);
   const [flags, setFlags] = useState([]);
   const [flagsLoading, setFlagsLoading] = useState(false);
   const [portfolio, setPortfolio] = useState(null);
@@ -706,12 +707,31 @@ function AdminPortal() {
     }
   };
 
+  const handleEditRestaurant = () => {
+    setError('');
+    setShowEditRestaurantForm(true);
+  };
+
+  const handleSaveEditedRestaurant = (result) => {
+    setShowEditRestaurantForm(false);
+    const updatedName = (result && result.updates && result.updates.name)
+      || restaurants.find(r => r.id === selectedRestaurant)?.name
+      || 'Restaurant';
+    setSuccessMsg(`Restaurant "${updatedName}" updated.`);
+    setTimeout(() => setSuccessMsg(''), 5000);
+    // Refresh restaurant list so the updated name/address shows
+    if (adminUser.role === 'superadmin') {
+      fetchRestaurants();
+    }
+  };
+
   // Not logged in — show login
   if (!adminUser) {
     return <AdminLogin onAdminLogin={handleAdminLogin} />;
   }
 
   const selectedRestaurantName = restaurants.find(r => r.id === selectedRestaurant)?.name || 'Your Restaurant';
+  const selectedRestaurantObj = restaurants.find(r => r.id === selectedRestaurant) || null;
 
   return (
     <div className="admin-portal">
@@ -935,6 +955,13 @@ function AdminPortal() {
             </button>
           )}
 
+          {/* Edit Restaurant (super admin only) */}
+          {adminUser.role === 'superadmin' && (
+            <button className="edit-restaurant-btn" onClick={handleEditRestaurant}>
+              ✏️ Edit Restaurant
+            </button>
+          )}
+
           {/* Remove Restaurant (super admin only) */}
           {adminUser.role === 'superadmin' && (
             <button className="remove-restaurant-btn" onClick={handleRemoveRestaurant}>
@@ -1107,6 +1134,18 @@ function AdminPortal() {
             adminToken={adminUser.token}
             onSave={handleSaveRestaurant}
             onCancel={() => setShowRestaurantForm(false)}
+          />
+        </div>
+      )}
+
+      {/* Edit Restaurant Form Modal */}
+      {showEditRestaurantForm && selectedRestaurantObj && (
+        <div className="modal-overlay">
+          <RestaurantForm
+            restaurant={selectedRestaurantObj}
+            adminToken={adminUser.token}
+            onSave={handleSaveEditedRestaurant}
+            onCancel={() => setShowEditRestaurantForm(false)}
           />
         </div>
       )}
