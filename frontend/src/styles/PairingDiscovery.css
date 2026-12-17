@@ -2041,3 +2041,58 @@
   min-width: 44px;
   min-height: 44px;
 }
+
+/* Phase 1 item 1: everyday taste scales, why/value lines, tour */
+.taste-scales { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.taste-scale-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #555; }
+.taste-scale-end { width: 44px; text-align: right; }
+.taste-scale-end--right { text-align: left; }
+.taste-scale-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  background: #e3d9ce;
+  border-radius: 2px;
+  margin: 0 6px;
+}
+.taste-scale-dot {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #5C0000;
+  transform: translate(-50%, -50%);
+}
+.why-matched { font-size: 14px; color: #444; margin: 8px 0 0; line-height: 1.45; }
+.value-hint { font-size: 14px; color: #5C0000; margin: 6px 0 0; font-weight: 500; }
+.tour-card {
+  position: relative;
+  background: #fdf8f1;
+  border: 1px solid #e5cf9f;
+  border-radius: 12px;
+  padding: 18px;
+  margin: 12px 0;
+}
+.tour-card h3 { margin: 0 24px 6px 0; color: #5C0000; }
+.tour-card p { margin: 0; line-height: 1.5; color: #444; }
+.tour-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: none;
+  border: none;
+  font-size: 15px;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  color: #777;
+}
+.tour-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+.tour-dots { display: flex; gap: 6px; }
+.tour-dot { width: 8px; height: 8px; border-radius: 50%; background: #d8c9ae; }
+.tour-dot.active { background: #5C0000; }
+.tour-buttons { display: flex; gap: 8px; }
+.tour-btn { border-radius: 18px; padding: 8px 16px; cursor: pointer; min-height: 44px; font-size: 14px; }
+.tour-btn.primary { background: #5C0000; color: #FAF6F0; border: none; }
+.tour-btn.secondary { background: none; border: 1px solid #999; color: #444; }

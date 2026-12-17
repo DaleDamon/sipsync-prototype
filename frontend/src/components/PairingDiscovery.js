@@ -80,6 +80,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
 
   // Timestamp state
   const [lastUpdated, setLastUpdated] = useState(null);
+  // Phase 1 item 1: the selected restaurant's full wine list (public
+  // endpoint), used only to place a wine's price in context on its list.
+  const [restaurantWines, setRestaurantWines] = useState([]);
+  // Phase 1 item 1: one-time three-step tour for first-time users.
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
+  const [tourDismissed, setTourDismissed] = useState(() => !!localStorage.getItem('sipsync_tour_seen'));
   const [loadingTimestamp, setLoadingTimestamp] = useState(false);
 
   const debounceTimer = useRef(null);
@@ -126,6 +133,85 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         title={isMatch ? 'Matches your preference' : 'Differs from your preference'}
       />
     );
+  };
+
+  // Phase 1 item 1: everyday two-ended scales. Stored values and the
+  // matching math are unchanged — this layer only changes how a wine's
+  // acidity / tannins / body / sweetness are described. Endpoint words
+  // match the help pop-ups (Soft, Smooth, Light, Dry ...).
+  const TASTE_SCALES = [
+    { key: 'acidity', wineKey: 'acidity', lowWord: 'Soft', highWord: 'Zesty',
+      words: { low: 'soft', medium: 'balanced', high: 'zesty' } },
+    { key: 'tannins', wineKey: 'tannins', lowWord: 'Smooth', highWord: 'Grippy',
+      words: { low: 'smooth', medium: 'balanced', high: 'grippy' } },
+    { key: 'bodyWeight', wineKey: 'bodyWeight', lowWord: 'Light', highWord: 'Full',
+      words: { light: 'light-bodied', medium: 'medium-bodied', full: 'full-bodied' } },
+    { key: 'sweetness', wineKey: 'sweetnessLevel', lowWord: 'Dry', highWord: 'Sweet',
+      words: { dry: 'dry', medium: 'lightly sweet', sweet: 'sweet' } },
+  ];
+  const SCALE_POSITIONS = { low: 0, light: 0, dry: 0, medium: 1, high: 2, full: 2, sweet: 2 };
+
+  const renderTasteScales = (wine) => (
+    <div className="taste-scales">
+      {TASTE_SCALES.map((scale) => {
+        const wineVal = wine[scale.wineKey];
+        const pos = SCALE_POSITIONS[wineVal];
+        return (
+          <div key={scale.key} className="taste-scale-row">
+            {getMatchDot(wineVal, preferences[scale.key])}
+            <span className="taste-scale-end">{scale.lowWord}</span>
+            <span className="taste-scale-track">
+              {pos !== undefined && (
+                <span className="taste-scale-dot" style={{ left: `${pos * 50}%` }} />
+              )}
+            </span>
+            <span className="taste-scale-end taste-scale-end--right">{scale.highWord}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // "Why it matched": built from the same wine-vs-preference comparison
+  // the match dots already show — exact matches named in plain words,
+  // otherwise the closest attribute. Presentation only; no stored text.
+  const whyItMatched = (wine) => {
+    const matched = [];
+    const close = [];
+    TASTE_SCALES.forEach((scale) => {
+      const wPos = SCALE_POSITIONS[wine[scale.wineKey]];
+      const pPos = SCALE_POSITIONS[preferences[scale.key]];
+      if (wPos === undefined || pPos === undefined) return;
+      if (wPos === pPos) matched.push(scale.words[wine[scale.wineKey]]);
+      else if (Math.abs(wPos - pPos) === 1) close.push(scale.key === 'bodyWeight' ? 'body' : scale.key);
+    });
+    if (matched.length > 0) {
+      return `Right in your zone — ${matched.slice(0, 3).join(', ')}, the way you set your taste.`;
+    }
+    if (close.length > 0) {
+      return `A close match — the ${close[0]} leans a little different from your usual.`;
+    }
+    return null;
+  };
+
+  // "Value on this list": where this wine's price falls among the same
+  // type of wine at this restaurant. Needs a real comparison set — at
+  // least 9 priced wines of that type — or it stays silent.
+  const valueHint = (wine) => {
+    const priceOf = (w) => (w.price > 0 ? w.price : w.glassPrice > 0 ? w.glassPrice : null);
+    const mine = priceOf(wine);
+    if (mine === null || !wine.type || restaurantWines.length === 0) return null;
+    const peers = restaurantWines
+      .filter((w) => w.type === wine.type)
+      .map(priceOf)
+      .filter((price) => price !== null)
+      .sort((a, b) => a - b);
+    if (peers.length < 9) return null;
+    const below = peers.filter((price) => price < mine).length;
+    const third = Math.floor(peers.length / 3);
+    if (below < third) return `Among the most affordable ${wine.type} wines on this list`;
+    if (below >= peers.length - third) return `One of the pricier ${wine.type} wines on this list`;
+    return `Mid-priced for a ${wine.type} wine on this list`;
   };
 
   // Helper function to get color based on match percentage
@@ -250,6 +336,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferences, selectedRestaurant]);
 
+  // Phase 1 item 1: load the restaurant's full list for value context.
+  useEffect(() => {
+    if (!selectedRestaurant) {
+      setRestaurantWines([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (!cancelled && data) setRestaurantWines(data.wines || []); })
+      .catch(() => { if (!cancelled) setRestaurantWines([]); });
+    return () => { cancelled = true; };
+  }, [selectedRestaurant]);
+
   // Fetch wine list last updated timestamp when restaurant is selected
   useEffect(() => {
     if (selectedRestaurant) {
@@ -332,8 +432,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
-      if (handleSessionExpired(response)) return;
-      if (!response.ok) return;
+      if (handleSessionExpired(response)) { setPrefsLoaded(true); return; }
+      if (!response.ok) { setPrefsLoaded(true); return; }
 
       const data = await response.json();
 
@@ -366,8 +466,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         // No saved preferences, use defaults (but user may have quiz profile to apply)
         setPreferences(defaultPreferences);
       }
+      setPrefsLoaded(true);
     } catch (err) {
       console.error('Failed to load preferences:', err);
+      setPrefsLoaded(true);
     }
   };
 
@@ -1028,12 +1130,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                     </div>
                   )}
 
-                  <div className="wine-details">
-                    <span className="detail">{getMatchDot(wine.acidity, preferences.acidity)}<strong>Acidity:</strong> {wine.acidity}</span>
-                    <span className="detail">{getMatchDot(wine.tannins, preferences.tannins)}<strong>Tannins:</strong> {wine.tannins}</span>
-                    <span className="detail">{getMatchDot(wine.bodyWeight, preferences.bodyWeight)}<strong>Body:</strong> {wine.bodyWeight}</span>
-                    <span className="detail">{getMatchDot(wine.sweetnessLevel, preferences.sweetness)}<strong>Sweetness:</strong> {wine.sweetnessLevel}</span>
-                  </div>
+                  {renderTasteScales(wine)}
 
                   {wine.flavorProfile && wine.flavorProfile.length > 0 && (
                     <div className="flavor-list">
@@ -1091,9 +1188,55 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     return withDistance;
   }, [restaurants, userPos]);
 
+  const TOUR_STEPS = [
+    {
+      title: '1. Pick a restaurant',
+      body: "Choose where you're eating. Every list in SipSync is the restaurant's real menu, prices included.",
+    },
+    {
+      title: '2. Set your taste',
+      body: 'Use the sliders — or take the quick taste quiz — and SipSync scores every wine against what you like.',
+    },
+    {
+      title: '3. Find your wine',
+      body: 'See why each wine matched, save the ones you want to remember, and order with confidence.',
+    },
+  ];
+  const showTour = prefsLoaded && !showQuizBanner && !tourDismissed;
+  const dismissTour = () => {
+    localStorage.setItem('sipsync_tour_seen', '1');
+    setTourDismissed(true);
+  };
+
   return (
     <div className="discovery-container">
       <h2>Find Your Perfect Wine</h2>
+
+      {/* Phase 1 item 1: one-time three-step tour */}
+      {showTour && (
+        <div className="tour-card">
+          <button className="tour-close" onClick={dismissTour} aria-label="Dismiss tour">✕</button>
+          <h3>{TOUR_STEPS[tourStep].title}</h3>
+          <p>{TOUR_STEPS[tourStep].body}</p>
+          <div className="tour-actions">
+            <div className="tour-dots">
+              {TOUR_STEPS.map((_, i) => (
+                <span key={i} className={`tour-dot${i === tourStep ? ' active' : ''}`} />
+              ))}
+            </div>
+            <div className="tour-buttons">
+              {tourStep > 0 && (
+                <button className="tour-btn secondary" onClick={() => setTourStep(tourStep - 1)}>Back</button>
+              )}
+              {tourStep < TOUR_STEPS.length - 1 ? (
+                <button className="tour-btn primary" onClick={() => setTourStep(tourStep + 1)}>Next</button>
+              ) : (
+                <button className="tour-btn primary" onClick={dismissTour}>Start exploring</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && <div className="error-message">{error}</div>}
 
@@ -1385,7 +1528,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               </span>
             </label>
             <div className="slider-container">
-              <span className="slider-label">Low</span>
+              <span className="slider-label">Soft</span>
               <input
                 type="range"
                 min="1"
@@ -1394,9 +1537,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                 onChange={(e) => handleSliderChange('acidity', e.target.value)}
                 className="slider"
               />
-              <span className="slider-label">High</span>
+              <span className="slider-label">Zesty</span>
             </div>
-            <p className="slider-value">{preferences.acidity}</p>
+            <p className="slider-value">{{ low: 'Soft', medium: 'Balanced', high: 'Zesty' }[preferences.acidity] || preferences.acidity}</p>
           </div>
 
           <div className="pref-item slider-item">
@@ -1411,7 +1554,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               </span>
             </label>
             <div className="slider-container">
-              <span className="slider-label">Low</span>
+              <span className="slider-label">Smooth</span>
               <input
                 type="range"
                 min="1"
@@ -1420,9 +1563,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                 onChange={(e) => handleSliderChange('tannins', e.target.value)}
                 className="slider"
               />
-              <span className="slider-label">High</span>
+              <span className="slider-label">Grippy</span>
             </div>
-            <p className="slider-value">{preferences.tannins}</p>
+            <p className="slider-value">{{ low: 'Smooth', medium: 'Balanced', high: 'Grippy' }[preferences.tannins] || preferences.tannins}</p>
           </div>
 
           <div className="pref-item slider-item">
@@ -1448,7 +1591,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               />
               <span className="slider-label">Full</span>
             </div>
-            <p className="slider-value">{preferences.bodyWeight}</p>
+            <p className="slider-value">{{ light: 'Light', medium: 'Medium-bodied', full: 'Full' }[preferences.bodyWeight] || preferences.bodyWeight}</p>
           </div>
 
           <div className="pref-item slider-item">
@@ -1474,7 +1617,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               />
               <span className="slider-label">Sweet</span>
             </div>
-            <p className="slider-value">{preferences.sweetness}</p>
+            <p className="slider-value">{{ dry: 'Dry', medium: 'A touch sweet', sweet: 'Sweet' }[preferences.sweetness] || preferences.sweetness}</p>
           </div>
         </div>
 
@@ -1716,20 +1859,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                     )}
                   </>
                 )}
-                <div className="wine-details">
-                  <span className="detail">
-                    {getMatchDot(wine.acidity, preferences.acidity)}<strong>Acidity:</strong> {wine.acidity}
-                  </span>
-                  <span className="detail">
-                    {getMatchDot(wine.tannins, preferences.tannins)}<strong>Tannins:</strong> {wine.tannins}
-                  </span>
-                  <span className="detail">
-                    {getMatchDot(wine.bodyWeight, preferences.bodyWeight)}<strong>Body:</strong> {wine.bodyWeight}
-                  </span>
-                  <span className="detail">
-                    {getMatchDot(wine.sweetnessLevel, preferences.sweetness)}<strong>Sweetness:</strong> {wine.sweetnessLevel}
-                  </span>
-                </div>
+                {renderTasteScales(wine)}
                 {wine.flavorProfile && wine.flavorProfile.length > 0 && (
                   <div className="flavor-list">
                     {wine.flavorProfile.map((flavor) => (
@@ -1738,6 +1868,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                       </span>
                     ))}
                   </div>
+                )}
+                {whyItMatched(wine) && (
+                  <p className="why-matched"><strong>Why it matched:</strong> {whyItMatched(wine)}</p>
+                )}
+                {valueHint(wine) && (
+                  <p className="value-hint">🏷️ {valueHint(wine)}</p>
                 )}
                 <button
                   className="save-pairing-btn"
@@ -1782,7 +1918,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               </div>
               <div className="char-arrow">→</div>
               <div className="char-right">
-                <h3>Acidic</h3>
+                <h3>Zesty</h3>
                 <p>High acidity wines make your mouth water—they taste bright and zippy like a fresh lemon or lime. Think: Sauvignon Blancs, Rieslings. They feel refreshing and crisp on your palate.</p>
               </div>
             </div>
@@ -1814,7 +1950,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               </div>
               <div className="char-arrow">→</div>
               <div className="char-right">
-                <h3>Tannic</h3>
+                <h3>Grippy</h3>
                 <p>High tannin wines make your mouth feel dry and slightly puckered—like biting into grape skin. Think: Cabernet, Malbec. They're bold and gripping. Good with steak and meat.</p>
               </div>
             </div>
