@@ -348,6 +348,18 @@ function RestaurantMap({ onRestaurantSelect }) {
     }
   };
 
+  // Phase 1 item 3: distance from the user to every restaurant, keyed by
+  // restaurant id. Declared before any early return (rules of hooks).
+  const distanceById = useMemo(() => {
+    if (!userPos) return null;
+    const byId = new Map();
+    restaurants.forEach((r) => {
+      const coords = restaurantCoords(r);
+      if (coords) byId.set(r.id, haversineMiles(userPos.latitude, userPos.longitude, coords[0], coords[1]));
+    });
+    return byId;
+  }, [userPos, restaurants]);
+
   if (loading) {
     return <div className="map-container"><p className="loading">Loading restaurants...</p></div>;
   }
@@ -386,16 +398,9 @@ function RestaurantMap({ onRestaurantSelect }) {
     : filteredRestaurants;
 
   // Phase 1 item 3: with a position, the list below sorts closest-first
-  // and each row carries a distance / walk-time label.
-  const distanceById = useMemo(() => {
-    if (!userPos) return null;
-    const map = new Map();
-    restaurants.forEach((r) => {
-      const coords = restaurantCoords(r);
-      if (coords) map.set(r.id, haversineMiles(userPos.latitude, userPos.longitude, coords[0], coords[1]));
-    });
-    return map;
-  }, [userPos, restaurants]);
+  // and each row carries a distance / walk-time label. (distanceById is
+  // computed above the loading early-return — hooks must not be called
+  // after a conditional return.)
   const listRestaurants = distanceById
     ? [...visibleRestaurants].sort((a, b) => (distanceById.get(a.id) ?? Infinity) - (distanceById.get(b.id) ?? Infinity))
     : visibleRestaurants;
