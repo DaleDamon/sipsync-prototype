@@ -3,7 +3,7 @@
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
-  background: #f8f8f8;
+  background: var(--surface-hover);
   border-radius: 8px;
   margin-bottom: 16px;
   flex-wrap: wrap;
@@ -13,7 +13,7 @@
   flex: 1;
   min-width: 250px;
   padding: 10px 14px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 14px;
   transition: border-color 0.2s;
@@ -21,28 +21,28 @@
 
 .filter-search:focus {
   outline: none;
-  border-color: #8b0000;
+  border-color: var(--brand);
 }
 
 .filter-type {
   padding: 10px 14px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 14px;
-  background: white;
+  background: var(--surface);
   cursor: pointer;
   transition: border-color 0.2s;
 }
 
 .filter-type:focus {
   outline: none;
-  border-color: #8b0000;
+  border-color: var(--brand);
 }
 
 .clear-filters-btn {
   padding: 10px 16px;
-  background: #666;
-  color: white;
+  background: var(--text-muted);
+  color: var(--on-accent);
   border: none;
   border-radius: 6px;
   font-size: 14px;
@@ -51,12 +51,12 @@
 }
 
 .clear-filters-btn:hover {
-  background: #555;
+  background: var(--fill-neutral-strong);
 }
 
 .filter-results {
   font-size: 13px;
-  color: #666;
+  color: var(--text-muted);
   margin-left: auto;
   white-space: nowrap;
 }

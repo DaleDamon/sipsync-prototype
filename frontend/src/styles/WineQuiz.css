@@ -24,7 +24,7 @@
   border: none;
   font-size: 24px;
   cursor: pointer;
-  color: #767676;
+  color: var(--text-aa);
   /* Batch C: 44px minimum touch target */
   width: 44px;
   height: 44px;
@@ -39,13 +39,13 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  background: #fff5f5;
-  border: 1px solid #e5b4b4;
+  background: var(--blush);
+  border: 1px solid var(--danger-border);
   border-radius: 8px;
   padding: 10px 14px;
   margin: 10px 0;
   font-size: 14px;
-  color: #333;
+  color: var(--text);
 }
 
 .quiz-exit-confirm button {
@@ -57,29 +57,29 @@
 }
 
 .quiz-exit-keep {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border: none;
 }
 
 .quiz-exit-discard {
   background: transparent;
-  color: #8b0000;
-  border: 1px solid #8b0000;
+  color: var(--brand-text);
+  border: 1px solid var(--brand);
 }
 
 .quiz-exit-btn:hover {
-  color: #333;
+  color: var(--text);
 }
 
 .quiz-header h2 {
-  color: #8b0000;
+  color: var(--brand-text);
   font-size: 32px;
   margin: 0 0 10px 0;
 }
 
 .quiz-header p {
-  color: #666;
+  color: var(--text-muted);
   font-size: 16px;
   margin: 0;
 }
@@ -91,7 +91,7 @@
 
 .progress-bar {
   height: 4px;
-  background: linear-gradient(90deg, #8b0000 0%, #a10000 100%);
+  background: linear-gradient(90deg, var(--brand) 0%, var(--brand-strong) 100%);
   border-radius: 2px;
   margin-bottom: 10px;
   transition: width 0.3s ease;
@@ -100,7 +100,7 @@
 .progress-text {
   text-align: center;
   font-size: 14px;
-  color: #767676;
+  color: var(--text-aa);
   margin: 0;
 }
 
@@ -112,7 +112,7 @@
 
 .quiz-content h3 {
   font-size: 24px;
-  color: #333;
+  color: var(--text);
   margin: 0 0 30px 0;
   line-height: 1.4;
 }
@@ -127,10 +127,10 @@
 .answer-button {
   padding: 18px 20px;
   font-size: 16px;
-  border: 2px solid #e0e0e0;
+  border: 2px solid var(--border-light);
   border-radius: 8px;
-  background-color: white;
-  color: #333;
+  background-color: var(--surface);
+  color: var(--text);
   cursor: pointer;
   transition: all 0.2s ease;
   text-align: left;
@@ -141,18 +141,18 @@
 
 @media (hover: hover) and (pointer: fine) {
   .answer-button:hover:not(:disabled) {
-    border-color: #8b0000;
-    background-color: #fff8f8;
+    border-color: var(--brand);
+    background-color: var(--tint-rose-faint);
     transform: translateX(4px);
   }
 }
 
 .answer-button.selected {
-  border-color: #8b0000;
-  background-color: #fff0f0;
-  color: #8b0000;
+  border-color: var(--brand);
+  background-color: var(--tint-rose-pale);
+  color: var(--brand-text);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(139, 0, 0, 0.15);
+  box-shadow: 0 2px 8px var(--brand-alpha-15);
 }
 
 .answer-button:disabled {
@@ -167,7 +167,7 @@
   align-items: center;
   gap: 15px;
   padding-top: 30px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--surface-shade);
 }
 
 .nav-button {
@@ -183,12 +183,12 @@
 }
 
 .back-button {
-  background-color: #f5f5f5;
-  color: #666;
+  background-color: var(--surface-muted);
+  color: var(--text-muted);
 }
 
 .back-button:hover:not(:disabled) {
-  background-color: #efefef;
+  background-color: var(--surface-sink);
 }
 
 .back-button:disabled {
@@ -197,13 +197,13 @@
 }
 
 .next-button {
-  background-color: #8b0000;
-  color: white;
+  background-color: var(--brand);
+  color: var(--on-accent);
 }
 
 .next-button:hover:not(:disabled) {
-  background-color: #a10000;
-  box-shadow: 0 4px 12px rgba(139, 0, 0, 0.2);
+  background-color: var(--brand-strong);
+  box-shadow: 0 4px 12px var(--brand-alpha-20);
 }
 
 .next-button:disabled {
@@ -212,14 +212,14 @@
 }
 
 .submit-button {
-  background-color: #8b0000;
-  color: white;
+  background-color: var(--brand);
+  color: var(--on-accent);
   min-width: 140px;
 }
 
 .submit-button:hover:not(:disabled) {
-  background-color: #a10000;
-  box-shadow: 0 4px 12px rgba(139, 0, 0, 0.2);
+  background-color: var(--brand-strong);
+  box-shadow: 0 4px 12px var(--brand-alpha-20);
 }
 
 .submit-button:disabled {
@@ -274,9 +274,9 @@
 }
 
 .quiz-submit-error {
-  background: #fdecea;
-  color: #b3261e;
-  border: 1px solid #f5c6c2;
+  background: var(--tint-rose-warm);
+  color: var(--danger-strong);
+  border: 1px solid var(--danger-border-pale);
   border-radius: 8px;
   padding: 10px 12px;
   margin: 12px 0;

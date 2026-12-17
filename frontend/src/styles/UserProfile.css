@@ -5,8 +5,8 @@
 }
 
 .profile-header {
-  background: #8b0000;
-  color: white;
+  background: var(--brand);
+  color: var(--on-accent);
   padding: 40px;
   border-radius: 12px;
   margin-bottom: 40px;
@@ -67,7 +67,7 @@
   border-radius: 6px;
   border: none;
   background-color: rgba(255, 255, 255, 0.9);
-  color: #8b0000;
+  color: var(--brand-text);
   font-weight: 600;
   cursor: pointer;
   max-width: 260px;
@@ -89,13 +89,13 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  background: #fff5f5;
-  border: 1px solid #e5b4b4;
+  background: var(--blush);
+  border: 1px solid var(--danger-border);
   border-radius: 8px;
   padding: 10px 14px;
   margin-top: 10px;
   font-size: 14px;
-  color: #333;
+  color: var(--text);
 }
 
 .profile-switch-confirm button {
@@ -107,22 +107,22 @@
 }
 
 .profile-switch-yes {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border: none;
 }
 
 .profile-switch-no {
   background: transparent;
-  color: #8b0000;
-  border: 1px solid #8b0000;
+  color: var(--brand-text);
+  border: 1px solid var(--brand);
 }
 
 .retake-quiz-btn {
   margin-top: 20px;
   padding: 10px 20px;
   background-color: rgba(255, 255, 255, 0.2);
-  color: white;
+  color: var(--on-accent);
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 6px;
   font-size: 14px;
@@ -133,21 +133,21 @@
 
 .retake-quiz-btn:hover {
   background-color: rgba(255, 255, 255, 0.3);
-  border-color: white;
+  border-color: var(--on-accent);
 }
 
 .error-message {
-  background-color: #ffe0e0;
-  color: #8b0000;
+  background-color: var(--danger-bg);
+  color: var(--brand-text);
   padding: 15px;
   border-radius: 6px;
   margin-bottom: 20px;
-  border-left: 4px solid #8b0000;
+  border-left: 4px solid var(--brand);
 }
 
 .loading {
   text-align: center;
-  color: #666;
+  color: var(--text-muted);
   padding: 40px;
   font-size: 16px;
 }
@@ -159,17 +159,17 @@
 }
 
 .section {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
   padding: 30px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .section h3 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 0 0 20px 0;
   font-size: 22px;
-  border-bottom: 2px solid #ffe0e0;
+  border-bottom: 2px solid var(--danger-bg);
   padding-bottom: 10px;
 }
 
@@ -177,7 +177,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 2px solid #ffe0e0;
+  border-bottom: 2px solid var(--danger-bg);
   padding-bottom: 10px;
   margin-bottom: 20px;
 }
@@ -191,7 +191,7 @@
 .see-all-btn {
   background: none;
   border: none;
-  color: #8b0000;
+  color: var(--brand-text);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -209,18 +209,18 @@
 
 .pairing-card,
 .restaurant-card {
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--border-light);
   border-radius: 8px;
   padding: 15px;
-  background-color: #f9f9f9;
+  background-color: var(--surface-faint);
   transition: all 0.3s ease;
 }
 
 .pairing-card:hover,
 .restaurant-card:hover {
-  box-shadow: 0 4px 12px rgba(139, 0, 0, 0.1);
+  box-shadow: 0 4px 12px var(--brand-alpha-10);
   transform: translateY(-2px);
-  border-color: #8b0000;
+  border-color: var(--brand);
 }
 
 .pairing-header,
@@ -238,27 +238,27 @@
 
 .pairing-info h4,
 .restaurant-info h4 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 0 0 5px 0;
   font-size: 16px;
 }
 
 .restaurant-name,
 .restaurant-city {
-  color: #666;
+  color: var(--text-muted);
   margin: 0;
   font-size: 13px;
 }
 
 /* Unrated card highlight */
 .pairing-card--unrated {
-  border-left: 3px solid #c9a96e;
+  border-left: 3px solid var(--gold);
 }
 
 .rate-it-btn {
   background: none;
-  border: 1px solid #c9a96e;
-  color: #8a6d00;
+  border: 1px solid var(--gold);
+  color: var(--gold-text);
   font-size: 11px;
   font-weight: 700;
   padding: 3px 9px;
@@ -270,13 +270,13 @@
 }
 
 .rate-it-btn:hover {
-  background: #f5f0e0;
+  background: var(--gold-tint);
 }
 
 .remove-pairing-btn {
   background: none;
-  border: 1px solid #ccc;
-  color: #888;
+  border: 1px solid var(--border-strong);
+  color: var(--text-faint);
   font-size: 11px;
   font-weight: 700;
   padding: 3px 9px;
@@ -288,9 +288,9 @@
 }
 
 .remove-pairing-btn:hover {
-  background: #f7e8e8;
-  color: #8b0000;
-  border-color: #8b0000;
+  background: var(--tint-rose-mid);
+  color: var(--brand-text);
+  border-color: var(--brand);
 }
 
 .remove-pairing-btn:disabled {
@@ -310,7 +310,7 @@
 }
 
 .rating-sheet {
-  background: white;
+  background: var(--surface);
   width: 100%;
   max-width: 460px;
   border-radius: 18px 18px 0 0;
@@ -321,19 +321,19 @@
 .rating-sheet-wine {
   font-size: 16px;
   font-weight: 700;
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 0 0 3px;
 }
 
 .rating-sheet-prompt {
   font-size: 12px;
-  color: #767676;
+  color: var(--text-aa);
   margin: 0 0 18px;
 }
 
 .rating-sheet-error {
   font-size: 13px;
-  color: #b3261e;
+  color: var(--danger-strong);
   margin: 0 0 14px;
 }
 
@@ -388,14 +388,14 @@
   text-transform: uppercase;
 }
 
-.pairing-rating--pass   { background: #f0f0f0; color: #888; }
-.pairing-rating--pour   { background: #f5f0e0; color: #8a6d00; }
-.pairing-rating--cellar { background: #8b0000; color: #fff; }
+.pairing-rating--pass   { background: var(--surface-shade); color: var(--text-faint); }
+.pairing-rating--pour   { background: var(--gold-tint); color: var(--gold-text); }
+.pairing-rating--cellar { background: var(--brand); color: var(--on-accent); }
 
 .match-score,
 .pairing-count {
-  background-color: #d4af37;
-  color: #8b0000;
+  background-color: var(--gold-bright);
+  color: var(--brand-text);
   padding: 6px 12px;
   border-radius: 4px;
   font-size: 12px;
@@ -405,30 +405,30 @@
 
 .saved-date,
 .last-visit {
-  color: #767676;
+  color: var(--text-aa);
   font-size: 12px;
   margin: 0;
   font-style: italic;
 }
 
 .pairing-notes {
-  color: #666;
+  color: var(--text-muted);
   font-size: 12px;
   margin: 8px 0 0 0;
   padding: 8px;
-  background-color: #fafafa;
-  border-left: 2px solid #ffe0e0;
+  background-color: var(--surface-soft);
+  border-left: 2px solid var(--danger-bg);
   border-radius: 2px;
 }
 
 .empty-state {
   text-align: center;
-  color: #767676;
+  color: var(--text-aa);
   padding: 30px 20px;
   font-size: 14px;
-  background-color: #f5f5f5;
+  background-color: var(--surface-muted);
   border-radius: 8px;
-  border: 1px dashed #ddd;
+  border: 1px dashed var(--border);
 }
 
 /* Responsive Design */
@@ -527,15 +527,15 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #f9f6f6;
+  background: var(--tint-rose-soft);
   border-radius: 6px;
-  border: 1px solid #eee;
+  border: 1px solid var(--border-faint);
 }
 
 .custom-profile-name {
   flex: 1;
   font-size: 14px;
-  color: #333;
+  color: var(--text);
 }
 
 .custom-profile-icon-btn {
@@ -556,7 +556,7 @@
 .custom-profile-rename-input {
   flex: 1;
   padding: 4px 8px;
-  border: 1px solid #8b0000;
+  border: 1px solid var(--brand);
   border-radius: 4px;
   font-size: 14px;
 }
@@ -572,7 +572,7 @@
 
 .user-analytics-section h3 {
   font-size: 20px;
-  color: #333;
+  color: var(--text);
   margin-bottom: 16px;
 }
 
@@ -584,8 +584,8 @@
 }
 
 .user-analytics-stat {
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
   border-radius: 10px;
   padding: 16px 12px;
   text-align: center;
@@ -594,19 +594,19 @@
 .user-analytics-stat-value {
   font-size: 26px;
   font-weight: 700;
-  color: #8b0000;
+  color: var(--brand-text);
   line-height: 1;
 }
 
 .user-analytics-stat-label {
   font-size: 11px;
-  color: #666;
+  color: var(--text-muted);
   margin-top: 5px;
 }
 
 .user-analytics-chart {
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
   border-radius: 10px;
   padding: 16px 20px;
   margin-bottom: 14px;
@@ -614,7 +614,7 @@
 
 .user-analytics-chart h4 {
   font-size: 14px;
-  color: #333;
+  color: var(--text);
   margin: 0 0 12px 0;
   font-weight: 600;
 }
@@ -634,15 +634,15 @@
 }
 
 .ua-insight-card {
-  background: #fdf6ee;
-  border: 1px solid #e8d8b8;
+  background: var(--tint-cream-soft);
+  border: 1px solid var(--gold-border-light);
   border-radius: 10px;
   padding: 14px 16px;
 }
 
 .ua-insight-label {
   font-size: 11px;
-  color: #888;
+  color: var(--text-faint);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 4px;
@@ -651,13 +651,13 @@
 .ua-insight-value {
   font-size: 15px;
   font-weight: 700;
-  color: #8b0000;
+  color: var(--brand-text);
   line-height: 1.2;
 }
 
 .ua-insight-sub {
   font-size: 12px;
-  color: #888;
+  color: var(--text-faint);
   margin-top: 4px;
 }
 
@@ -671,7 +671,7 @@
 .ua-dominant-label {
   font-size: 12px;
   font-weight: 500;
-  color: #888;
+  color: var(--text-faint);
 }
 
 .ua-type-bar-track {
@@ -680,7 +680,7 @@
   border-radius: 9px;
   overflow: hidden;
   margin-bottom: 12px;
-  background: #eee;
+  background: var(--surface-sunken);
 }
 
 .ua-type-bar-segment {
@@ -709,18 +709,18 @@
 
 .ua-type-name {
   font-size: 12px;
-  color: #444;
+  color: var(--text-emphasis);
 }
 
 .ua-type-pct {
   font-size: 12px;
-  color: #888;
+  color: var(--text-faint);
 }
 
 /* ── Palate Reality Check ── */
 .ua-palate-check {
-  background: #fff8f0;
-  border: 1px solid #f0d8b0;
+  background: var(--tint-cream-warm);
+  border: 1px solid var(--gold-border-pale);
   border-radius: 10px;
   padding: 16px 18px;
   margin-bottom: 14px;
@@ -729,13 +729,13 @@
 .ua-palate-check-title {
   font-size: 14px;
   font-weight: 700;
-  color: #8b0000;
+  color: var(--brand-text);
   margin-bottom: 6px;
 }
 
 .ua-palate-check-sub {
   font-size: 13px;
-  color: #666;
+  color: var(--text-muted);
   margin: 0 0 12px 0;
   line-height: 1.5;
 }
@@ -756,40 +756,40 @@
 
 .ua-drift-dim {
   font-weight: 600;
-  color: #555;
+  color: var(--text-secondary);
   min-width: 80px;
 }
 
 .ua-drift-quiz {
-  color: #888;
-  background: #f0e8e8;
+  color: var(--text-faint);
+  background: var(--tint-rose-deep);
   padding: 2px 8px;
   border-radius: 4px;
 }
 
 .ua-drift-arrow {
-  color: #c9a96e;
+  color: var(--gold);
   font-size: 16px;
 }
 
 .ua-drift-actual {
-  color: #8b0000;
+  color: var(--brand-text);
   font-weight: 600;
-  background: #fce8e8;
+  background: var(--tint-rose-bright);
   padding: 2px 8px;
   border-radius: 4px;
 }
 
 .ua-palate-retake {
   font-size: 12px;
-  color: #888;
+  color: var(--text-faint);
   margin: 0;
 }
 
 .ua-retake-link {
   background: none;
   border: none;
-  color: #8b0000;
+  color: var(--brand-text);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -798,13 +798,13 @@
 }
 
 .ua-retake-link:hover {
-  color: #a00000;
+  color: var(--brand-hover-text);
 }
 
 /* ── Regions Explored ── */
 .ua-region-count {
   font-size: 12px;
-  color: #767676;
+  color: var(--text-aa);
   font-weight: 400;
 }
 
@@ -816,19 +816,19 @@
 }
 
 .ua-region-tag {
-  background: #f0e8e8;
-  color: #8b0000;
+  background: var(--tint-rose-deep);
+  color: var(--brand-text);
   font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 12px;
-  border: 1px solid #e0c0c0;
+  border: 1px solid var(--danger-border-soft);
 }
 
 /* ── Next Wine Recommendation ── */
 .ua-next-wine {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border-radius: 10px;
   padding: 18px 20px;
   margin-bottom: 14px;
@@ -880,8 +880,8 @@
 }
 
 .ua-rec-card {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border-radius: 10px;
   padding: 16px;
   display: flex;
@@ -928,9 +928,9 @@
 /* Phase 1 item 2: Show the server button */
 .server-card-btn-open {
   margin-top: 8px;
-  background: #fff;
-  color: #5C0000;
-  border: 1px solid #5C0000;
+  background: var(--surface);
+  color: var(--brand-deep-text);
+  border: 1px solid var(--brand-deep);
   border-radius: 18px;
   padding: 8px 14px;
   font-size: 14px;
@@ -942,8 +942,8 @@
 .share-pick-btn {
   margin-top: 8px;
   margin-left: 8px;
-  background: #5C0000;
-  color: #FAF6F0;
+  background: var(--brand-deep);
+  color: var(--on-accent-ivory);
   border: none;
   border-radius: 18px;
   padding: 8px 14px;
@@ -951,4 +951,4 @@
   cursor: pointer;
   min-height: 44px;
 }
-.share-copied-note { margin-left: 8px; font-size: 13px; color: #5C0000; }
+.share-copied-note { margin-left: 8px; font-size: 13px; color: var(--brand-deep-text); }

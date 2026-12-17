@@ -4,16 +4,16 @@
   padding: 24px 20px 48px;
   text-align: left;
   line-height: 1.55;
-  color: #333;
+  color: var(--text);
 }
 
 .legal-page h2 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 8px 0 12px;
 }
 
 .legal-page h3 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 22px 0 6px;
   font-size: 17px;
 }
@@ -23,18 +23,18 @@
 }
 
 .legal-updated {
-  color: #777;
+  color: var(--text-subtle);
   font-size: 13px;
 }
 
 .legal-page a {
-  color: #8b0000;
+  color: var(--brand-text);
 }
 
 .legal-back {
   background: none;
   border: none;
-  color: #8b0000;
+  color: var(--brand-text);
   font-size: 15px;
   cursor: pointer;
   padding: 4px 0;
@@ -49,7 +49,7 @@
    burgundy auth backdrop; give them a solid light card so the dark
    body text stays readable. */
 .auth-container .legal-page {
-  background: #fff;
+  background: var(--surface);
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
   padding: 32px 28px 40px;

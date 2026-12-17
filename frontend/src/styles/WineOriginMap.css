@@ -1,5 +1,5 @@
 .wom-wrap {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
   padding: 24px 28px 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
@@ -20,13 +20,13 @@
 .wom-title {
   font-size: 18px;
   font-weight: 700;
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 0 0 4px 0;
 }
 
 .wom-sub {
   font-size: 12px;
-  color: #767676;
+  color: var(--text-aa);
   margin: 0;
 }
 
@@ -43,7 +43,7 @@
   align-items: center;
   gap: 5px;
   font-size: 11px;
-  color: #666;
+  color: var(--text-muted);
 }
 
 .wom-legend-dot {
@@ -91,13 +91,13 @@
 .wom-popup-region {
   font-size: 14px;
   font-weight: 700;
-  color: #8b0000;
+  color: var(--brand-text);
   margin-bottom: 2px;
 }
 
 .wom-popup-count {
   font-size: 11px;
-  color: #767676;
+  color: var(--text-aa);
   margin-bottom: 10px;
 }
 
@@ -115,7 +115,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #333;
+  color: var(--text);
 }
 
 .wom-popup-dot {
@@ -135,20 +135,20 @@
 .wom-popup-score {
   font-size: 11px;
   font-weight: 600;
-  color: #c9a96e;
+  color: var(--gold);
   white-space: nowrap;
 }
 
 .wom-popup-more {
   font-size: 11px;
-  color: #bbb;
+  color: var(--text-ghost);
   font-style: italic;
 }
 
 .wom-popup-rest {
   font-size: 11px;
-  color: #bbb;
-  border-top: 1px solid #f0f0f0;
+  color: var(--text-ghost);
+  border-top: 1px solid var(--surface-shade);
   padding-top: 8px;
   margin-top: 2px;
 }
@@ -158,7 +158,7 @@
 .wom-empty {
   text-align: center;
   padding: 48px 20px;
-  color: #767676;
+  color: var(--text-aa);
   font-size: 14px;
 }
 
