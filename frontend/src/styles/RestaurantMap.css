@@ -5,7 +5,7 @@
 }
 
 .map-container h2 {
-  color: #8b0000;
+  color: var(--brand-text);
   text-align: center;
   margin-bottom: 10px;
   font-size: 32px;
@@ -13,38 +13,38 @@
 
 .map-subtitle {
   text-align: center;
-  color: #666;
+  color: var(--text-muted);
   margin-bottom: 30px;
   font-size: 16px;
 }
 
 .error-message {
-  background-color: #ffe0e0;
-  color: #8b0000;
+  background-color: var(--danger-bg);
+  color: var(--brand-text);
   padding: 15px;
   border-radius: 6px;
   margin-bottom: 20px;
-  border-left: 4px solid #8b0000;
+  border-left: 4px solid var(--brand);
 }
 
 .loading {
   text-align: center;
-  color: #767676;
+  color: var(--text-aa);
   font-style: italic;
   padding: 40px;
 }
 
 .no-restaurants {
   text-align: center;
-  color: #767676;
+  color: var(--text-aa);
   padding: 60px 20px;
   font-style: italic;
 }
 
 .no-restaurants .clear-search-btn {
   margin-top: 15px;
-  background-color: #8b0000;
-  color: white;
+  background-color: var(--brand);
+  color: var(--on-accent);
   border: none;
   padding: 10px 20px;
   border-radius: 4px;
@@ -55,7 +55,7 @@
 }
 
 .no-restaurants .clear-search-btn:hover {
-  background-color: #a00000;
+  background-color: var(--brand-hover);
 }
 
 /* Map Search Container */
@@ -69,15 +69,15 @@
   width: 100%;
   padding: 12px 40px 12px 15px;
   font-size: 16px;
-  border: 2px solid #ddd;
+  border: 2px solid var(--border);
   border-radius: 8px;
   outline: none;
   transition: border-color 0.2s;
 }
 
 .map-search-input:focus {
-  border-color: #8b0000;
-  box-shadow: 0 0 0 3px rgba(139, 0, 0, 0.1);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-alpha-10);
 }
 
 .map-search-clear {
@@ -87,7 +87,7 @@
   transform: translateY(-50%);
   background: none;
   border: none;
-  color: #767676;
+  color: var(--text-aa);
   font-size: 20px;
   cursor: pointer;
   padding: 8px;
@@ -96,12 +96,12 @@
 }
 
 .map-search-clear:hover {
-  color: #333;
+  color: var(--text);
 }
 
 .map-search-count {
   text-align: center;
-  color: #666;
+  color: var(--text-muted);
   font-size: 14px;
   margin-top: 10px;
 }
@@ -111,8 +111,8 @@
   top: calc(100% - 10px);
   left: 0;
   right: 0;
-  background: #fff;
-  border: 1.5px solid #e0e0e0;
+  background: var(--surface);
+  border: 1.5px solid var(--border-light);
   border-top: none;
   border-radius: 0 0 8px 8px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
@@ -135,13 +135,13 @@
 }
 
 .map-search-dropdown-item:hover {
-  background: #fdf6ee;
+  background: var(--tint-cream-soft);
 }
 
 .dropdown-name {
   font-size: 14px;
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--text-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -149,7 +149,7 @@
 
 .dropdown-meta {
   font-size: 12px;
-  color: #767676;
+  color: var(--text-aa);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -157,7 +157,7 @@
 .map-search-dropdown-empty {
   padding: 12px 16px;
   font-size: 14px;
-  color: #767676;
+  color: var(--text-aa);
   font-style: italic;
   border-radius: 0 0 8px 8px;
 }
@@ -166,7 +166,7 @@
   height: 500px;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(139, 0, 0, 0.15);
+  box-shadow: 0 4px 12px var(--brand-alpha-15);
   margin-bottom: 40px;
 }
 
@@ -186,26 +186,26 @@
 }
 
 .restaurant-popup h4 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 0 0 8px 0;
   font-size: 18px;
 }
 
 .restaurant-popup .location {
-  color: #666;
+  color: var(--text-muted);
   font-size: 14px;
   margin: 0 0 8px 0;
   line-height: 1.5;
 }
 
 .restaurant-popup .contact-info {
-  color: #555;
+  color: var(--text-secondary);
   font-size: 13px;
   margin: 4px 0;
 }
 
 .restaurant-popup .contact-info a {
-  color: #8b0000;
+  color: var(--brand-text);
   text-decoration: none;
 }
 
@@ -214,15 +214,15 @@
 }
 
 .restaurant-popup .wine-count {
-  color: #333;
+  color: var(--text);
   font-size: 13px;
   margin: 0 0 12px 0;
   font-weight: 600;
 }
 
 .popup-button {
-  background-color: #8b0000;
-  color: white;
+  background-color: var(--brand);
+  color: var(--on-accent);
   border: none;
   padding: 8px 16px;
   border-radius: 4px;
@@ -234,19 +234,19 @@
 }
 
 .popup-button:hover {
-  background-color: #a00000;
+  background-color: var(--brand-hover);
 }
 
 /* Restaurants List Sidebar */
 .restaurants-list-sidebar {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
   padding: 30px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .restaurants-list-sidebar h3 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin-top: 0;
   margin-bottom: 25px;
   font-size: 22px;
@@ -259,10 +259,10 @@
 }
 
 .restaurant-list-item {
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--border-light);
   border-radius: 8px;
   padding: 20px;
-  background: #f9f9f9;
+  background: var(--surface-faint);
   cursor: pointer;
   transition: all 0.3s;
   display: flex;
@@ -273,8 +273,8 @@
 .restaurant-list-item:hover {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
   transform: translateY(-2px);
-  border-color: #8b0000;
-  background: white;
+  border-color: var(--brand);
+  background: var(--surface);
 }
 
 .restaurant-info {
@@ -282,26 +282,26 @@
 }
 
 .restaurant-info h4 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin: 0 0 8px 0;
   font-size: 18px;
 }
 
 .restaurant-info .city {
-  color: #666;
+  color: var(--text-muted);
   font-size: 14px;
   margin: 0 0 8px 0;
 }
 
 .restaurant-info .wine-count {
-  color: #767676;
+  color: var(--text-aa);
   font-size: 13px;
   margin: 0;
 }
 
 .view-btn {
-  background-color: #8b0000;
-  color: white;
+  background-color: var(--brand);
+  color: var(--on-accent);
   border: none;
   width: 40px;
   height: 40px;
@@ -317,7 +317,7 @@
 }
 
 .view-btn:hover {
-  background-color: #a00000;
+  background-color: var(--brand-hover);
 }
 
 /* Responsive Design */
@@ -370,13 +370,13 @@
 
 /* Trust layer (Phase 1.3) */
 .list-updated {
-  color: #777;
+  color: var(--text-subtle);
   font-size: 12.5px;
   margin: 2px 0 0;
 }
 
 .list-updated .stale-note {
-  color: #b06a00;
+  color: var(--amber-text);
   font-weight: 600;
 }
 
@@ -386,8 +386,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   font-size: 13.5px;
   padding: 8px 14px;
   border-radius: 10px;
@@ -396,7 +396,7 @@
 
 .hood-filter-clear {
   background: rgba(255, 255, 255, 0.16);
-  color: #fff;
+  color: var(--on-accent);
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 999px;
   padding: 4px 11px;
@@ -419,14 +419,14 @@
 }
 
 .map-neighborhood-pill {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
   padding: 5px 11px;
   border-radius: 999px;
-  border: 2px solid #fff;
+  border: 2px solid var(--on-accent);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
@@ -440,8 +440,8 @@
   flex-wrap: wrap;
 }
 .map-near-me-btn {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border: none;
   border-radius: 20px;
   padding: 8px 16px;
@@ -453,28 +453,28 @@
 .map-near-me-clear {
   background: none;
   border: none;
-  color: #8b0000;
+  color: var(--brand-text);
   text-decoration: underline;
   cursor: pointer;
   font-size: 14px;
   min-height: 44px;
 }
-.map-near-me-note { font-size: 13px; color: #666; }
+.map-near-me-note { font-size: 13px; color: var(--text-muted); }
 .map-at-prompt {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  background: #fdf3e3;
-  border: 1px solid #e5cf9f;
+  background: var(--tint-cream);
+  border: 1px solid var(--gold-border);
   border-radius: 10px;
   padding: 10px 14px;
   margin: 8px 0;
   font-size: 15px;
 }
 .map-at-prompt-yes {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border: none;
   border-radius: 16px;
   padding: 8px 14px;
@@ -483,7 +483,7 @@
 }
 .map-at-prompt-no {
   background: none;
-  border: 1px solid #999;
+  border: 1px solid var(--border-dark);
   border-radius: 16px;
   padding: 8px 14px;
   cursor: pointer;
@@ -491,6 +491,6 @@
 }
 .distance-label {
   font-size: 13px;
-  color: #5C0000;
+  color: var(--brand-deep-text);
   margin: 2px 0 0;
 }

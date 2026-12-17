@@ -25,14 +25,14 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: '48px 24px', textAlign: 'center', fontFamily: 'sans-serif', color: '#333' }}>
+        <div style={{ padding: '48px 24px', textAlign: 'center', fontFamily: 'sans-serif', color: 'var(--text)' }}>
           <h2>Something went wrong</h2>
           <p>Sorry — the app hit an unexpected error. Your saved wines and profile are safe.</p>
           <button
             onClick={this.handleReload}
             style={{
               marginTop: 12, padding: '12px 24px', fontSize: 16, cursor: 'pointer',
-              background: '#8b0000', color: '#fff', border: 'none', borderRadius: 8
+              background: 'var(--brand)', color: 'var(--on-accent)', border: 'none', borderRadius: 8
             }}
           >
             Reload the app

@@ -3,8 +3,8 @@
   bottom: 24px;
   right: 20px;
   z-index: 900;
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border: none;
   border-radius: 20px;
   padding: 9px 18px;
@@ -12,12 +12,12 @@
   font-weight: 600;
   letter-spacing: 0.03em;
   cursor: pointer;
-  box-shadow: 0 3px 12px rgba(139, 0, 0, 0.35);
+  box-shadow: 0 3px 12px var(--brand-alpha-35);
   transition: background 0.15s ease, transform 0.15s ease;
 }
 
 .feedback-fab:hover {
-  background: #a00000;
+  background: var(--brand-hover);
   transform: translateY(-1px);
 }
 
@@ -34,7 +34,7 @@
   left: 0;
   right: 0;
   z-index: 960;
-  background: #fff;
+  background: var(--surface);
   border-radius: 20px 20px 0 0;
   padding: 24px 24px 32px;
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.12);
@@ -59,21 +59,21 @@
   margin: 0;
   font-size: 17px;
   font-weight: 700;
-  color: #1a1a1a;
+  color: var(--text-strong);
 }
 
 .feedback-close {
   background: none;
   border: none;
   font-size: 22px;
-  color: #767676;
+  color: var(--text-aa);
   cursor: pointer;
   line-height: 1;
   padding: 0 4px;
 }
 
 .feedback-close:hover {
-  color: #333;
+  color: var(--text);
 }
 
 .feedback-stars {
@@ -86,7 +86,7 @@
   background: none;
   border: none;
   font-size: 32px;
-  color: #ddd;
+  color: var(--text-faintest);
   cursor: pointer;
   padding: 0;
   line-height: 1;
@@ -94,7 +94,7 @@
 }
 
 .feedback-star.active {
-  color: #c9a96e;
+  color: var(--gold);
 }
 
 .feedback-star:hover {
@@ -103,7 +103,7 @@
 
 .feedback-text {
   width: 100%;
-  border: 1.5px solid #e0e0e0;
+  border: 1.5px solid var(--border-light);
   border-radius: 10px;
   padding: 10px 12px;
   /* 16px minimum: below this iOS Safari auto-zooms on focus (Batch 1 item 8) */
@@ -111,25 +111,25 @@
   font-family: inherit;
   resize: none;
   box-sizing: border-box;
-  color: #333;
+  color: var(--text);
   transition: border-color 0.15s ease;
   margin-bottom: 14px;
 }
 
 .feedback-text:focus {
   outline: none;
-  border-color: #8b0000;
+  border-color: var(--brand);
 }
 
 .feedback-text::placeholder {
-  color: #bbb;
+  color: var(--text-ghost);
 }
 
 .feedback-submit {
   width: 100%;
   padding: 13px;
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border: none;
   border-radius: 10px;
   font-size: 15px;
@@ -139,16 +139,16 @@
 }
 
 .feedback-submit:hover:not(:disabled) {
-  background: #a00000;
+  background: var(--brand-hover);
 }
 
 .feedback-submit:disabled {
-  background: #ccc;
+  background: var(--surface-disabled);
   cursor: not-allowed;
 }
 
 .feedback-error {
-  color: #c0392b;
+  color: var(--danger-deep);
   font-size: 0.82rem;
   margin: 0 0 6px;
   text-align: center;
@@ -165,8 +165,8 @@
 .feedback-thanks-icon {
   width: 48px;
   height: 48px;
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -179,5 +179,5 @@
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #333;
+  color: var(--text);
 }

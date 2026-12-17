@@ -11,8 +11,8 @@
 }
 .server-card {
   position: relative;
-  background: #FAF6F0;
-  color: #2b0a0a;
+  background: var(--bg);
+  color: var(--text-deep);
   border-radius: 16px;
   max-width: 560px;
   width: 100%;
@@ -30,13 +30,13 @@
   cursor: pointer;
   min-width: 44px;
   min-height: 44px;
-  color: #5C0000;
+  color: var(--brand-deep-text);
 }
 .server-card-eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.12em;
   font-size: 13px;
-  color: #8a6d3b;
+  color: var(--gold-text-soft);
   margin: 0 0 10px;
 }
 .server-card-name {
@@ -44,10 +44,10 @@
   font-size: 40px;
   line-height: 1.15;
   margin: 0 0 6px;
-  color: #5C0000;
+  color: var(--brand-deep-text);
 }
-.server-card-sub { font-size: 18px; color: #555; margin: 0 0 4px; }
-.server-card-restaurant { font-size: 16px; color: #777; margin: 0 0 14px; }
+.server-card-sub { font-size: 18px; color: var(--text-secondary); margin: 0 0 4px; }
+.server-card-restaurant { font-size: 16px; color: var(--text-subtle); margin: 0 0 14px; }
 .server-card-order {
   overflow-wrap: anywhere;
   font-size: 24px;
@@ -62,29 +62,29 @@
   flex-wrap: wrap;
   margin: 10px 0 4px;
 }
-.server-card-price { font-size: 30px; font-weight: 700; color: #5C0000; }
-.server-card-price small { font-size: 16px; font-weight: 400; color: #666; }
-.server-card-find { font-size: 17px; color: #444; margin: 16px 0 0; line-height: 1.45; }
-.server-card-say { font-size: 17px; color: #444; margin: 10px 0 0; }
-.server-card--feedback h3 { margin: 0 0 16px; font-size: 24px; color: #5C0000; }
+.server-card-price { font-size: 30px; font-weight: 700; color: var(--brand-deep-text); }
+.server-card-price small { font-size: 16px; font-weight: 400; color: var(--text-muted); }
+.server-card-find { font-size: 17px; color: var(--text-emphasis); margin: 16px 0 0; line-height: 1.45; }
+.server-card-say { font-size: 17px; color: var(--text-emphasis); margin: 10px 0 0; }
+.server-card--feedback h3 { margin: 0 0 16px; font-size: 24px; color: var(--brand-deep-text); }
 .server-card-feedback-actions { display: flex; gap: 12px; justify-content: center; }
 .server-card-btn {
-  border: 1px solid #5C0000;
-  background: #fff;
-  color: #5C0000;
+  border: 1px solid var(--brand-deep);
+  background: var(--surface);
+  color: var(--brand-deep-text);
   border-radius: 22px;
   padding: 10px 22px;
   font-size: 17px;
   cursor: pointer;
   min-height: 48px;
 }
-.server-card-btn.primary { background: #5C0000; color: #FAF6F0; }
+.server-card-btn.primary { background: var(--brand-deep); color: var(--on-accent-ivory); }
 .server-card-dismiss {
   display: block;
   margin: 14px auto 0;
   background: none;
   border: none;
-  color: #888;
+  color: var(--text-faint);
   text-decoration: underline;
   cursor: pointer;
   min-height: 44px;

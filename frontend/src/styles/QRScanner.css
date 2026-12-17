@@ -12,7 +12,7 @@
 }
 
 .qr-scanner-card {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
   padding: 40px;
   max-width: 500px;
@@ -22,25 +22,25 @@
 }
 
 .qr-scanner-card h2 {
-  color: #8b0000;
+  color: var(--brand-text);
   margin-bottom: 10px;
   font-size: 24px;
 }
 
 .qr-instructions {
-  color: #666;
+  color: var(--text-muted);
   margin-bottom: 20px;
   font-size: 14px;
 }
 
 .error-message {
-  background-color: #ffe0e0;
-  color: #8b0000;
+  background-color: var(--danger-bg);
+  color: var(--brand-text);
   padding: 12px;
   border-radius: 6px;
   margin-bottom: 20px;
   font-size: 14px;
-  border-left: 4px solid #8b0000;
+  border-left: 4px solid var(--brand);
 }
 
 .qr-reader {
@@ -59,21 +59,21 @@
 
 .scan-success {
   padding: 30px;
-  background-color: #e8f5e9;
+  background-color: var(--success-bg-soft);
   border-radius: 8px;
   margin: 20px 0;
 }
 
 .scan-success p {
-  color: #2e7d32;
+  color: var(--success);
   margin: 10px 0;
   font-weight: 500;
 }
 
 .close-btn {
   padding: 12px 30px;
-  background-color: #999;
-  color: white;
+  background-color: var(--fill-neutral);
+  color: var(--on-accent);
   border: none;
   border-radius: 6px;
   font-size: 16px;
@@ -85,5 +85,5 @@
 }
 
 .close-btn:hover {
-  background-color: #777;
+  background-color: var(--fill-neutral-hover);
 }

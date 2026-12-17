@@ -10,7 +10,7 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #FAF6F0;
+  background-color: var(--bg);
 }
 
 .App {
@@ -20,13 +20,13 @@ body {
 }
 
 .navbar {
-  background: #8b0000;
-  color: white;
+  background: var(--brand);
+  color: var(--on-accent);
   padding: 24px 30px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  box-shadow: 0 4px 12px rgba(139, 0, 0, 0.2);
+  box-shadow: 0 4px 12px var(--brand-alpha-20);
 }
 
 .logo-container {
@@ -62,7 +62,7 @@ body {
 
 .nav-btn {
   background: transparent;
-  color: white;
+  color: var(--on-accent);
   border: 2px solid transparent;
   padding: 8px 16px;
   border-radius: 6px;
@@ -76,13 +76,13 @@ body {
 
 .nav-btn:hover {
   background-color: rgba(255, 255, 255, 0.2);
-  border-color: white;
+  border-color: var(--on-accent);
 }
 
 .nav-btn.active {
-  background-color: white;
-  color: #8b0000;
-  border-color: white;
+  background-color: var(--surface);
+  color: var(--brand-text);
+  border-color: var(--on-accent);
 }
 
 .nav-btn.logout {
@@ -99,8 +99,8 @@ body {
 }
 
 .pending-ratings-banner {
-  background: #8b0000;
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-accent);
   text-align: center;
   padding: 10px 16px;
   font-size: 13px;
@@ -115,7 +115,7 @@ body {
 }
 
 .pending-ratings-banner:hover {
-  background: #a10000;
+  background: var(--brand-strong);
 }
 
 .pending-ratings-arrow {
@@ -137,7 +137,7 @@ body {
 }
 
 .modal-dialog {
-  background: white;
+  background: var(--surface);
   border-radius: 12px;
   padding: 40px;
   max-width: 500px;
@@ -158,13 +158,13 @@ body {
 }
 
 .modal-dialog h2 {
-  color: #8b0000;
+  color: var(--brand-text);
   font-size: 28px;
   margin: 0 0 15px 0;
 }
 
 .modal-dialog p {
-  color: #666;
+  color: var(--text-muted);
   font-size: 16px;
   line-height: 1.6;
   margin: 0 0 30px 0;
@@ -187,23 +187,23 @@ body {
 }
 
 .modal-btn.primary {
-  background-color: #8b0000;
-  color: white;
+  background-color: var(--brand);
+  color: var(--on-accent);
 }
 
 .modal-btn.primary:hover {
-  background-color: #a10000;
-  box-shadow: 0 4px 12px rgba(139, 0, 0, 0.2);
+  background-color: var(--brand-strong);
+  box-shadow: 0 4px 12px var(--brand-alpha-20);
 }
 
 .modal-btn.secondary {
-  background-color: #f5f5f5;
-  color: #666;
-  border: 1px solid #ddd;
+  background-color: var(--surface-muted);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
 }
 
 .modal-btn.secondary:hover {
-  background-color: #efefef;
+  background-color: var(--surface-sink);
 }
 
 @media (max-width: 768px) {
@@ -273,7 +273,7 @@ body {
 .footer-link {
   background: none;
   border: none;
-  color: #8b0000;
+  color: var(--brand-text);
   font-size: 13.5px;
   cursor: pointer;
   padding: 4px 6px;
@@ -284,7 +284,7 @@ body {
 }
 
 .footer-sep {
-  color: #767676;
+  color: var(--text-aa);
   font-size: 13.5px;
 }
 
@@ -292,7 +292,7 @@ body {
 .anon-back-btn {
   background: none;
   border: none;
-  color: #5C0000;
+  color: var(--brand-deep-text);
   font-size: 15px;
   cursor: pointer;
   padding: 12px 16px;
