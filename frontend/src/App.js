@@ -448,10 +448,12 @@ function App() {
         </div>
       )}
 
-      {user && (
+      {/* Hidden during the quiz: on phones the floating button sat on top
+          of the quiz's Next button. */}
+      {user && !showQuiz && (
         <FeedbackButton
           user={user}
-          currentScreen={showQuiz ? 'quiz' : currentScreen}
+          currentScreen={currentScreen}
         />
       )}
     </div>

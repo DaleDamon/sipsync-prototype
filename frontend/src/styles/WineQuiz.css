@@ -11,6 +11,9 @@
   text-align: center;
   margin-bottom: 40px;
   position: relative;
+  /* Room on both sides for the 44px exit button so it never sits on
+     the title (both sides keep the title centered). */
+  padding: 0 48px;
 }
 
 .quiz-exit-btn {
