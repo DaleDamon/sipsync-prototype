@@ -2006,3 +2006,38 @@
   cursor: pointer;
   min-height: 44px;
 }
+
+/* Phase 1 item 4: Add to Home Screen tip */
+.install-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #5C0000;
+  color: #FAF6F0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 12px 0;
+}
+.install-tip-text h3 { margin: 0 0 4px; font-size: 16px; color: #FAF6F0; }
+.install-tip-text p { margin: 0; font-size: 14px; line-height: 1.45; }
+.install-tip-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.install-tip-add {
+  background: #FAF6F0;
+  color: #5C0000;
+  border: none;
+  border-radius: 18px;
+  padding: 8px 14px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.install-tip-close {
+  background: none;
+  border: none;
+  color: #FAF6F0;
+  font-size: 16px;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+}

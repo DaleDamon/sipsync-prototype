@@ -45,6 +45,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [nearMeStatus, setNearMeStatus] = useState('idle'); // 'idle' | 'locating' | 'denied'
   const [atPrompt, setAtPrompt] = useState(null); // { restaurant, distance } when very close to one
   const [confirmationModal, setConfirmationModal] = useState(null); // {wineName, show} for wine selection confirmation
+  // Phase 1 item 4: one-time Add to Home Screen tip after the first save.
+  const [showInstallTip, setShowInstallTip] = useState(false);
+  const installPromptRef = useRef(null); // deferred beforeinstallprompt event (Chrome/Android)
 
   // Flag / report state
   const [flaggingWineId, setFlaggingWineId] = useState(null);
@@ -171,6 +174,30 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         </text>
       </svg>
     );
+  };
+
+  // Phase 1 item 4: capture Chrome/Android's install prompt when the
+  // browser offers it, and never show the tip once the app is installed.
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      installPromptRef.current = e;
+    };
+    const onInstalled = () => {
+      localStorage.setItem('sipsync_install_tip_dismissed', '1');
+      setShowInstallTip(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const dismissInstallTip = () => {
+    localStorage.setItem('sipsync_install_tip_dismissed', '1');
+    setShowInstallTip(false);
   };
 
   // Fetch restaurants on mount and load saved preferences
@@ -776,6 +803,16 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         // so don't count it as one and say so in the modal.
         if (!data.alreadySaved) {
           trackEvent('wine_saved', { wineId: wine.wineId, restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) });
+          // Phase 1 item 4: after the FIRST saved wine on this device,
+          // show the one-time Add to Home Screen tip — unless it was
+          // already dismissed or the app is already running installed.
+          const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+          if (isStandalone) {
+            localStorage.setItem('sipsync_install_tip_dismissed', '1');
+          } else if (!localStorage.getItem('sipsync_install_tip_dismissed') && !localStorage.getItem('sipsync_has_saved_wine')) {
+            setShowInstallTip(true);
+          }
+          localStorage.setItem('sipsync_has_saved_wine', '1');
         }
         setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
         setTimeout(() => setConfirmationModal(null), 4000);
@@ -1077,6 +1114,42 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                 Got it!
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Phase 1 item 4: one-time Add to Home Screen tip */}
+      {showInstallTip && (
+        <div className="install-tip">
+          <div className="install-tip-text">
+            <h3>🍷 Keep SipSync one tap away</h3>
+            {/iPhone|iPad|iPod/i.test(navigator.userAgent) ? (
+              <p>Tap the <strong>Share</strong> button at the bottom of Safari, then <strong>Add to Home Screen</strong> — SipSync gets its own icon, ready at the table.</p>
+            ) : installPromptRef.current ? (
+              <p>Add SipSync to your home screen so it's one tap away at the table.</p>
+            ) : (
+              <p>Open your browser menu (⋮) and choose <strong>Add to Home screen</strong> — SipSync gets its own icon, ready at the table.</p>
+            )}
+          </div>
+          <div className="install-tip-actions">
+            {installPromptRef.current && !/iPhone|iPad|iPod/i.test(navigator.userAgent) && (
+              <button
+                className="install-tip-add"
+                onClick={async () => {
+                  const promptEvent = installPromptRef.current;
+                  if (!promptEvent) return;
+                  promptEvent.prompt();
+                  try { await promptEvent.userChoice; } catch (e) { /* dismissed */ }
+                  installPromptRef.current = null;
+                  dismissInstallTip();
+                }}
+              >
+                Add to Home Screen
+              </button>
+            )}
+            <button className="install-tip-close" onClick={dismissInstallTip} aria-label="Dismiss">
+              ✕
+            </button>
           </div>
         </div>
       )}
