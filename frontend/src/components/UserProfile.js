@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import '../styles/UserProfile.css';
 import PolarGraph from './PolarGraph';
+import ServerCard from './ServerCard';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
@@ -28,6 +29,8 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [ratingError, setRatingError] = useState('');
   const [ratingSaving, setRatingSaving] = useState(false);
   const [removingPairingId, setRemovingPairingId] = useState(null);
+  // Phase 1 item 2: the saved wine currently shown on the server card.
+  const [serverWine, setServerWine] = useState(null);
   const [showAllPairings, setShowAllPairings] = useState(false);
   const [showAllRestaurants, setShowAllRestaurants] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -447,6 +450,24 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                     </div>
                     <p className="saved-date">Saved {formatDate(pairing.saved_at)}</p>
                     {pairing.notes && <p className="pairing-notes">{pairing.notes}</p>}
+                    <button
+                      className="server-card-btn-open"
+                      onClick={() => setServerWine({
+                        wine: {
+                          displayName: pairing.wineName,
+                          year: '',
+                          producer: '',
+                          varietal: '',
+                          type: pairing.wineType || '',
+                          region: pairing.region || '',
+                          price: pairing.price || 0,
+                          glassPrice: 0,
+                        },
+                        restaurantName: pairing.restaurantName || '',
+                      })}
+                    >
+                      🍷 Show the server
+                    </button>
                   </div>
                 );
               })}
@@ -699,6 +720,16 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           );
         })()}
       </div>
+
+      {/* Phase 1 item 2: Show the server card */}
+      {serverWine && (
+        <ServerCard
+          wine={serverWine.wine}
+          restaurantName={serverWine.restaurantName}
+          userId={user?.userId}
+          onClose={() => setServerWine(null)}
+        />
+      )}
 
       {ratingModal && (
         <div className="rating-sheet-overlay" onClick={() => { setRatingModal(null); setRatingError(''); }}>
