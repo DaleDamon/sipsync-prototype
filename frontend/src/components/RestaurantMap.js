@@ -89,14 +89,15 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
     zoomend: () => setZoom(map.getZoom()),
   });
 
+  // No mouseover-open handler on these pins, on purpose: on touch devices
+  // a tap synthesizes a mouseover just before its click, so the popup opened
+  // and the following click closed it again — pins needed two taps. The
+  // bound <Popup> opens on click/tap by itself; that is the one open path.
   const renderMarker = (restaurant) => (
     <Marker
       key={restaurant.id}
       position={getCoords(restaurant)}
       icon={icon}
-      eventHandlers={{
-        mouseover: (e) => e.target.openPopup(),
-      }}
     >
       <Popup>
         <div className="restaurant-popup">
