@@ -924,3 +924,16 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Phase 1 item 2: Show the server button */
+.server-card-btn-open {
+  margin-top: 8px;
+  background: #fff;
+  color: #5C0000;
+  border: 1px solid #5C0000;
+  border-radius: 18px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  min-height: 44px;
+}

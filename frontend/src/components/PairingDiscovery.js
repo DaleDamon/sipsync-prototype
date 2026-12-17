@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
+import ServerCard from './ServerCard';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
@@ -45,6 +46,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [nearMeStatus, setNearMeStatus] = useState('idle'); // 'idle' | 'locating' | 'denied'
   const [atPrompt, setAtPrompt] = useState(null); // { restaurant, distance } when very close to one
   const [confirmationModal, setConfirmationModal] = useState(null); // {wineName, show} for wine selection confirmation
+  // Phase 1 item 2: the wine currently shown on the server card.
+  const [serverWine, setServerWine] = useState(null); // { wine, restaurantName }
   // Phase 1 item 4: one-time Add to Home Screen tip after the first save.
   const [showInstallTip, setShowInstallTip] = useState(false);
   const installPromptRef = useRef(null); // deferred beforeinstallprompt event (Chrome/Android)
@@ -960,6 +963,23 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     }
   };
 
+  // Phase 1 item 2: open the server card for a wine.
+  const openServerCard = (wine, restaurantName) => {
+    setServerWine({
+      wine: {
+        displayName: getWineDisplayName(wine),
+        year: wine.year || '',
+        producer: wine.producer || '',
+        varietal: wine.varietal || '',
+        type: wine.type || '',
+        region: wine.region || '',
+        price: wine.price || 0,
+        glassPrice: wine.glassPrice || 0,
+      },
+      restaurantName: restaurantName || '',
+    });
+  };
+
   const renderFlagUI = (wine, restaurantId, restaurantName) => {
     const isOpen = flaggingWineId === wine.wineId;
     const alreadyFlagged = flaggedWineIds.has(wine.wineId);
@@ -1144,6 +1164,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                     onClick={() => savePairing(wine, restaurant.restaurantId, restaurant.restaurantName)}
                   >
                     ♥ Save this Wine
+                  </button>
+                  <button
+                    className="server-card-btn-open"
+                    onClick={() => openServerCard(wine, restaurant.restaurantName)}
+                  >
+                    🍷 Show the server
                   </button>
                   {renderFlagUI(wine, restaurant.restaurantId, restaurant.restaurantName)}
                 </div>
@@ -1881,6 +1907,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                 >
                   ♥ Save this Wine
                 </button>
+                <button
+                  className="server-card-btn-open"
+                  onClick={() => openServerCard(wine, restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '')}
+                >
+                  🍷 Show the server
+                </button>
                 {renderFlagUI(wine, selectedRestaurant, restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '')}
               </div>
             ))}
@@ -1898,6 +1930,16 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           </>
         )}
       </div>
+
+      {/* Phase 1 item 2: Show the server card */}
+      {serverWine && (
+        <ServerCard
+          wine={serverWine.wine}
+          restaurantName={serverWine.restaurantName}
+          userId={user?.userId}
+          onClose={() => setServerWine(null)}
+        />
+      )}
 
       {/* Info Modals */}
       {activeInfoModal === 'acidity' && (

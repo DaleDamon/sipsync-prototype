@@ -1,0 +1,90 @@
+/* Phase 1 item 2: Show the server card */
+.server-card-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 0, 0, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+.server-card {
+  position: relative;
+  background: #FAF6F0;
+  color: #2b0a0a;
+  border-radius: 16px;
+  max-width: 560px;
+  width: 100%;
+  padding: 32px 28px;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.server-card-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  color: #5C0000;
+}
+.server-card-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 13px;
+  color: #8a6d3b;
+  margin: 0 0 10px;
+}
+.server-card-name {
+  font-size: 40px;
+  line-height: 1.15;
+  margin: 0 0 6px;
+  color: #5C0000;
+}
+.server-card-sub { font-size: 18px; color: #555; margin: 0 0 4px; }
+.server-card-restaurant { font-size: 16px; color: #777; margin: 0 0 14px; }
+.server-card-order {
+  font-size: 24px;
+  font-style: italic;
+  line-height: 1.35;
+  margin: 14px 0;
+}
+.server-card-prices {
+  display: flex;
+  gap: 22px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+}
+.server-card-price { font-size: 30px; font-weight: 700; color: #5C0000; }
+.server-card-price small { font-size: 16px; font-weight: 400; color: #666; }
+.server-card-find { font-size: 17px; color: #444; margin: 16px 0 0; line-height: 1.45; }
+.server-card-say { font-size: 17px; color: #444; margin: 10px 0 0; }
+.server-card--feedback h3 { margin: 0 0 16px; font-size: 24px; color: #5C0000; }
+.server-card-feedback-actions { display: flex; gap: 12px; justify-content: center; }
+.server-card-btn {
+  border: 1px solid #5C0000;
+  background: #fff;
+  color: #5C0000;
+  border-radius: 22px;
+  padding: 10px 22px;
+  font-size: 17px;
+  cursor: pointer;
+  min-height: 48px;
+}
+.server-card-btn.primary { background: #5C0000; color: #FAF6F0; }
+.server-card-dismiss {
+  display: block;
+  margin: 14px auto 0;
+  background: none;
+  border: none;
+  color: #888;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 44px;
+  font-size: 15px;
+}
