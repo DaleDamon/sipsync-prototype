@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './App.css';
 import AuthScreen from './components/AuthScreen';
 import PairingDiscovery from './components/PairingDiscovery';
@@ -12,6 +12,47 @@ import { API_URL } from './config';
 import { logSession } from './hooks/useEventTracker';
 import { handleSessionExpired } from './utils/sessionExpiry';
 
+// URL routing: the app is served for every path (Render rewrite), and the
+// address names the screen it should open. Admin stays out of these public
+// addresses on purpose.
+// The screen a path opens, or null when the path names no screen.
+const screenForPath = (pathname) => {
+  switch (pathname.split('/')[1]) {
+    case 'map': return 'map';
+    case 'profile': return 'profile';
+    case 'find':
+    case 'discovery': return 'discovery';
+    case 'about': return 'about';
+    case 'privacy': return 'privacy';
+    case 'terms': return 'terms';
+    default: return null;
+  }
+};
+
+// The address a screen keeps while it is open, or null when the screen
+// has no public address (auth, admin) and the address is left alone.
+const pathForScreen = (screen) => {
+  switch (screen) {
+    case 'discovery': return '/find';
+    case 'map': return '/map';
+    case 'profile': return '/profile';
+    case 'about': return '/about';
+    case 'privacy': return '/privacy';
+    case 'terms': return '/terms';
+    default: return null;
+  }
+};
+
+// Where a link was headed: a pre-selected restaurant, a screen, or null.
+const destinationForPath = (pathname) => {
+  const pathParts = pathname.split('/');
+  if (pathParts[1] === 'restaurant' && pathParts[2]) {
+    return { restaurantId: pathParts[2] };
+  }
+  const screen = screenForPath(pathname);
+  return screen ? { screen } : null;
+};
+
 function App() {
   const [user, setUser] = useState(null);
   const [currentScreen, setCurrentScreen] = useState('auth');
@@ -23,6 +64,11 @@ function App() {
   const [userHasPreferences, setUserHasPreferences] = useState(true);
   const [unratedCount, setUnratedCount] = useState(0);
   const [focusUnrated, setFocusUnrated] = useState(false);
+  // Where a signed-out visitor's link was headed, kept across sign-in.
+  const [pendingDestination, setPendingDestination] = useState(null);
+  // The address sync below skips its first run: on load the mount effect
+  // has already put the screen and the address in step with each other.
+  const addressSyncReady = useRef(false);
 
   // Check if user is logged in on mount and handle URL routing
   useEffect(() => {
@@ -38,18 +84,64 @@ function App() {
       // Check if user has preferences
       checkUserPreferences(userId);
 
-      // Check if there's a restaurant ID in the URL
-      const pathParts = window.location.pathname.split('/');
-      if (pathParts[1] === 'restaurant' && pathParts[2]) {
-        setPreSelectedRestaurant(pathParts[2]);
+      // Open the screen (or restaurant) the URL names
+      const destination = destinationForPath(window.location.pathname);
+      if (destination?.restaurantId) {
+        setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
         // Clean up the URL
         window.history.replaceState({}, document.title, '/');
       } else {
-        setCurrentScreen('discovery');
+        setCurrentScreen(destination?.screen || 'discovery');
       }
+    } else {
+      // Signed-out visitor: remember where the link was headed so the
+      // sign-in below can land them there instead of plain Find Wines.
+      setPendingDestination(destinationForPath(window.location.pathname));
     }
   }, []);
+
+  // Keep the address in step with the screen as the user taps around, so
+  // a refresh or a bookmark restores the screen they were on.
+  useEffect(() => {
+    if (!user) return;
+    if (!addressSyncReady.current) {
+      addressSyncReady.current = true;
+      return;
+    }
+    if (showQuiz) return;
+    const target = pathForScreen(currentScreen);
+    if (target && window.location.pathname !== target) {
+      window.history.pushState({}, document.title, target);
+    }
+  }, [currentScreen, user, showQuiz]);
+
+  // Browser Back/Forward: reopen the screen the address names.
+  useEffect(() => {
+    const handlePopState = () => {
+      if (!user) return;
+      // Same discard protection as the top nav: with quiz answers in
+      // progress, stay put and restore the quiz's address.
+      if (showQuiz && quizAnswerCount > 0) {
+        const current = pathForScreen(currentScreen);
+        if (current && window.location.pathname !== current) {
+          window.history.replaceState({}, document.title, current);
+        }
+        return;
+      }
+      const destination = destinationForPath(window.location.pathname);
+      setShowQuiz(false);
+      if (destination?.restaurantId) {
+        setPreSelectedRestaurant(destination.restaurantId);
+        setCurrentScreen('discovery');
+        window.history.replaceState({}, document.title, '/find');
+      } else {
+        setCurrentScreen(destination?.screen || 'discovery');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [user, showQuiz, quizAnswerCount, currentScreen]);
 
   // Check if user has saved preferences
   const checkUserPreferences = async (userId) => {
@@ -91,7 +183,17 @@ function App() {
     else localStorage.removeItem('sipsyncIsPortalAdmin');
     logSession(userData.userId);
     checkUserPreferences(userData.userId);
-    setCurrentScreen('discovery');
+    // Land on the destination a signed-out link was headed to, if any.
+    if (pendingDestination?.restaurantId) {
+      setPreSelectedRestaurant(pendingDestination.restaurantId);
+      setCurrentScreen('discovery');
+      // Same cleanup as a signed-in restaurant link: the address does
+      // not keep the restaurant path once it has been applied.
+      window.history.replaceState({}, document.title, '/');
+    } else {
+      setCurrentScreen(pendingDestination?.screen || 'discovery');
+    }
+    setPendingDestination(null);
   };
 
   const handleQuizPromptAccept = () => {
