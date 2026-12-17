@@ -8,6 +8,7 @@ import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
+import { wineIdentityKey, normalizeIdentityText } from '../utils/wineIdentity';
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line,
@@ -111,6 +112,75 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     } finally {
       setRemovingPairingId(null);
     }
+  };
+
+  // Phase 1 item 2 fix: a saved pairing stores only the wine's display
+  // name and bottle price — no glass price and no year/producer/varietal
+  // split — so a server card opened from Profile rendered "by the
+  // bottle" with no pronunciation even for by-the-glass wines. Enrich
+  // the card from the restaurant's LIVE list instead: the card opens
+  // instantly with the saved data (never blocked on the lookup), then,
+  // when the saved wine matches a live record by the shared identity
+  // key (Batch A), the live record is swapped in — glass + bottle
+  // prices, vintage/producer/varietal, and the dictionary pronunciation
+  // that follows from the varietal. No match, an ambiguous match, or a
+  // failed fetch leaves the saved-data rendering untouched.
+  const openSavedServerCard = (pairing) => {
+    setServerWine({
+      wine: {
+        displayName: pairing.wineName,
+        year: '',
+        producer: '',
+        varietal: '',
+        type: pairing.wineType || '',
+        region: pairing.region || '',
+        price: pairing.price || 0,
+        glassPrice: 0,
+      },
+      restaurantName: pairing.restaurantName || '',
+      historyId: pairing.historyId,
+    });
+    if (!pairing.restaurantId || !pairing.wineName) return;
+    // The saved wineName is the display string "year producer varietal"
+    // (see getWineDisplayName in PairingDiscovery), so its normalized
+    // form is the identity key with the separators removed.
+    const savedKey = normalizeIdentityText(pairing.wineName);
+    if (!savedKey) return;
+    fetch(`${API_URL}/wines/restaurant/${pairing.restaurantId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const wines = (data && data.wines) || [];
+        const matches = wines.filter(
+          (w) => wineIdentityKey(w).split('|').join('') === savedKey
+        );
+        if (matches.length === 0) return;
+        const first = matches[0];
+        // Duplicate live rows for the same wine are only safe to use
+        // when they agree on the prices the card would show; if they
+        // disagree, the match is ambiguous — keep the saved data.
+        const agree = matches.every(
+          (w) => (w.price || 0) === (first.price || 0)
+            && (w.glassPrice || 0) === (first.glassPrice || 0)
+        );
+        if (!agree) return;
+        const liveWine = {
+          displayName: [first.year, first.producer, first.varietal].filter(Boolean).join(' ') || pairing.wineName,
+          year: first.year || '',
+          producer: first.producer || '',
+          varietal: first.varietal || '',
+          type: first.type || pairing.wineType || '',
+          region: first.region || pairing.region || '',
+          price: first.price || 0,
+          glassPrice: first.glassPrice || 0,
+        };
+        // Apply only if the card is still open for this same pairing.
+        setServerWine((prev) => (
+          prev && prev.historyId === pairing.historyId
+            ? { ...prev, wine: liveWine }
+            : prev
+        ));
+      })
+      .catch(() => { /* keep the saved-data rendering */ });
   };
 
   const fetchRecommendations = async () => {
@@ -457,19 +527,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                     {pairing.notes && <p className="pairing-notes">{pairing.notes}</p>}
                     <button
                       className="server-card-btn-open"
-                      onClick={() => setServerWine({
-                        wine: {
-                          displayName: pairing.wineName,
-                          year: '',
-                          producer: '',
-                          varietal: '',
-                          type: pairing.wineType || '',
-                          region: pairing.region || '',
-                          price: pairing.price || 0,
-                          glassPrice: 0,
-                        },
-                        restaurantName: pairing.restaurantName || '',
-                      })}
+                      onClick={() => openSavedServerCard(pairing)}
                     >
                       🍷 Show the server
                     </button>
