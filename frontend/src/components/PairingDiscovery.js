@@ -6,6 +6,7 @@ import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
+import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } from '../utils/geo';
 
 function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [restaurants, setRestaurants] = useState([]);
@@ -38,6 +39,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [newProfileName, setNewProfileName] = useState('');
   const [replaceTargetId, setReplaceTargetId] = useState('');
   const [activeInfoModal, setActiveInfoModal] = useState(null); // 'acidity', 'tannins', 'body', 'sweetness', or null
+  // Phase 1 item 3: near-me state. userPos lives only in memory on the
+  // device — it is never sent to or stored on the server.
+  const [userPos, setUserPos] = useState(null);
+  const [nearMeStatus, setNearMeStatus] = useState('idle'); // 'idle' | 'locating' | 'denied'
+  const [atPrompt, setAtPrompt] = useState(null); // { restaurant, distance } when very close to one
   const [confirmationModal, setConfirmationModal] = useState(null); // {wineName, show} for wine selection confirmation
 
   // Flag / report state
@@ -647,6 +653,35 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     return { wineKeyMap, duplicates };
   };
 
+  // Phase 1 item 3: location is requested only when the user taps
+  // "Near me" — never on load. Distances are computed on the device.
+  const handleNearMe = async () => {
+    setNearMeStatus('locating');
+    try {
+      const pos = await getCurrentPosition();
+      setUserPos(pos);
+      setNearMeStatus('idle');
+      // If they are standing in (or right next to) one restaurant, ask —
+      // never auto-select. ~0.075 mi ≈ 120 m.
+      let best = null;
+      let bestDistance = Infinity;
+      restaurants.forEach((r) => {
+        const coords = restaurantCoords(r);
+        if (!coords) return;
+        const d = haversineMiles(pos.latitude, pos.longitude, coords[0], coords[1]);
+        if (d < bestDistance) { bestDistance = d; best = r; }
+      });
+      if (best && bestDistance <= 0.075 && best.restaurantId !== selectedRestaurant) {
+        setAtPrompt({ restaurant: best, distance: bestDistance });
+      } else {
+        setAtPrompt(null);
+      }
+    } catch (err) {
+      // Denied or unavailable: fall back to exactly today's behavior.
+      setNearMeStatus('denied');
+    }
+  };
+
   const handleFindMatches = useCallback(async () => {
     if (!selectedRestaurant) {
       setError('Please select a restaurant');
@@ -998,11 +1033,26 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     );
   };
 
-  // Transform restaurants to options format for SearchableSelect
-  const restaurantOptions = restaurants.map(r => ({
-    value: r.restaurantId,
-    label: `${r.name} (${r.city})`
-  }));
+  // Transform restaurants to options format for SearchableSelect.
+  // Phase 1 item 3: once the user has shared their location (on-device
+  // only), options sort closest-first and carry a distance label.
+  const restaurantOptions = useMemo(() => {
+    const withDistance = restaurants.map(r => {
+      const coords = userPos ? restaurantCoords(r) : null;
+      return {
+        value: r.restaurantId,
+        label: `${r.name} (${r.city})`,
+        distance: coords ? haversineMiles(userPos.latitude, userPos.longitude, coords[0], coords[1]) : null,
+      };
+    });
+    if (userPos) {
+      withDistance.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
+      withDistance.forEach(o => {
+        if (o.distance !== null) o.label += ` · ${formatDistance(o.distance)}`;
+      });
+    }
+    return withDistance;
+  }, [restaurants, userPos]);
 
   return (
     <div className="discovery-container">
@@ -1133,6 +1183,52 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
             )}
           </div>
         </div>
+
+        {/* Phase 1 item 3: Near me — location requested only on tap */}
+        <div className="near-me-row">
+          <button
+            type="button"
+            className="near-me-btn"
+            onClick={handleNearMe}
+            disabled={nearMeStatus === 'locating'}
+          >
+            📍 {nearMeStatus === 'locating' ? 'Finding you…' : userPos ? 'Update my location' : 'Near me'}
+          </button>
+          {userPos && (
+            <>
+              <span className="near-me-note">Sorted by distance — closest first</span>
+              <button
+                type="button"
+                className="near-me-clear"
+                onClick={() => { setUserPos(null); setAtPrompt(null); }}
+              >
+                Clear
+              </button>
+            </>
+          )}
+          {nearMeStatus === 'denied' && (
+            <span className="near-me-note">Location unavailable — showing restaurants A–Z</span>
+          )}
+        </div>
+        {atPrompt && (
+          <div className="at-prompt">
+            <span>Looks like you're at <strong>{atPrompt.restaurant.name}</strong>?</span>
+            <button
+              type="button"
+              className="at-prompt-yes"
+              onClick={() => {
+                setSelectedRestaurant(atPrompt.restaurant.restaurantId);
+                trackEvent('restaurant_view', { restaurantId: atPrompt.restaurant.restaurantId });
+                setAtPrompt(null);
+              }}
+            >
+              Yes, use this restaurant
+            </button>
+            <button type="button" className="at-prompt-no" onClick={() => setAtPrompt(null)}>
+              Not now
+            </button>
+          </div>
+        )}
 
         {/* Wine List Last Updated Timestamp */}
         {selectedRestaurant && lastUpdated && (

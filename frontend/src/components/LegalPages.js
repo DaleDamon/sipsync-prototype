@@ -52,7 +52,7 @@ export function PrivacyPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Privacy Policy</h2>
-      <p className="legal-updated">Last updated December 2, 2026</p>
+      <p className="legal-updated">Last updated December 17, 2026</p>
 
       <h3>What we collect</h3>
       <p>
@@ -65,6 +65,13 @@ export function PrivacyPage({ onBack }) {
       <p>
         To run SipSync and personalize your matches. We don't sell your personal
         information, and we don't share it with restaurants or advertisers.
+      </p>
+
+      <h3>Location</h3>
+      <p>
+        If you tap "Near me," your device may ask for your location so SipSync can
+        sort restaurants by distance. That check happens on your device only — your
+        location is never sent to us or stored.
       </p>
 
       <h3>Storage</h3>

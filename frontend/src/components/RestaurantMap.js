@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../styles/RestaurantMap.css';
 import { API_URL } from '../config';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import neighborhoodsData from '../data/chicagoNeighborhoods.json';
+import { getCurrentPosition, haversineMiles, formatDistance, formatWalkTime, restaurantCoords } from '../utils/geo';
 
 // Chicago neighborhood lookup (City of Chicago neighborhood boundaries,
 // simplified and bundled). Assignment is computed from each restaurant's
@@ -58,6 +59,29 @@ function getNeighborhood(lat, lng) {
 // neighborhood, filtering the map and list to just its restaurants.
 // At street level and above, every restaurant gets its own wine-glass
 // marker, as before.
+// Phase 1 item 3: the user's own position, computed and kept on the
+// device only. Flies the map to them once when it first appears.
+function UserPositionMarker({ userPos }) {
+  const map = useMap();
+  const flownRef = useRef(false);
+  useEffect(() => {
+    if (userPos && !flownRef.current) {
+      flownRef.current = true;
+      map.flyTo([userPos.latitude, userPos.longitude], Math.max(map.getZoom(), 15));
+    }
+  }, [userPos, map]);
+  if (!userPos) return null;
+  return (
+    <CircleMarker
+      center={[userPos.latitude, userPos.longitude]}
+      radius={9}
+      pathOptions={{ color: '#5C0000', weight: 2, fillColor: '#c9a227', fillOpacity: 0.9 }}
+    >
+      <Popup>You are here</Popup>
+    </CircleMarker>
+  );
+}
+
 function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, hoodFilter, onHoodSelect }) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
@@ -249,6 +273,10 @@ function RestaurantMap({ onRestaurantSelect }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [hoodFilter, setHoodFilter] = useState(null);
+  // Phase 1 item 3: near-me state (position kept on device only).
+  const [userPos, setUserPos] = useState(null);
+  const [nearMeStatus, setNearMeStatus] = useState('idle'); // 'idle' | 'locating' | 'denied'
+  const [atPrompt, setAtPrompt] = useState(null); // restaurant object when very close to one
   const searchContainerRef = useRef(null);
 
   // Custom marker icon (traditional wine glass shaped)
@@ -278,6 +306,29 @@ function RestaurantMap({ onRestaurantSelect }) {
     setSearchQuery('');
     setDropdownOpen(false);
     onRestaurantSelect(restaurant.restaurantId);
+  };
+
+  // Phase 1 item 3: location requested only on tap, never on load.
+  const handleNearMe = async () => {
+    setNearMeStatus('locating');
+    try {
+      const pos = await getCurrentPosition();
+      setUserPos(pos);
+      setNearMeStatus('idle');
+      let best = null;
+      let bestDistance = Infinity;
+      restaurants.forEach((r) => {
+        const coords = restaurantCoords(r);
+        if (!coords) return;
+        const d = haversineMiles(pos.latitude, pos.longitude, coords[0], coords[1]);
+        if (d < bestDistance) { bestDistance = d; best = r; }
+      });
+      // ~0.075 mi ≈ 120 m: ask, never auto-select.
+      if (best && bestDistance <= 0.075) setAtPrompt(best);
+      else setAtPrompt(null);
+    } catch (err) {
+      setNearMeStatus('denied');
+    }
   };
 
   const fetchRestaurants = async () => {
@@ -334,10 +385,63 @@ function RestaurantMap({ onRestaurantSelect }) {
       })
     : filteredRestaurants;
 
+  // Phase 1 item 3: with a position, the list below sorts closest-first
+  // and each row carries a distance / walk-time label.
+  const distanceById = useMemo(() => {
+    if (!userPos) return null;
+    const map = new Map();
+    restaurants.forEach((r) => {
+      const coords = restaurantCoords(r);
+      if (coords) map.set(r.id, haversineMiles(userPos.latitude, userPos.longitude, coords[0], coords[1]));
+    });
+    return map;
+  }, [userPos, restaurants]);
+  const listRestaurants = distanceById
+    ? [...visibleRestaurants].sort((a, b) => (distanceById.get(a.id) ?? Infinity) - (distanceById.get(b.id) ?? Infinity))
+    : visibleRestaurants;
+
   return (
     <div className="map-container">
       <h2>🗺️ Restaurants Across Chicago</h2>
       <p className="map-subtitle">Tap a restaurant to see details and find matches</p>
+
+      {/* Phase 1 item 3: Near me — location requested only on tap */}
+      <div className="map-near-me-row">
+        <button
+          type="button"
+          className="map-near-me-btn"
+          onClick={handleNearMe}
+          disabled={nearMeStatus === 'locating'}
+        >
+          📍 {nearMeStatus === 'locating' ? 'Finding you…' : userPos ? 'Update my location' : 'Near me'}
+        </button>
+        {userPos && (
+          <>
+            <span className="map-near-me-note">List sorted by distance — closest first</span>
+            <button type="button" className="map-near-me-clear" onClick={() => { setUserPos(null); setAtPrompt(null); }}>
+              Clear
+            </button>
+          </>
+        )}
+        {nearMeStatus === 'denied' && (
+          <span className="map-near-me-note">Location unavailable — list unchanged</span>
+        )}
+      </div>
+      {atPrompt && (
+        <div className="map-at-prompt">
+          <span>Looks like you're at <strong>{atPrompt.name}</strong>?</span>
+          <button
+            type="button"
+            className="map-at-prompt-yes"
+            onClick={() => { onRestaurantSelect(atPrompt.restaurantId); setAtPrompt(null); }}
+          >
+            Find matches there
+          </button>
+          <button type="button" className="map-at-prompt-no" onClick={() => setAtPrompt(null)}>
+            Not now
+          </button>
+        </div>
+      )}
 
       {error && <div className="error-message">{error}</div>}
 
@@ -432,6 +536,7 @@ function RestaurantMap({ onRestaurantSelect }) {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
+              <UserPositionMarker userPos={userPos} />
               <RestaurantMarkers
                 restaurants={filteredRestaurants}
                 icon={customIcon}
@@ -446,7 +551,7 @@ function RestaurantMap({ onRestaurantSelect }) {
           <div className="restaurants-list-sidebar">
             <h3>Restaurants ({visibleRestaurants.length})</h3>
             <div className="restaurants-list">
-              {visibleRestaurants.map((restaurant) => (
+              {listRestaurants.map((restaurant) => (
                 <div
                   key={restaurant.id}
                   className="restaurant-list-item"
@@ -462,6 +567,12 @@ function RestaurantMap({ onRestaurantSelect }) {
                     <p className="wine-count">
                       {restaurant.wineCount || 0} wines
                     </p>
+                    {distanceById && distanceById.get(restaurant.id) !== undefined && (
+                      <p className="distance-label">
+                        {formatDistance(distanceById.get(restaurant.id))}
+                        {formatWalkTime(distanceById.get(restaurant.id)) ? ` · ${formatWalkTime(distanceById.get(restaurant.id))}` : ''}
+                      </p>
+                    )}
                     {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
                       <p className="list-updated">
                         Menu synced {formatListDate(restaurant.lastUpdated)}
