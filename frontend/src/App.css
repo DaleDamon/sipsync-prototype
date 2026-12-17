@@ -287,3 +287,14 @@ body {
   color: #767676;
   font-size: 13.5px;
 }
+
+/* Phase 1 item 5: back link above the sign-in form (shared-link slice) */
+.anon-back-btn {
+  background: none;
+  border: none;
+  color: #5C0000;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 12px 16px;
+  min-height: 44px;
+}

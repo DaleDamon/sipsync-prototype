@@ -937,3 +937,18 @@
   cursor: pointer;
   min-height: 44px;
 }
+
+/* Phase 1 item 5: send this pick */
+.share-pick-btn {
+  margin-top: 8px;
+  margin-left: 8px;
+  background: #5C0000;
+  color: #FAF6F0;
+  border: none;
+  border-radius: 18px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.share-copied-note { margin-left: 8px; font-size: 13px; color: #5C0000; }

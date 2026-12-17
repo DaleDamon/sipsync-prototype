@@ -1,9 +1,32 @@
-import React from 'react';
+import React, { useState } from 'react';
 import '../styles/QuizResults.css';
+import { useEventTracker } from '../hooks/useEventTracker';
+import { shareContent } from '../utils/share';
 
-function QuizResults({ result, user, onComplete, onRetake }) {
+function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProfile }) {
+  const { trackEvent } = useEventTracker(user?.userId);
+  const [shareNote, setShareNote] = useState('');
+
   const handleNavigateToPairing = () => {
     onComplete();
+  };
+
+  // Phase 1 item 5: share the profile as a text card + link. The link
+  // lands on the quiz, which a signed-out friend can now take (and only
+  // needs an account when they save their own profile).
+  const handleShare = async () => {
+    const outcome = await shareContent({
+      title: 'SipSync',
+      text: `My SipSync wine profile: ${result?.profile} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
+      url: 'https://sipsync.tech/quiz',
+    });
+    if (outcome === 'shared' || outcome === 'copied') {
+      trackEvent('content_shared', { shareType: 'quiz_result' });
+    }
+    if (outcome === 'copied') {
+      setShareNote('Link copied — paste it anywhere to share.');
+      setTimeout(() => setShareNote(''), 4000);
+    }
   };
 
   // Profile descriptions for each type
@@ -90,15 +113,32 @@ function QuizResults({ result, user, onComplete, onRetake }) {
         </div>
 
         <div className="results-actions">
-          <button className="action-button primary" onClick={handleNavigateToPairing}>
-            Start Discovering Wines Now
-          </button>
+          {anonymous ? (
+            <>
+              <button className="action-button primary" onClick={onSaveProfile}>
+                Save My Profile — Sign In
+              </button>
+              <button className="action-button secondary" onClick={handleShare}>
+                Share My Profile
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="action-button primary" onClick={handleNavigateToPairing}>
+                Start Discovering Wines Now
+              </button>
+              <button className="action-button secondary" onClick={handleShare}>
+                Share My Profile
+              </button>
+            </>
+          )}
           {onRetake && (
             <button className="action-button secondary" onClick={onRetake}>
               Retake Quiz
             </button>
           )}
         </div>
+        {shareNote && <p className="share-note">{shareNote}</p>}
       </div>
     </div>
   );

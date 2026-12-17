@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import '../styles/UserProfile.css';
 import PolarGraph from './PolarGraph';
 import ServerCard from './ServerCard';
+import { useEventTracker } from '../hooks/useEventTracker';
+import { shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
@@ -31,6 +33,9 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [removingPairingId, setRemovingPairingId] = useState(null);
   // Phase 1 item 2: the saved wine currently shown on the server card.
   const [serverWine, setServerWine] = useState(null);
+  // Phase 1 item 5: "send this pick" share feedback.
+  const [sharedPickId, setSharedPickId] = useState(null);
+  const { trackEvent } = useEventTracker(user?.userId);
   const [showAllPairings, setShowAllPairings] = useState(false);
   const [showAllRestaurants, setShowAllRestaurants] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -468,6 +473,28 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                     >
                       🍷 Show the server
                     </button>
+                    <button
+                      className="share-pick-btn"
+                      onClick={async () => {
+                        const outcome = await shareContent({
+                          title: 'SipSync',
+                          text: `${pairing.wineName} at ${pairing.restaurantName} — a wine I found on SipSync:`,
+                          url: `https://sipsync.tech/restaurant/${pairing.restaurantId}`,
+                        });
+                        if (outcome === 'shared' || outcome === 'copied') {
+                          trackEvent('content_shared', { shareType: 'saved_wine', restaurantId: pairing.restaurantId });
+                        }
+                        if (outcome === 'copied') {
+                          setSharedPickId(pairing.historyId);
+                          setTimeout(() => setSharedPickId(null), 3000);
+                        }
+                      }}
+                    >
+                      ↗ Send this pick
+                    </button>
+                    {sharedPickId === pairing.historyId && (
+                      <span className="share-copied-note">Link copied</span>
+                    )}
                   </div>
                 );
               })}

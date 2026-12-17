@@ -1,0 +1,50 @@
+/* Phase 1 item 5: shared-link restaurant view (signed out) */
+.shared-view { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
+.shared-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+  color: #8a6d3b;
+  margin: 0 0 6px;
+}
+.shared-view h2 { color: #5C0000; margin: 0 0 6px; }
+.shared-meta { color: #666; margin: 0 0 16px; font-size: 14px; }
+.shared-loading { color: #666; }
+.shared-cta-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.shared-btn {
+  background: #fff;
+  color: #5C0000;
+  border: 1px solid #5C0000;
+  border-radius: 20px;
+  padding: 10px 18px;
+  font-size: 15px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.shared-btn.primary { background: #5C0000; color: #FAF6F0; }
+.shared-wine-list { display: flex; flex-direction: column; gap: 10px; }
+.shared-wine {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #fff;
+  border: 1px solid #e8ded0;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.shared-wine-main { flex: 1; }
+.shared-wine h4 { margin: 0 0 2px; font-size: 16px; }
+.shared-wine-meta { margin: 0; color: #777; font-size: 13px; text-transform: capitalize; }
+.shared-wine-price { margin: 4px 0 0; font-weight: 600; color: #5C0000; }
+.shared-wine-price span { font-weight: 400; color: #888; font-size: 13px; }
+.shared-save-btn {
+  background: none;
+  border: 1px solid #c9a227;
+  color: #5C0000;
+  border-radius: 16px;
+  padding: 6px 12px;
+  cursor: pointer;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.shared-footnote { color: #888; font-size: 13px; margin-top: 18px; line-height: 1.5; }
