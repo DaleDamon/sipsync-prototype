@@ -156,3 +156,23 @@
     max-width: 100%;
   }
 }
+
+/* The graph's SVG chrome is set with presentation attributes in JS,
+   which cannot read theme tokens; CSS rules override presentation
+   attributes, so the chrome is themed here instead. Light values are
+   the same colors the attributes carry today. */
+.grid-circle {
+  stroke: var(--border-light);
+}
+
+.axis-line {
+  stroke: var(--svg-axis);
+}
+
+.reference-polygon {
+  stroke: var(--border-strong);
+}
+
+.axis-label {
+  fill: var(--text);
+}

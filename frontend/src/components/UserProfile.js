@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 
 
-function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled }) {
+function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled, themePref = 'system', onThemePrefChange = () => {} }) {
   const [pairingHistory, setPairingHistory] = useState([]);
   const [visitedRestaurants, setVisitedRestaurants] = useState([]);
   const [quizProfile, setQuizProfile] = useState(null);
@@ -415,6 +415,22 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           <p className="user-stats">
             {pairingHistory.length} saved pairings • {visitedRestaurants.length} restaurants
           </p>
+          <div className="appearance-setting">
+            <span className="appearance-setting-label">Appearance</span>
+            <div className="appearance-options" role="group" aria-label="Appearance">
+              {[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`appearance-option${themePref === value ? ' active' : ''}`}
+                  aria-pressed={themePref === value}
+                  onClick={() => onThemePrefChange(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
         {onRetakeQuiz && (
           <button className="retake-quiz-btn" onClick={onRetakeQuiz}>

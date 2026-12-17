@@ -494,3 +494,36 @@
   color: var(--brand-deep-text);
   margin: 2px 0 0;
 }
+
+/* Dark mode: tone the bright basemap down via the tile pane only —
+   markers, popups and overlay panes keep their own rendering.
+   Popup chrome and map controls come from Leaflet's stylesheet
+   (always light), so they are re-skinned to the theme surfaces. */
+[data-theme="dark"] .leaflet-container {
+  background: var(--surface-sunken);
+}
+
+[data-theme="dark"] .leaflet-tile-pane {
+  filter: brightness(0.62) saturate(0.5) contrast(1.05);
+}
+
+[data-theme="dark"] .leaflet-popup-content-wrapper,
+[data-theme="dark"] .leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--text);
+}
+
+[data-theme="dark"] .leaflet-bar a {
+  background-color: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .leaflet-control-attribution {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] .leaflet-control-attribution a {
+  color: var(--text-muted);
+}
