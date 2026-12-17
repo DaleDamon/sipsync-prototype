@@ -76,3 +76,9 @@
     text-align: center;
   }
 }
+
+/* The clear-filters button's fill borrows the muted-text token,
+   which inverts in dark mode; pin it to the neutral fill instead. */
+[data-theme="dark"] .clear-filters-btn {
+  background: var(--fill-neutral);
+}

@@ -952,3 +952,42 @@
   min-height: 44px;
 }
 .share-copied-note { margin-left: 8px; font-size: 13px; color: var(--brand-deep-text); }
+
+/* Appearance (dark mode) setting */
+.appearance-setting {
+  margin-top: 14px;
+}
+
+.appearance-setting-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.appearance-options {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.appearance-option {
+  background: var(--surface);
+  color: var(--text-secondary);
+  border: none;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.appearance-option + .appearance-option {
+  border-left: 1px solid var(--border);
+}
+
+.appearance-option.active {
+  background: var(--brand);
+  color: var(--on-accent);
+}

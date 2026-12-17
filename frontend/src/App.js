@@ -12,6 +12,7 @@ import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
 import { API_URL } from './config';
 import { logSession } from './hooks/useEventTracker';
 import { handleSessionExpired } from './utils/sessionExpiry';
+import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
 
 // URL routing: the app is served for every path (Render rewrite), and the
 // address names the screen it should open. Admin stays out of these public
@@ -78,9 +79,32 @@ function App() {
   const [anonQuizOpen, setAnonQuizOpen] = useState(false);
   const [showAnonAuth, setShowAnonAuth] = useState(false);
   const [pendingQuizAnswers, setPendingQuizAnswers] = useState(null);
+  // Dark mode: 'system' | 'light' | 'dark' (Profile > Appearance).
+  const [themePref, setThemePref] = useState(getThemePreference);
+
   // The address sync below skips its first run: on load the mount effect
   // has already put the screen and the address in step with each other.
   const addressSyncReady = useRef(false);
+
+  // Keep <html data-theme> in step with the preference and the system
+  // setting. The Admin Portal always stays on the light theme.
+  useEffect(() => {
+    applyTheme(themePref, currentScreen === 'admin');
+    if (themePref !== 'system' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyTheme(themePref, currentScreen === 'admin');
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, [themePref, currentScreen]);
+
+  const handleThemePrefChange = (pref) => {
+    storeThemePreference(pref);
+    setThemePref(pref);
+  };
 
   // Check if user is logged in on mount and handle URL routing
   useEffect(() => {
@@ -405,6 +429,8 @@ function App() {
         ) : currentScreen === 'profile' ? (
           <UserProfile
             user={user}
+            themePref={themePref}
+            onThemePrefChange={handleThemePrefChange}
             onRetakeQuiz={() => setShowQuiz(true)}
             onUnratedCount={setUnratedCount}
             focusUnrated={focusUnrated}

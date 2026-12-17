@@ -38,6 +38,7 @@
   --border-mid-dark: #9e9e9e;
   --border-grey: #aaaaaa;
   --border-warm: #e8ded0;
+  --svg-axis: #d0d0d0;
   --brand: #8b0000;
   --brand-text: #8b0000;
   --brand-hover-text: #a00000;
@@ -104,6 +105,112 @@
   --brand-alpha-25: rgba(139, 0, 0, 0.25);
   --brand-alpha-30: rgba(139, 0, 0, 0.3);
   --brand-alpha-35: rgba(139, 0, 0, 0.35);
+}
+/* ============================================================
+   Dark theme — applied when data-theme="dark" is set on <html>
+   (by the bootstrap script in public/index.html / utils/theme.js).
+   Surfaces become warm burgundy-black, text warm ivory, gold
+   lightens to stay legible. Brand fills keep their light values
+   (white text on them stays >= 8.3:1), so they are not repeated.
+   ============================================================ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #140d10;
+  --surface: #231419;
+  --surface-muted: #2c1c22;
+  --surface-faint: #1d1116;
+  --surface-soft: #20131a;
+  --surface-shade: #33202a;
+  --surface-hover: #2e1d24;
+  --surface-sunken: #1a0f13;
+  --surface-sink: #1c1015;
+  --surface-sink-2: #1e1218;
+  --surface-mid: #3a2731;
+  --surface-disabled: #2a1e24;
+  --surface-warm: #38291f;
+  --text: #f3e9dc;
+  --text-strong: #faf3e7;
+  --text-emphasis: #e9dcc9;
+  --text-secondary: #dccbb6;
+  --text-muted: #cdb69c;
+  --text-aa: #c2ab8e;
+  --text-subtle: #b3a189;
+  --text-faint: #a08e76;
+  --text-ghost: #8a7a66;
+  --text-faintest: #776855;
+  --text-deep: #f3e9dc;
+  --tan-text: #c8a583;
+  --border: #4a343e;
+  --border-light: #3d2b34;
+  --border-strong: #5a424e;
+  --border-faint: #2e1f27;
+  --border-dark: #6b5260;
+  --border-mid-dark: #63505a;
+  --border-grey: #5f4a55;
+  --border-warm: #4d3a30;
+  --svg-axis: #5a424e;
+  --brand-text: #eb9090;
+  --brand-hover-text: #f2a8a8;
+  --brand-deep-text: #e87f88;
+  --gold: #d9ba7f;
+  --gold-bright: #e6c65c;
+  --gold-deep: #d9b84a;
+  --gold-bg: #2e2416;
+  --gold-tint: #2b2115;
+  --gold-surface: #4a3a26;
+  --gold-border: #6e5a34;
+  --gold-border-light: #63502f;
+  --gold-border-pale: #5a482c;
+  --gold-text: #e3c878;
+  --gold-text-soft: #d9b87c;
+  --gold-text-deep: #e8cc85;
+  --gold-text-mid: #e0c078;
+  --amber-text: #eda93f;
+  --danger: #ef7d7d;
+  --danger-deep: #f0907f;
+  --danger-strong: #f28b82;
+  --danger-bg: #3d1a1e;
+  --danger-border: #6e3a40;
+  --danger-border-soft: #5f3238;
+  --danger-border-pale: #55303a;
+  --blush: #2e161a;
+  --success: #7cc47f;
+  --success-deep: #8fce91;
+  --success-bright: #66bb6a;
+  --success-bg-soft: #1d2b1a;
+  --warning: #f09a4d;
+  --info: #6cb2f5;
+  --info-deep: #35618f;
+  --info-bg: #1c2f42;
+  --info-bg-faint: #182634;
+  --fill-neutral: #5c5148;
+  --fill-neutral-hover: #4c423c;
+  --fill-neutral-strong: #453b36;
+  --tint-rose: #2b181d;
+  --tint-rose-soft: #29161b;
+  --tint-rose-deep: #332025;
+  --tint-rose-mid: #2e1a1f;
+  --tint-rose-bright: #311c21;
+  --tint-rose-faint: #271419;
+  --tint-rose-warm: #2e171b;
+  --tint-rose-pale: #2a1519;
+  --tint-cream: #2c2115;
+  --tint-cream-soft: #2a1f14;
+  --tint-cream-faint: #261c11;
+  --tint-cream-pale: #2e2317;
+  --tint-cream-warm: #2b2013;
+  --brand-alpha-10: rgba(216, 110, 110, 0.1);
+  --brand-alpha-15: rgba(216, 110, 110, 0.15);
+  --brand-alpha-20: rgba(216, 110, 110, 0.2);
+  --brand-alpha-25: rgba(216, 110, 110, 0.25);
+  --brand-alpha-30: rgba(216, 110, 110, 0.3);
+  --brand-alpha-35: rgba(216, 110, 110, 0.35);
+}
+
+/* Base text color follows the theme (components set their own
+   colors almost everywhere; this covers any unstyled text). */
+[data-theme="dark"] body {
+  color: var(--text);
 }
 
 body {
