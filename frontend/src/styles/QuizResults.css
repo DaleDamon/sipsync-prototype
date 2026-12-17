@@ -220,3 +220,6 @@
     font-size: 14px;
   }
 }
+
+/* Phase 1 item 5: share feedback */
+.share-note { text-align: center; color: #5C0000; font-size: 14px; margin-top: 10px; }

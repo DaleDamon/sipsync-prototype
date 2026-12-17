@@ -5,7 +5,7 @@ import { API_URL } from '../config';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 
-function WineQuiz({ user, onComplete, onProgressChange }) {
+function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousResult, onSaveProfileRequest }) {
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [showResults, setShowResults] = useState(false);
@@ -218,6 +218,29 @@ function WineQuiz({ user, onComplete, onProgressChange }) {
     setLoading(true);
     setSubmitError('');
     try {
+      if (anonymous) {
+        // Phase 1 item 5 (thin H9 slice): a signed-out visitor who arrived
+        // from a shared link is scored by the score-only endpoint. Nothing
+        // is saved and no account exists yet — if they choose to save the
+        // profile, they sign in and App submits these same answers to the
+        // normal endpoint under their account.
+        const scoreResponse = await fetch(`${API_URL}/auth/quiz/score`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ answers: finalAnswers })
+        });
+        const scoreData = await scoreResponse.json();
+        if (scoreResponse.ok) {
+          setQuizResult(scoreData);
+          setShowResults(true);
+          if (onAnonymousResult) onAnonymousResult(finalAnswers, scoreData);
+        } else {
+          console.error('Quiz scoring failed:', scoreData.error);
+          setSubmitError('Failed to submit quiz. Please try again.');
+        }
+        return;
+      }
+
       const response = await fetch(`${API_URL}/auth/quiz/submit`, {
         method: 'POST',
         headers: {
@@ -253,6 +276,8 @@ function WineQuiz({ user, onComplete, onProgressChange }) {
       <QuizResults
         result={quizResult}
         user={user}
+        anonymous={anonymous}
+        onSaveProfile={onSaveProfileRequest}
         onComplete={onComplete}
         onRetake={() => {
           // Reset quiz state to start over

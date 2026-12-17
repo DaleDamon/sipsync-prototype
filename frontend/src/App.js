@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './App.css';
 import AuthScreen from './components/AuthScreen';
+import SharedRestaurantView from './components/SharedRestaurantView';
 import PairingDiscovery from './components/PairingDiscovery';
 import RestaurantMap from './components/RestaurantMap';
 import UserProfile from './components/UserProfile';
@@ -49,6 +50,10 @@ const destinationForPath = (pathname) => {
   if (pathParts[1] === 'restaurant' && pathParts[2]) {
     return { restaurantId: pathParts[2] };
   }
+  // Phase 1 item 5: the quiz is a shareable destination too.
+  if (pathParts[1] === 'quiz') {
+    return { quiz: true };
+  }
   const screen = screenForPath(pathname);
   return screen ? { screen } : null;
 };
@@ -66,6 +71,13 @@ function App() {
   const [focusUnrated, setFocusUnrated] = useState(false);
   // Where a signed-out visitor's link was headed, kept across sign-in.
   const [pendingDestination, setPendingDestination] = useState(null);
+  // Phase 1 item 5 (thin H9 slice): shared-link state for signed-out
+  // visitors. Only ever set from a /restaurant/<id> or /quiz address —
+  // a cold visit to / leaves all of these unset and hits the phone gate.
+  const [anonRestaurantId, setAnonRestaurantId] = useState(null);
+  const [anonQuizOpen, setAnonQuizOpen] = useState(false);
+  const [showAnonAuth, setShowAnonAuth] = useState(false);
+  const [pendingQuizAnswers, setPendingQuizAnswers] = useState(null);
   // The address sync below skips its first run: on load the mount effect
   // has already put the screen and the address in step with each other.
   const addressSyncReady = useRef(false);
@@ -86,7 +98,10 @@ function App() {
 
       // Open the screen (or restaurant) the URL names
       const destination = destinationForPath(window.location.pathname);
-      if (destination?.restaurantId) {
+      if (destination?.quiz) {
+        setCurrentScreen('discovery');
+        setShowQuiz(true);
+      } else if (destination?.restaurantId) {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
         // Clean up the URL
@@ -97,7 +112,17 @@ function App() {
     } else {
       // Signed-out visitor: remember where the link was headed so the
       // sign-in below can land them there instead of plain Find Wines.
-      setPendingDestination(destinationForPath(window.location.pathname));
+      const destination = destinationForPath(window.location.pathname);
+      setPendingDestination(destination);
+      // Phase 1 item 5 (thin H9 slice): a shared-link destination opens
+      // that one destination without the phone gate — the linked
+      // restaurant's list, or the quiz. Nothing else changes: the full
+      // directory and map stay behind sign-in.
+      if (destination?.restaurantId) {
+        setAnonRestaurantId(destination.restaurantId);
+      } else if (destination?.quiz) {
+        setAnonQuizOpen(true);
+      }
     }
   }, []);
 
@@ -194,6 +219,34 @@ function App() {
       setCurrentScreen(pendingDestination?.screen || 'discovery');
     }
     setPendingDestination(null);
+
+    // Phase 1 item 5: if this sign-in came from the shared-link slice,
+    // finish what the visitor started. Quiz answers taken while signed
+    // out are submitted now so the profile actually saves, and a shared
+    // restaurant they were viewing stays selected.
+    if (pendingQuizAnswers) {
+      const answersToSave = pendingQuizAnswers;
+      setPendingQuizAnswers(null);
+      fetch(`${API_URL}/auth/quiz/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${userData.token}`
+        },
+        body: JSON.stringify({ userId: userData.userId, answers: answersToSave })
+      })
+        .then((res) => {
+          if (res.ok) setUserHasPreferences(true);
+        })
+        .catch(() => {});
+    }
+    if (anonRestaurantId && !pendingDestination?.restaurantId) {
+      setPreSelectedRestaurant(anonRestaurantId);
+      setCurrentScreen('discovery');
+    }
+    setAnonRestaurantId(null);
+    setAnonQuizOpen(false);
+    setShowAnonAuth(false);
   };
 
   const handleQuizPromptAccept = () => {
@@ -318,7 +371,31 @@ function App() {
           </div>
         )}
         {!user ? (
-          <AuthScreen onLogin={handleLogin} />
+          showAnonAuth ? (
+            <div>
+              <button className="anon-back-btn" onClick={() => setShowAnonAuth(false)}>
+                ← Back
+              </button>
+              <AuthScreen onLogin={handleLogin} />
+            </div>
+          ) : anonQuizOpen ? (
+            <WineQuiz
+              user={null}
+              anonymous
+              onAnonymousResult={(answers) => setPendingQuizAnswers(answers)}
+              onSaveProfileRequest={() => setShowAnonAuth(true)}
+              onComplete={() => setAnonQuizOpen(false)}
+              onProgressChange={handleQuizProgress}
+            />
+          ) : anonRestaurantId ? (
+            <SharedRestaurantView
+              restaurantId={anonRestaurantId}
+              onTakeQuiz={() => setAnonQuizOpen(true)}
+              onSignIn={() => setShowAnonAuth(true)}
+            />
+          ) : (
+            <AuthScreen onLogin={handleLogin} />
+          )
         ) : showQuiz ? (
           <WineQuiz user={user} onComplete={handleQuizComplete} onProgressChange={handleQuizProgress} />
         ) : currentScreen === 'discovery' ? (
