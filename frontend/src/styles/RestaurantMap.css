@@ -495,15 +495,21 @@
   margin: 2px 0 0;
 }
 
-/* Dark mode: tone the bright basemap down via the tile pane only —
-   markers, popups and overlay panes keep their own rendering.
+/* Dark mode: tone the bright basemap down by filtering the tile
+   images themselves — markers, popups and overlay panes keep their
+   own rendering. (Filtering .leaflet-tile-pane instead did nothing
+   on WebKit: Leaflet's tiles are individually composited layers
+   positioned with translate3d, and Safari/iOS does not apply an
+   ancestor's filter to them. A filter on each .leaflet-tile renders
+   the same in every browser, and it also overrides Leaflet's own
+   .leaflet-tile { filter: inherit } rule.)
    Popup chrome and map controls come from Leaflet's stylesheet
    (always light), so they are re-skinned to the theme surfaces. */
 [data-theme="dark"] .leaflet-container {
   background: var(--surface-sunken);
 }
 
-[data-theme="dark"] .leaflet-tile-pane {
+[data-theme="dark"] .leaflet-tile {
   filter: brightness(0.62) saturate(0.5) contrast(1.05);
 }
 
