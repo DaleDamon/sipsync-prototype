@@ -5,6 +5,7 @@ const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
 const { wineIdentityKey } = require('../utils/wineIdentity');
+const { HISTORY_COLLECTION, buildEntry, cleanSource } = require('../utils/wineHistory');
 
 // POST /api/wines/restaurant/:restaurantId/add
 // Add a wine to a restaurant's wine list
@@ -128,11 +129,27 @@ router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (r
       createdAt: new Date(),
     };
 
-    const wineRef = await db
+    const wineRef = db
       .collection('restaurants')
       .doc(restaurantId)
       .collection('wines')
-      .add(wine);
+      .doc();
+    const batch = db.batch();
+    batch.set(wineRef, wine);
+    const historyEntry = buildEntry({
+      action: 'added',
+      restaurantId,
+      wineId: wineRef.id,
+      after: wine,
+      context: {
+        source: 'single-add',
+        batchId: db.collection(HISTORY_COLLECTION).doc().id,
+        by: req.admin && req.admin.email,
+        at: admin.firestore.FieldValue.serverTimestamp(),
+      },
+    });
+    batch.set(db.collection(HISTORY_COLLECTION).doc(), historyEntry);
+    await batch.commit();
 
     invalidateWineCache();
 
@@ -457,38 +474,81 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
     }
 
     const winesRef = db.collection('restaurants').doc(restaurantId).collection('wines');
-    let added = 0, updated = 0, deleted = 0;
+    const historyRef = db.collection(HISTORY_COLLECTION);
+    let added = 0, updated = 0, deleted = 0, historyEntries = 0;
+
+    // Every save gets one batchId so its history entries can be read as a
+    // unit ("what changed in this upload").
+    const historyContext = {
+      source: cleanSource(req.body.source),
+      batchId: historyRef.doc().id,
+      by: req.admin && req.admin.email,
+      at: admin.firestore.FieldValue.serverTimestamp(),
+    };
 
     // Firestore batches cap at 500 writes. Commit the operations in chunks
     // so large saves (e.g. a manual edit touching a 2,000-wine list) succeed
-    // instead of failing the whole batch. Counts accumulate across chunks;
-    // if a later chunk fails, earlier chunks stay committed and the error
-    // response reports that the save is partial via the server log.
-    const CHUNK_SIZE = 400;
+    // instead of failing the whole batch. Each operation can write a history
+    // entry next to the wine write, so a chunk of 200 stays at 400 writes or
+    // fewer. Counts accumulate across chunks; if a later chunk fails, earlier
+    // chunks stay committed (history included) and the error is logged.
+    const CHUNK_SIZE = 200;
     for (let start = 0; start < operations.length; start += CHUNK_SIZE) {
+      const chunk = operations.slice(start, start + CHUNK_SIZE);
+
+      // Read the current version of every wine this chunk updates or
+      // deletes, so history records what it was before.
+      const existingIds = [...new Set(chunk
+        .filter((op) => (op.action === 'update' && op.wineId && op.wine) ||
+          (op.action === 'delete' && op.wineId))
+        .map((op) => op.wineId))];
+      const before = new Map();
+      if (existingIds.length > 0) {
+        const docs = await db.getAll(...existingIds.map((id) => winesRef.doc(id)));
+        docs.forEach((doc) => { if (doc.exists) before.set(doc.id, doc.data()); });
+      }
+
       const batch = db.batch();
-      for (const op of operations.slice(start, start + CHUNK_SIZE)) {
+      const record = (entry) => {
+        if (!entry) return;
+        batch.set(historyRef.doc(), entry);
+        historyEntries++;
+      };
+
+      for (const op of chunk) {
         if (op.action === 'add' && op.wine) {
           const docRef = winesRef.doc();
-          batch.set(docRef, {
+          const wine = {
             ...op.wine,
             price: parseFloat(op.wine.price) || 0,
             flavorProfile: op.wine.flavorProfile || [],
             inventoryStatus: op.wine.inventoryStatus || 'available',
             createdAt: new Date()
-          });
+          };
+          batch.set(docRef, wine);
+          record(buildEntry({ action: 'added', restaurantId, wineId: docRef.id, after: wine, context: historyContext }));
           added++;
         } else if (op.action === 'update' && op.wineId && op.wine) {
           const docRef = winesRef.doc(op.wineId);
-          batch.update(docRef, {
+          const changes = {
             ...op.wine,
             price: parseFloat(op.wine.price) || 0,
             updatedAt: new Date()
-          });
+          };
+          batch.update(docRef, changes);
+          const prev = before.get(op.wineId);
+          record(buildEntry({
+            action: 'changed', restaurantId, wineId: op.wineId,
+            before: prev, after: prev ? { ...prev, ...changes } : null, context: historyContext,
+          }));
           updated++;
         } else if (op.action === 'delete' && op.wineId) {
           const docRef = winesRef.doc(op.wineId);
           batch.delete(docRef);
+          record(buildEntry({
+            action: 'removed', restaurantId, wineId: op.wineId,
+            before: before.get(op.wineId), context: historyContext,
+          }));
           deleted++;
         }
       }
@@ -505,7 +565,9 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
       added,
       updated,
       deleted,
-      total: added + updated + deleted
+      total: added + updated + deleted,
+      historyEntries,
+      historyBatchId: historyContext.batchId
     });
   } catch (error) {
     console.error('Error in batch operation:', error);

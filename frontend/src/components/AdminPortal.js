@@ -240,7 +240,7 @@ function AdminPortal() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${adminUser.token}`
         },
-        body: JSON.stringify({ operations })
+        body: JSON.stringify({ operations, source: selectedUploadMethod })
       });
 
       if (!response.ok) {
@@ -311,7 +311,7 @@ function AdminPortal() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${adminUser.token}`
         },
-        body: JSON.stringify({ operations })
+        body: JSON.stringify({ operations, source: `append-${selectedUploadMethod}` })
       });
 
       if (!response.ok) {
@@ -363,7 +363,7 @@ function AdminPortal() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${adminUser.token}`
         },
-        body: JSON.stringify({ operations })
+        body: JSON.stringify({ operations, source: selectedUploadMethod })
       });
 
       if (!response.ok) {
@@ -589,7 +589,7 @@ function AdminPortal() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${adminUser.token}`
         },
-        body: JSON.stringify({ operations })
+        body: JSON.stringify({ operations, source: 'manual-edit' })
       });
 
       if (!response.ok) {
