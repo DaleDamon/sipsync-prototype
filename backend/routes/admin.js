@@ -6,6 +6,7 @@ const bcrypt = require('bcrypt');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { getWineCache } = require('../utils/wineCache');
+const { HISTORY_COLLECTION } = require('../utils/wineHistory');
 const { getAdminJwtSecret } = require('../utils/tokenSecrets');
 
 // Rate limit for the admin login endpoint (Phase 0.5)
@@ -295,6 +296,35 @@ router.get('/upload-history/:restaurantId', adminAuth, async (req, res) => {
   } catch (error) {
     console.error('Error getting upload history:', error);
     res.status(500).json({ error: 'Failed to get upload history' });
+  }
+});
+
+// GET /api/admin/wine-history/:restaurantId?limit=200&batchId=...
+// Item-level list history (adds, removals, price and detail changes), newest
+// first. Filters on restaurantId only and sorts here, so Firestore needs no
+// composite index. Superadmin only.
+router.get('/wine-history/:restaurantId', adminAuth, superAdminAuth, async (req, res) => {
+  try {
+    const { restaurantId } = req.params;
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 2000);
+    const { batchId } = req.query;
+
+    const snapshot = await db.collection(HISTORY_COLLECTION)
+      .where('restaurantId', '==', restaurantId)
+      .get();
+
+    let entries = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      const at = data.at && data.at.toDate ? data.at.toDate().toISOString() : null;
+      return { id: doc.id, ...data, at };
+    });
+    if (batchId) entries = entries.filter((e) => e.batchId === batchId);
+    entries.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+
+    res.json({ restaurantId, total: entries.length, entries: entries.slice(0, limit) });
+  } catch (error) {
+    console.error('Error getting wine history:', error);
+    res.status(500).json({ error: 'Failed to get wine history' });
   }
 });
 
