@@ -162,6 +162,76 @@ function QuickPick({ value, onChange }) {
   );
 }
 
+// Phase 2 Friends hook: "Stay connected?" — one tap sends a connection
+// request to a tablemate (source 'table', via /friends/table-request);
+// if they tap too, the second tap accepts and both are connected on
+// the spot. Only seats held by signed-in accounts (canConnect) appear.
+function TableConnect({ session, creds }) {
+  const [statusBySeat, setStatusBySeat] = useState({});
+  const [busySeat, setBusySeat] = useState(null);
+  const [note, setNote] = useState('');
+  if (!session || !creds) return null;
+  const others = (session.participants || []).filter(
+    (p) => p.participantId !== creds.participantId && p.canConnect
+  );
+  if (others.length === 0) return null;
+
+  const connect = async (participant) => {
+    setBusySeat(participant.participantId);
+    setNote('');
+    try {
+      const res = await fetch(`${API_URL}/friends/table-request`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Table-Participant': creds.participantId,
+          'X-Table-Secret': creds.secret,
+        },
+        body: JSON.stringify({ code: creds.code, targetParticipantId: participant.participantId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not send that.');
+      setStatusBySeat((prev) => ({
+        ...prev,
+        [participant.participantId]: data.status === 'connected' ? 'connected' : 'requested',
+      }));
+    } catch (e) {
+      setNote(e.message);
+    }
+    setBusySeat(null);
+  };
+
+  return (
+    <div className="tm-connect">
+      <h3>Stay connected?</h3>
+      <p className="tm-note">
+        Connect inside SipSync to pick bottles together next time. If they tap too,
+        you're connected right away.
+      </p>
+      {others.map((p) => (
+        <div key={p.participantId} className="tm-connect-row">
+          <span>{p.displayName}</span>
+          {statusBySeat[p.participantId] === 'connected' ? (
+            <span className="tm-connect-done">Connected ✓</span>
+          ) : statusBySeat[p.participantId] === 'requested' ? (
+            <span className="tm-connect-done">Request sent</span>
+          ) : (
+            <button
+              type="button"
+              className="tm-secondary"
+              disabled={busySeat === p.participantId}
+              onClick={() => connect(p)}
+            >
+              {busySeat === p.participantId ? 'Sending…' : 'Connect'}
+            </button>
+          )}
+        </div>
+      ))}
+      {note && <p className="tm-error">{note}</p>}
+    </div>
+  );
+}
+
 function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfileLabel, initial, onExit, onStartQuiz }) {
   const { trackEvent } = useEventTracker(user?.userId);
   const [phase, setPhase] = useState('boot'); // boot | setup | join | table | ended | error
@@ -760,6 +830,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
         ) : (
           <p className="tm-note">No pick was recorded at this table.</p>
         )}
+        <TableConnect session={session} creds={creds} />
         {me && me.source !== 'profile' && onStartQuiz && (
           <p className="tm-note">
             Liked your quick pick?{' '}
@@ -807,6 +878,8 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
         {participants.length} at the table — seats fill as people join.
         New joins appear within a few seconds.
       </p>
+
+      <TableConnect session={session} creds={creds} />
 
       {session.pick && (
         <div className="tm-pick-banner">

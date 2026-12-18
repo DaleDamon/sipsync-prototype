@@ -75,6 +75,15 @@ export function PrivacyPage({ onBack }) {
         sessions expire within a few hours and are then deleted.
       </p>
 
+      <h3>Friends</h3>
+      <p>
+        If you connect with friends inside SipSync, the connection stores each
+        person's account so you can find each other in the app. Sharing is off by
+        default: only if you turn it on can your friends see your wine type and
+        the wines you've saved. We never access your contacts, and connections
+        are never visible outside the app.
+      </p>
+
       <h3>Location</h3>
       <p>
         If you tap "Near me," your device may ask for your location so SipSync can

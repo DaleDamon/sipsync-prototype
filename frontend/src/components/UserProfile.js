@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 
 
-function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled, themePref = 'system', onThemePrefChange = () => {} }) {
+function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {} }) {
   const [pairingHistory, setPairingHistory] = useState([]);
   const [visitedRestaurants, setVisitedRestaurants] = useState([]);
   const [quizProfile, setQuizProfile] = useState(null);
@@ -36,6 +36,20 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [serverWine, setServerWine] = useState(null);
   // Phase 1 item 5: "send this pick" share feedback.
   const [sharedPickId, setSharedPickId] = useState(null);
+  // Phase 2 Friends: collapsed-by-default section. Sharing is off by
+  // default and global (the friendSharing flag on the user doc).
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [invitePath, setInvitePath] = useState(null);
+  const [friendRequests, setFriendRequests] = useState([]);
+  const [friendsList, setFriendsList] = useState([]);
+  const [mySharing, setMySharing] = useState(false);
+  const [friendsBusy, setFriendsBusy] = useState(false);
+  const [friendsError, setFriendsError] = useState('');
+  const [friendsNotice, setFriendsNotice] = useState('');
+  const [sharedView, setSharedView] = useState(null);
+  const [pendingInvite, setPendingInvite] = useState(null); // { token, inviterFirstName }
+  const [inviteRequestState, setInviteRequestState] = useState('');
   const { trackEvent } = useEventTracker(user?.userId);
   const [showAllPairings, setShowAllPairings] = useState(false);
   const [showAllRestaurants, setShowAllRestaurants] = useState(false);
@@ -56,6 +70,184 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       if (onFocusHandled) onFocusHandled();
     }
   }, [focusUnrated, loading]);
+
+  // --- Phase 2 Friends -------------------------------------------------
+  const friendsHeaders = () => ({
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
+  });
+
+  const loadFriends = async () => {
+    try {
+      const [listRes, reqRes, linkRes] = await Promise.all([
+        fetch(`${API_URL}/friends`, { headers: friendsHeaders() }),
+        fetch(`${API_URL}/friends/requests`, { headers: friendsHeaders() }),
+        fetch(`${API_URL}/friends/invite-link`, { method: 'POST', headers: friendsHeaders() }),
+      ]);
+      if (listRes.ok) {
+        const d = await listRes.json();
+        setFriendsList(d.friends || []);
+        setMySharing(!!d.mySharing);
+      }
+      if (reqRes.ok) {
+        const d = await reqRes.json();
+        setFriendRequests(d.requests || []);
+      }
+      if (linkRes.ok) {
+        const d = await linkRes.json();
+        setInvitePath(d.path || null);
+      }
+    } catch (e) {
+      setFriendsError('Could not load your friends just now.');
+    }
+    setFriendsLoaded(true);
+  };
+
+  // Load once when Profile opens so the collapsed header can show a
+  // pending-request count; the section itself stays collapsed.
+  useEffect(() => {
+    if (user && user.userId && !friendsLoaded) {
+      loadFriends();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.userId]);
+
+  // An invite link landed here after sign-in: open the section and
+  // fetch the inviter's first name for the connect prompt.
+  useEffect(() => {
+    if (inviteToken && user?.userId) {
+      setFriendsOpen(true);
+      setPendingInvite({ token: inviteToken, inviterFirstName: null });
+      fetch(`${API_URL}/friends/invite/${inviteToken}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) setPendingInvite({ token: inviteToken, inviterFirstName: d.inviterFirstName || 'A friend' });
+        })
+        .catch(() => { /* the request call will surface any problem */ });
+      if (onInviteHandled) onInviteHandled();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteToken]);
+
+  const sendInviteRequest = async () => {
+    if (!pendingInvite) return;
+    setFriendsBusy(true);
+    setFriendsError('');
+    try {
+      const res = await fetch(`${API_URL}/friends/invite/${pendingInvite.token}/request`, {
+        method: 'POST',
+        headers: friendsHeaders(),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Could not send the request.');
+      setInviteRequestState(d.status === 'connected' ? 'connected' : 'sent');
+      await loadFriends();
+    } catch (e) {
+      setFriendsError(e.message);
+    }
+    setFriendsBusy(false);
+  };
+
+  const respondToRequest = async (request, action) => {
+    setFriendsBusy(true);
+    setFriendsError('');
+    try {
+      const res = await fetch(`${API_URL}/friends/requests/${request.requestId}/${action}`, {
+        method: 'POST',
+        headers: friendsHeaders(),
+      });
+      if (!res.ok) throw new Error('That did not go through — try again.');
+      if (action === 'accept') trackEvent('friend_connected', { source: request.source || 'invite' });
+      await loadFriends();
+    } catch (e) {
+      setFriendsError(e.message);
+    }
+    setFriendsBusy(false);
+  };
+
+  const toggleSharing = async () => {
+    const next = !mySharing;
+    setMySharing(next);
+    try {
+      const res = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+        method: 'PUT',
+        headers: friendsHeaders(),
+        body: JSON.stringify({ friendSharing: next }),
+      });
+      if (!res.ok) throw new Error('save failed');
+      if (next) trackEvent('friend_sharing_enabled', {});
+    } catch (e) {
+      setMySharing(!next);
+      setFriendsError('Could not save the sharing setting.');
+    }
+  };
+
+  const shareInvite = async () => {
+    if (!invitePath) return;
+    const url = `${window.location.origin}${invitePath}`;
+    const outcome = await shareContent({
+      title: 'SipSync',
+      text: 'Join me on SipSync — it matches our taste to restaurant wine lists so we always pick a great bottle:',
+      url,
+    });
+    if (outcome === 'shared' || outcome === 'copied') {
+      trackEvent('friend_invite_shared', {});
+      if (outcome === 'copied') {
+        setFriendsNotice('Invite link copied');
+        setTimeout(() => setFriendsNotice(''), 3000);
+      }
+    }
+  };
+
+  const resetInvite = async () => {
+    setFriendsBusy(true);
+    try {
+      const res = await fetch(`${API_URL}/friends/invite-link/reset`, {
+        method: 'POST',
+        headers: friendsHeaders(),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setInvitePath(d.path || null);
+        setFriendsNotice('New invite link created — the old one no longer works');
+        setTimeout(() => setFriendsNotice(''), 4000);
+      }
+    } catch (e) { /* non-fatal */ }
+    setFriendsBusy(false);
+  };
+
+  const removeFriend = async (friend) => {
+    setFriendsBusy(true);
+    try {
+      await fetch(`${API_URL}/friends/${friend.friendUserId}`, {
+        method: 'DELETE',
+        headers: friendsHeaders(),
+      });
+      await loadFriends();
+    } catch (e) { /* non-fatal */ }
+    setFriendsBusy(false);
+  };
+
+  const blockFriend = async (friend) => {
+    setFriendsBusy(true);
+    try {
+      await fetch(`${API_URL}/friends/${friend.friendUserId}/block`, {
+        method: 'POST',
+        headers: friendsHeaders(),
+      });
+      await loadFriends();
+    } catch (e) { /* non-fatal */ }
+    setFriendsBusy(false);
+  };
+
+  const openShared = async (friend) => {
+    try {
+      const res = await fetch(`${API_URL}/friends/${friend.friendUserId}/shared`, {
+        headers: friendsHeaders(),
+      });
+      if (res.ok) setSharedView(await res.json());
+    } catch (e) { /* non-fatal */ }
+  };
 
   const submitRating = async (rating) => {
     if (!ratingModal || ratingSaving) return;
@@ -447,6 +639,110 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
       <WineOriginMap userId={user?.userId} />
 
+      {/* Phase 2 Friends: collapsed by default. Invite-link connections,
+          mutual accept, sharing off by default and global. */}
+      <div className="section friends-section">
+        <button
+          type="button"
+          className="friends-toggle"
+          onClick={() => setFriendsOpen(!friendsOpen)}
+          aria-expanded={friendsOpen}
+        >
+          <span>👥 Friends{friendRequests.length > 0 ? ` · ${friendRequests.length} request${friendRequests.length > 1 ? 's' : ''} waiting` : ''}</span>
+          <span aria-hidden="true">{friendsOpen ? '▾' : '▸'}</span>
+        </button>
+        {friendsOpen && (
+          <div className="friends-body">
+            {pendingInvite && (
+              <div className="friends-invite-banner">
+                {inviteRequestState === 'connected' ? (
+                  <p>🎉 You're connected with {pendingInvite.inviterFirstName || 'your friend'}!</p>
+                ) : inviteRequestState === 'sent' ? (
+                  <p>Request sent to {pendingInvite.inviterFirstName || 'your friend'} — you'll be connected when they accept.</p>
+                ) : (
+                  <>
+                    <p><strong>{pendingInvite.inviterFirstName || 'A friend'}</strong> invited you to connect on SipSync.</p>
+                    <button type="button" className="friends-primary" disabled={friendsBusy} onClick={sendInviteRequest}>
+                      Connect with {pendingInvite.inviterFirstName || 'them'}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {friendsError && <p className="friends-error">{friendsError}</p>}
+            {friendsNotice && <p className="friends-notice">{friendsNotice}</p>}
+
+            <div className="friends-block">
+              <p className="friends-label">Your invite link</p>
+              <p className="friends-note">Anyone with your link can ask to connect. Nothing is shared until you accept, and connecting only ever happens inside SipSync.</p>
+              <div className="friends-actions">
+                <button type="button" className="friends-primary" onClick={shareInvite} disabled={!invitePath}>
+                  Invite a friend
+                </button>
+                <button type="button" className="friends-quiet" onClick={resetInvite} disabled={friendsBusy}>
+                  Reset link
+                </button>
+              </div>
+            </div>
+
+            {friendRequests.length > 0 && (
+              <div className="friends-block">
+                <p className="friends-label">Requests</p>
+                {friendRequests.map((r) => (
+                  <div key={r.requestId} className="friends-row">
+                    <span>{r.firstName} wants to connect{r.source === 'table' ? ' · from your table' : ''}</span>
+                    <span className="friends-row-actions">
+                      <button type="button" className="friends-primary small" disabled={friendsBusy} onClick={() => respondToRequest(r, 'accept')}>Accept</button>
+                      <button type="button" className="friends-quiet" disabled={friendsBusy} onClick={() => respondToRequest(r, 'decline')}>Decline</button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="friends-block friends-sharing-row">
+              <div>
+                <p className="friends-label">Sharing</p>
+                <p className="friends-note">Friends can see my wine type and saved wines. Off by default, and one setting for all friends.</p>
+              </div>
+              <button
+                type="button"
+                className={`friends-switch${mySharing ? ' on' : ''}`}
+                role="switch"
+                aria-checked={mySharing}
+                onClick={toggleSharing}
+              >
+                {mySharing ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            {friendsList.length > 0 ? (
+              <div className="friends-block">
+                {friendsList.map((f) => (
+                  <div key={f.friendUserId} className="friends-row">
+                    <span>
+                      <strong>{f.name}</strong>
+                      {f.sharing
+                        ? <span className="friends-meta"> · {f.profileLabel || f.wineType || 'sharing on'}</span>
+                        : <span className="friends-meta"> · not sharing</span>}
+                    </span>
+                    <span className="friends-row-actions">
+                      {f.sharing && (
+                        <button type="button" className="friends-quiet" onClick={() => openShared(f)}>Shared wines</button>
+                      )}
+                      <button type="button" className="friends-quiet" disabled={friendsBusy} onClick={() => removeFriend(f)}>Remove</button>
+                      <button type="button" className="friends-quiet danger" disabled={friendsBusy} onClick={() => blockFriend(f)}>Block</button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="friends-note">No friends yet — send your invite link to someone you drink wine with.</p>
+            )}
+          </div>
+        )}
+      </div>
+
       {customProfiles.length > 0 && (
         <div className="section">
           <h3>My Wine Profiles</h3>
@@ -831,6 +1127,36 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           userId={user?.userId}
           onClose={() => setServerWine(null)}
         />
+      )}
+
+      {sharedView && (
+        <div className="rating-sheet-overlay" onClick={() => setSharedView(null)}>
+          <div className="rating-sheet" onClick={e => e.stopPropagation()}>
+            <p className="rating-sheet-wine">{sharedView.name}’s wines</p>
+            {sharedView.sharing ? (
+              <>
+                {(sharedView.profileLabel || sharedView.wineType) && (
+                  <p className="rating-sheet-prompt">{sharedView.profileLabel || sharedView.wineType}</p>
+                )}
+                {sharedView.saves && sharedView.saves.length > 0 ? (
+                  <div className="friends-saves">
+                    {sharedView.saves.map((s, i) => (
+                      <div key={i} className="friends-save-row">
+                        <span>{s.wineName}</span>
+                        <span className="friends-meta">{s.restaurantName}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rating-sheet-prompt">No saved wines yet.</p>
+                )}
+              </>
+            ) : (
+              <p className="rating-sheet-prompt">{sharedView.name} isn’t sharing right now.</p>
+            )}
+            <button className="rating-skip" onClick={() => setSharedView(null)}>close</button>
+          </div>
+        </div>
       )}
 
       {ratingModal && (
