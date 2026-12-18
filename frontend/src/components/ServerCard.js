@@ -181,8 +181,10 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
       <>
         <TypeTag type={wine.type} />
         <div className="sc-name">
-          <h2 className="sc-producer">{producer}</h2>
-          {name && <p className="sc-wine-name">{name}</p>}
+          <h2 className="sc-producer">
+            {producer}
+            {name && <span className="sc-wine-name"> {name}</span>}
+          </h2>
           {grapes && <p className="sc-line">{grapes}</p>}
           {meta && <p className="sc-meta">{meta}</p>}
         </div>

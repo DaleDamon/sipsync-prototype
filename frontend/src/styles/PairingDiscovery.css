@@ -533,7 +533,6 @@
 
 .wine-header-name { flex: 1; min-width: 0; }
 
-.wine-header-wine,
 .wine-header-grapes {
   margin: 2px 0 0;
   font-size: 15px;
@@ -542,7 +541,7 @@
   overflow-wrap: break-word;
 }
 
-.wine-header-wine { font-weight: 600; }
+.wine-header h4 .wine-header-wine { font-weight: 400; color: var(--text-strong); }
 
 .wine-type {
   color: var(--text-muted);

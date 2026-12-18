@@ -1021,9 +1021,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                         <div className="wine-header-name">
                           <h4>
                             {wine.year && `${wine.year} `}{parts.producer}
+                            {parts.name && <span className="wine-header-wine"> {parts.name}</span>}
                             {wine.flagCount >= 3 && <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>}
                           </h4>
-                          {parts.name && <p className="wine-header-wine">{parts.name}</p>}
                           {parts.grapes && <p className="wine-header-grapes">{parts.grapes}</p>}
                         </div>
                       );

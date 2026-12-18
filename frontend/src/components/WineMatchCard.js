@@ -31,11 +31,11 @@ function WineMatchCard({
         <div className="match-card-id">
           <h4 className="match-card-producer">
             {producer}
+            {name && <span className="match-card-name"> {name}</span>}
             {wine.flagCount >= 3 && (
               <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>
             )}
           </h4>
-          {name && <p className="match-card-name">{name}</p>}
           {grapes && <p className="match-card-wine">{grapes}</p>}
           {meta && <p className="match-card-meta">{meta}</p>}
         </div>
