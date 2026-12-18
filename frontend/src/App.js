@@ -5,6 +5,7 @@ import SharedRestaurantView from './components/SharedRestaurantView';
 import PairingDiscovery from './components/PairingDiscovery';
 import RestaurantMap from './components/RestaurantMap';
 import UserProfile from './components/UserProfile';
+import InviteLanding from './components/InviteLanding';
 import WineQuiz from './components/WineQuiz';
 import AdminPortal from './components/AdminPortal';
 import FeedbackButton from './components/FeedbackButton';
@@ -61,6 +62,12 @@ const destinationForPath = (pathname) => {
   if (pathParts[1] === 'table' && pathParts[2]) {
     return { tableCode: pathParts[2].toUpperCase() };
   }
+  // Phase 2 Friends: an invite link. Signed out it gets a small landing
+  // naming the inviter; signed in it routes to Profile's Friends
+  // section with the connection ready to request.
+  if (pathParts[1] === 'invite' && pathParts[2]) {
+    return { inviteToken: pathParts[2] };
+  }
   const screen = screenForPath(pathname);
   return screen ? { screen } : null;
 };
@@ -83,6 +90,10 @@ function App() {
   // who signed in to join a table (Dec 2 audit: required, not polish).
   const [pendingTableCode, setPendingTableCode] = useState(null);
   const tableDestinationRef = useRef(false);
+  // Phase 2 Friends: an invite token waiting for Profile's Friends
+  // section, and the signed-out landing's token.
+  const [pendingInviteToken, setPendingInviteToken] = useState(null);
+  const [anonInviteToken, setAnonInviteToken] = useState(null);
   // Phase 1 item 5 (thin H9 slice): shared-link state for signed-out
   // visitors. Only ever set from a /restaurant/<id> or /quiz address —
   // a cold visit to / leaves all of these unset and hits the phone gate.
@@ -130,9 +141,9 @@ function App() {
 
       // Open the screen (or restaurant) the URL names
       const destination = destinationForPath(window.location.pathname);
-      // A table join suppresses the quiz prompt — set the flag before
-      // the preferences check below can raise it.
-      if (destination?.tableCode) tableDestinationRef.current = true;
+      // A table join or a friend invite suppresses the quiz prompt —
+      // set the flag before the preferences check below can raise it.
+      if (destination?.tableCode || destination?.inviteToken) tableDestinationRef.current = true;
 
       // Check if user has preferences
       checkUserPreferences(userId);
@@ -140,6 +151,9 @@ function App() {
       if (destination?.tableCode) {
         setPendingTableCode(destination.tableCode);
         setCurrentScreen('discovery');
+      } else if (destination?.inviteToken) {
+        setPendingInviteToken(destination.inviteToken);
+        setCurrentScreen('profile');
       } else if (destination?.quiz) {
         setCurrentScreen('discovery');
         setShowQuiz(true);
@@ -164,6 +178,8 @@ function App() {
         setAnonRestaurantId(destination.restaurantId);
       } else if (destination?.quiz) {
         setAnonQuizOpen(true);
+      } else if (destination?.inviteToken) {
+        setAnonInviteToken(destination.inviteToken);
       }
     }
   }, []);
@@ -202,6 +218,9 @@ function App() {
         tableDestinationRef.current = true;
         setPendingTableCode(destination.tableCode);
         setCurrentScreen('discovery');
+      } else if (destination?.inviteToken) {
+        setPendingInviteToken(destination.inviteToken);
+        setCurrentScreen('profile');
       } else if (destination?.restaurantId) {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
@@ -256,12 +275,15 @@ function App() {
     if (userData.isPortalAdmin) localStorage.setItem('sipsyncIsPortalAdmin', 'true');
     else localStorage.removeItem('sipsyncIsPortalAdmin');
     logSession(userData.userId);
-    // A table join suppresses the quiz prompt — set the flag before
-    // the preferences check below can raise it.
-    if (pendingDestination?.tableCode) tableDestinationRef.current = true;
+    // A table join or a friend invite suppresses the quiz prompt —
+    // set the flag before the preferences check below can raise it.
+    if (pendingDestination?.tableCode || pendingDestination?.inviteToken) tableDestinationRef.current = true;
     checkUserPreferences(userData.userId);
     // Land on the destination a signed-out link was headed to, if any.
-    if (pendingDestination?.tableCode) {
+    if (pendingDestination?.inviteToken) {
+      setPendingInviteToken(pendingDestination.inviteToken);
+      setCurrentScreen('profile');
+    } else if (pendingDestination?.tableCode) {
       setPendingTableCode(pendingDestination.tableCode);
       setCurrentScreen('discovery');
     } else if (pendingDestination?.restaurantId) {
@@ -448,6 +470,11 @@ function App() {
               onTakeQuiz={() => setAnonQuizOpen(true)}
               onSignIn={() => setShowAnonAuth(true)}
             />
+          ) : anonInviteToken ? (
+            <InviteLanding
+              token={anonInviteToken}
+              onSignIn={() => setShowAnonAuth(true)}
+            />
           ) : (
             <AuthScreen onLogin={handleLogin} />
           )
@@ -472,6 +499,8 @@ function App() {
             onUnratedCount={setUnratedCount}
             focusUnrated={focusUnrated}
             onFocusHandled={() => setFocusUnrated(false)}
+            inviteToken={pendingInviteToken}
+            onInviteHandled={() => setPendingInviteToken(null)}
           />
         ) : currentScreen === 'admin' ? (
           <AdminPortal />

@@ -39,6 +39,8 @@ const aiRoutes = require('./routes/ai');
 console.log('[SERVER.JS] AI routes imported');
 const tablesRoutes = require('./routes/tables');
 console.log('[SERVER.JS] Tables routes imported');
+const friendsRoutes = require('./routes/friends');
+console.log('[SERVER.JS] Friends routes imported');
 
 // Authentication routes
 console.log('[SERVER.JS] Registering auth routes at /api/auth');
@@ -75,6 +77,10 @@ app.use('/api/ai', aiRoutes);
 // Table Mode routes (Phase 2)
 console.log('[SERVER.JS] Registering tables routes at /api/tables');
 app.use('/api/tables', tablesRoutes);
+
+// Friends routes (Phase 2)
+console.log('[SERVER.JS] Registering friends routes at /api/friends');
+app.use('/api/friends', friendsRoutes);
 
 // Test route after routers
 app.get('/api/health', (req, res) => {

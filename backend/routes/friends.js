@@ -1,0 +1,426 @@
+const express = require('express');
+const router = express.Router();
+const crypto = require('crypto');
+const { db } = require('../firebase');
+const { FieldValue } = require('firebase-admin/firestore');
+const { userAuth } = require('../middleware/userAuth');
+const { rateLimit } = require('../middleware/rateLimit');
+
+// Friends / invites (Phase 2). Invite-link connections with mutual
+// accept; sharing is OFF by default and global (one friendSharing flag
+// on the user doc), and visibility is in-app only. No contact access
+// of any kind exists here.
+//
+// PRIVACY RULES (load-bearing): user doc IDs are phone numbers, and a
+// raw user doc carries the number, saved preferences, history, and
+// admin flags — so a raw user doc NEVER crosses the wire. Every payload
+// below is built field-by-field from the fields named here, and
+// userAuth alone does not authorize reading another user: every
+// endpoint derives the requester from the token and checks the
+// connection doc server-side before returning anything about a friend.
+
+const inviteLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: 'Too many invite lookups. Please try again later.',
+});
+const requestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: 'Too many connection requests. Please try again later.',
+});
+
+const usersRef = () => db.collection('users');
+const userRef = (id) => usersRef().doc(String(id));
+const friendsRef = (id) => userRef(id).collection('friends');
+const requestsRef = (id) => userRef(id).collection('friendRequests');
+const blockedRef = (id) => userRef(id).collection('blocked');
+const invitesRef = () => db.collection('invites');
+
+const firstName = (name) => (String(name || '').trim().split(/\s+/)[0] || 'A friend');
+
+async function userData(userId) {
+  const doc = await userRef(userId).get();
+  return doc.exists ? doc.data() : null;
+}
+
+// The taste fields a friend may see — and only when that friend's own
+// sharing toggle is on (callers gate on this).
+function tasteFields(data) {
+  const prefs = data && Array.isArray(data.savedPreferences) ? data.savedPreferences[0] : null;
+  return {
+    wineType: (prefs && prefs.wineType) || null,
+    profileLabel: (data && data.quizProfile) || null,
+  };
+}
+
+async function isBlocked(ownerId, otherId) {
+  const doc = await blockedRef(ownerId).doc(String(otherId)).get();
+  return doc.exists;
+}
+
+async function areFriends(a, b) {
+  const doc = await friendsRef(a).doc(String(b)).get();
+  return doc.exists;
+}
+
+// The mirrored connection pair, written in one batch; any pending
+// requests between the two are consumed.
+async function writeConnection(a, b, source) {
+  const batch = db.batch();
+  const now = new Date();
+  batch.set(friendsRef(a).doc(String(b)), { friendUserId: String(b), connectedAt: now, source });
+  batch.set(friendsRef(b).doc(String(a)), { friendUserId: String(a), connectedAt: now, source });
+  batch.delete(requestsRef(a).doc(String(b)));
+  batch.delete(requestsRef(b).doc(String(a)));
+  await batch.commit();
+}
+
+async function blockedEitherWay(a, b) {
+  return (await isBlocked(a, b)) || (await isBlocked(b, a));
+}
+
+// POST /api/friends/invite-link — get-or-create my personal invite link
+router.post('/invite-link', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const snap = await invitesRef()
+      .where('inviterUserId', '==', me)
+      .where('status', '==', 'active')
+      .limit(1)
+      .get();
+    if (!snap.empty) {
+      const token = snap.docs[0].id;
+      return res.json({ token, path: `/invite/${token}` });
+    }
+    const token = crypto.randomBytes(16).toString('hex'); // 128-bit
+    await invitesRef().doc(token).set({
+      token,
+      inviterUserId: me,
+      createdAt: new Date(),
+      status: 'active',
+      redeemedBy: [],
+    });
+    res.json({ token, path: `/invite/${token}` });
+  } catch (error) {
+    console.error('Error creating invite link:', error);
+    res.status(500).json({ error: 'Failed to create invite link' });
+  }
+});
+
+// POST /api/friends/invite-link/reset — revoke the old link, mint a new one
+router.post('/invite-link/reset', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const snap = await invitesRef()
+      .where('inviterUserId', '==', me)
+      .where('status', '==', 'active')
+      .get();
+    const batch = db.batch();
+    snap.forEach((doc) => batch.update(doc.ref, { status: 'revoked' }));
+    await batch.commit();
+    const token = crypto.randomBytes(16).toString('hex');
+    await invitesRef().doc(token).set({
+      token,
+      inviterUserId: me,
+      createdAt: new Date(),
+      status: 'active',
+      redeemedBy: [],
+    });
+    res.json({ token, path: `/invite/${token}` });
+  } catch (error) {
+    console.error('Error resetting invite link:', error);
+    res.status(500).json({ error: 'Failed to reset invite link' });
+  }
+});
+
+// GET /api/friends/invite/:token — PUBLIC landing data: the inviter's
+// first name and nothing else.
+router.get('/invite/:token', inviteLookupLimiter, async (req, res) => {
+  try {
+    const doc = await invitesRef().doc(req.params.token).get();
+    if (!doc.exists || doc.data().status !== 'active') {
+      return res.status(404).json({ error: 'Invite not found' });
+    }
+    const inviter = await userData(doc.data().inviterUserId);
+    res.json({ inviterFirstName: firstName(inviter && inviter.name) });
+  } catch (error) {
+    console.error('Error reading invite:', error);
+    res.status(500).json({ error: 'Failed to read invite' });
+  }
+});
+
+// POST /api/friends/invite/:token/request — ask the inviter to connect.
+// The link is the pre-approval to ASK; the connection exists only when
+// the inviter accepts.
+router.post('/invite/:token/request', userAuth, requestLimiter, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const doc = await invitesRef().doc(req.params.token).get();
+    if (!doc.exists || doc.data().status !== 'active') {
+      return res.status(404).json({ error: 'Invite not found' });
+    }
+    const inviterId = doc.data().inviterUserId;
+    if (inviterId === me) {
+      return res.status(400).json({ error: 'That is your own invite link' });
+    }
+    if (await blockedEitherWay(me, inviterId)) {
+      return res.status(403).json({ error: 'This connection is not available' });
+    }
+    if (await areFriends(me, inviterId)) {
+      return res.json({ status: 'connected' });
+    }
+    const existing = await requestsRef(inviterId).doc(me).get();
+    if (!existing.exists) {
+      await requestsRef(inviterId).doc(me).set({
+        requesterUserId: me,
+        createdAt: new Date(),
+        source: 'invite',
+      });
+      await doc.ref.update({
+        redeemedBy: FieldValue.arrayUnion(me),
+      }).catch(() => { /* redeemedBy is bookkeeping only */ });
+    }
+    const inviter = await userData(inviterId);
+    res.json({ status: 'requested', inviterFirstName: firstName(inviter && inviter.name) });
+  } catch (error) {
+    console.error('Error requesting connection:', error);
+    res.status(500).json({ error: 'Failed to send request' });
+  }
+});
+
+// GET /api/friends/requests — connection requests waiting for me.
+// Each payload is the requester's first name, source, and time — the
+// request doc's ID is the handle the accept/decline calls take.
+router.get('/requests', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const snap = await requestsRef(me).orderBy('createdAt', 'desc').get();
+    const requests = [];
+    for (const doc of snap.docs) {
+      const data = await userData(doc.id);
+      requests.push({
+        requestId: doc.id,
+        firstName: firstName(data && data.name),
+        source: doc.data().source || 'invite',
+        createdAt: doc.data().createdAt?.toDate?.()?.toISOString?.() || null,
+      });
+    }
+    res.json({ requests });
+  } catch (error) {
+    console.error('Error listing requests:', error);
+    res.status(500).json({ error: 'Failed to list requests' });
+  }
+});
+
+// POST /api/friends/requests/:id/accept — write the mirrored pair.
+router.post('/requests/:id/accept', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const otherId = req.params.id;
+    const requestDoc = await requestsRef(me).doc(otherId).get();
+    if (!requestDoc.exists) {
+      return res.status(404).json({ error: 'Request not found' });
+    }
+    if (await blockedEitherWay(me, otherId)) {
+      return res.status(403).json({ error: 'This connection is not available' });
+    }
+    await writeConnection(me, otherId, requestDoc.data().source || 'invite');
+    res.json({ status: 'connected' });
+  } catch (error) {
+    console.error('Error accepting request:', error);
+    res.status(500).json({ error: 'Failed to accept request' });
+  }
+});
+
+// POST /api/friends/requests/:id/decline
+router.post('/requests/:id/decline', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    await requestsRef(me).doc(req.params.id).delete();
+    res.json({ status: 'declined' });
+  } catch (error) {
+    console.error('Error declining request:', error);
+    res.status(500).json({ error: 'Failed to decline request' });
+  }
+});
+
+// GET /api/friends — my friends. Name + connection facts always; taste
+// fields only for friends whose own sharing toggle is on. Also returns
+// my own sharing state for the Profile toggle.
+router.get('/', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const myData = await userData(me);
+    const snap = await friendsRef(me).orderBy('connectedAt', 'desc').get();
+    const friends = [];
+    for (const doc of snap.docs) {
+      const data = await userData(doc.id);
+      if (!data) continue; // account gone — skip the dangling connection
+      const sharing = data.friendSharing === true;
+      friends.push({
+        friendUserId: doc.id,
+        name: data.name || 'Friend',
+        connectedAt: doc.data().connectedAt?.toDate?.()?.toISOString?.() || null,
+        source: doc.data().source || 'invite',
+        sharing,
+        ...(sharing ? tasteFields(data) : { wineType: null, profileLabel: null }),
+      });
+    }
+    res.json({ friends, mySharing: !!(myData && myData.friendSharing === true) });
+  } catch (error) {
+    console.error('Error listing friends:', error);
+    res.status(500).json({ error: 'Failed to list friends' });
+  }
+});
+
+// GET /api/friends/:friendId/shared — a connected friend's shared
+// wines, read live from their pairing_history so turning sharing off
+// takes effect immediately. Requires the connection doc AND their
+// toggle; anything else returns name-only or an error.
+router.get('/:friendId/shared', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const friendId = req.params.friendId;
+    if (!(await areFriends(me, friendId))) {
+      return res.status(403).json({ error: 'You are not connected with this person' });
+    }
+    const data = await userData(friendId);
+    if (!data) return res.status(404).json({ error: 'Friend not found' });
+    if (data.friendSharing !== true) {
+      return res.json({ sharing: false, name: data.name || 'Friend' });
+    }
+    const snap = await userRef(friendId)
+      .collection('pairing_history')
+      .orderBy('saved_at', 'desc')
+      .limit(20)
+      .get();
+    const saves = [];
+    snap.forEach((doc) => {
+      const d = doc.data();
+      saves.push({
+        wineName: d.wineName || '',
+        restaurantName: d.restaurantName || '',
+        wineType: d.wineType || '',
+        savedAt: d.saved_at?.toDate?.()?.toISOString?.() || null,
+      });
+    });
+    res.json({
+      sharing: true,
+      name: data.name || 'Friend',
+      ...tasteFields(data),
+      saves,
+    });
+  } catch (error) {
+    console.error('Error reading shared wines:', error);
+    res.status(500).json({ error: 'Failed to read shared wines' });
+  }
+});
+
+// DELETE /api/friends/:friendId — remove the connection, both sides.
+router.delete('/:friendId', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const friendId = req.params.friendId;
+    const batch = db.batch();
+    batch.delete(friendsRef(me).doc(friendId));
+    batch.delete(friendsRef(friendId).doc(me));
+    await batch.commit();
+    res.json({ status: 'removed' });
+  } catch (error) {
+    console.error('Error removing friend:', error);
+    res.status(500).json({ error: 'Failed to remove friend' });
+  }
+});
+
+// POST /api/friends/:friendId/block — remove both sides, drop pending
+// requests, and record the block so a fresh link tap cannot re-request.
+router.post('/:friendId/block', userAuth, async (req, res) => {
+  try {
+    const me = req.user.userId;
+    const friendId = req.params.friendId;
+    const batch = db.batch();
+    batch.delete(friendsRef(me).doc(friendId));
+    batch.delete(friendsRef(friendId).doc(me));
+    batch.delete(requestsRef(me).doc(friendId));
+    batch.delete(requestsRef(friendId).doc(me));
+    batch.set(blockedRef(me).doc(friendId), {
+      blockedUserId: friendId,
+      createdAt: new Date(),
+    });
+    await batch.commit();
+    res.json({ status: 'blocked' });
+  } catch (error) {
+    console.error('Error blocking:', error);
+    res.status(500).json({ error: 'Failed to block' });
+  }
+});
+
+// --- Table Mode hook: "Stay connected?" -------------------------------
+// Authenticated by the table participant credentials (same scheme as
+// routes/tables.js), because the caller is at a table, not holding a
+// friend handle. Both participants must be signed-in accounts. A tap
+// sends a connection request with source 'table'; if the other person
+// has already tapped, the second tap accepts — mutual tap connects.
+function hashSecret(secret) {
+  return crypto.createHash('sha256').update(String(secret)).digest('hex');
+}
+function secretMatches(storedHash, secret) {
+  if (!storedHash || !secret) return false;
+  const a = Buffer.from(storedHash, 'hex');
+  const b = Buffer.from(hashSecret(secret), 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+router.post('/table-request', requestLimiter, async (req, res) => {
+  try {
+    const code = String(req.body?.code || '').toUpperCase();
+    const targetParticipantId = req.body?.targetParticipantId;
+    const myParticipantId = req.headers['x-table-participant'];
+    const mySecret = req.headers['x-table-secret'];
+    if (!code || !targetParticipantId || !myParticipantId || !mySecret) {
+      return res.status(400).json({ error: 'Table credentials are required' });
+    }
+    const sessionDoc = await db.collection('tableSessions').doc(code).get();
+    if (!sessionDoc.exists) return res.status(404).json({ error: 'Table not found' });
+    const partsRef = sessionDoc.ref.collection('participants');
+    const [myDoc, targetDoc] = await Promise.all([
+      partsRef.doc(String(myParticipantId)).get(),
+      partsRef.doc(String(targetParticipantId)).get(),
+    ]);
+    if (!myDoc.exists || !secretMatches(myDoc.data().secretHash, mySecret)) {
+      return res.status(403).json({ error: 'Not a participant at this table' });
+    }
+    if (!targetDoc.exists) return res.status(404).json({ error: 'That seat is empty' });
+    const me = myDoc.data().userId;
+    const other = targetDoc.data().userId;
+    if (!me || !other) {
+      return res.status(400).json({ error: 'Both people need to be signed in to connect' });
+    }
+    if (me === other) return res.status(400).json({ error: 'That is your own seat' });
+    if (await blockedEitherWay(me, other)) {
+      return res.status(403).json({ error: 'This connection is not available' });
+    }
+    if (await areFriends(me, other)) return res.json({ status: 'connected' });
+    // The other person already tapped — this tap accepts.
+    const reverse = await requestsRef(me).doc(other).get();
+    if (reverse.exists) {
+      await writeConnection(me, other, 'table');
+      return res.json({ status: 'connected' });
+    }
+    const existing = await requestsRef(other).doc(me).get();
+    if (!existing.exists) {
+      await requestsRef(other).doc(me).set({
+        requesterUserId: me,
+        createdAt: new Date(),
+        source: 'table',
+      });
+    }
+    res.json({ status: 'requested' });
+  } catch (error) {
+    console.error('Error sending table connection request:', error);
+    res.status(500).json({ error: 'Failed to send request' });
+  }
+});
+
+module.exports = router;

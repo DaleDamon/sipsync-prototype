@@ -275,6 +275,7 @@ async function sessionPayload(session, participants) {
       isHost: !!p.isHost,
       source: p.source || 'none',
       hasPreferences: !!p.preferences,
+      canConnect: !!p.userId,
       excludedTypes: p.dealBreakers?.excludedTypes || [],
       joinedAt: p.joinedAt,
     })),
