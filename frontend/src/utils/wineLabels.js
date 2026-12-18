@@ -45,6 +45,15 @@ const GRAPES = [
   'picolit', 'albana', 'vespaiola', 'durella', 'zibibbo', 'nosiola', 'kisi', 'tsolikouri',
   'petit meslier', 'savvatiano', 'garnatxa', 'merwah', 'obaideh', 'avgoustiatis', 'terret', 'procanico',
   'super tuscan blend', 'cabernet blend',
+  'xynisteri', 'koshu', 'vernaccia', 'malagouzia', 'listán blanco', 'listan blanco', 'prie blanc', 'pais blanco',
+  'ansonica', 'auxerrois', 'babić', 'babic', 'bequignol', 'bianchetta genovese', 'bual', 'callet', 'caiño',
+  'carcaghjolu neru', 'corinto', 'folle blanche', 'kotsifali', 'liatiko', 'limnio', 'malvazija istarska', 'malvazija',
+  'manseng noir', 'mantonegro', 'manzoni bianco', 'maratheftiko', 'marselan', 'mavrotragano', 'mavro', 'moll',
+  'monica', 'montonega', 'moscophilero', 'pansa blanca', 'pedro ximénez', 'pedro ximenez', 'pigato', 'ploussard',
+  'promara', 'pugnitello', 'schioppettino', 'spanna', 'vespolina', 'uva rara', 'sumoll', 'susumaniello', 'tavkveri',
+  'terrantez', 'tintilla', 'tintilia', 'torontel', 'trepat', 'trollinger', 'turbiana', 'durello', 'tibouren',
+  'lacrima', 'brachetto', 'areni', 'mtsvane', 'airén', 'airen', 'antão vaz', 'vidal', 'vigiriega', 'pignatello',
+  'tinto del país', 'muscadelle', 'premsal', 'prensal', 'welschriesling', 'garnacha tintorera', 'tintorera', 'touriga-nacional', 'muscat of alexandria', 'blauer kolner',
 ].sort((a, b) => b.length - a.length);
 
 // Same-length accent and case folding, so match positions map back to
@@ -110,8 +119,11 @@ export function splitVarietal(raw) {
       }
       continue;
     }
-    if (!trimmed.includes('/')) continue;
-    const parts = trimmed.split('/');
+    // Slash lists anywhere; comma lists only inside parentheses, where
+    // they're a grape list ("(Premsal, Chardonnay, Parellada)").
+    const sep = trimmed.includes('/') ? '/' : (insideParens && trimmed.includes(',') ? ',' : null);
+    if (!sep) continue;
+    const parts = trimmed.split(sep);
     let offset = seg.index + lead;
     const spans = parts.map((part) => {
       const pl = part.length - part.trimStart().length;
@@ -152,6 +164,42 @@ export function splitVarietal(raw) {
   }
   name += text.slice(last);
   return { name: cleanName(name), grapes };
+}
+
+// Words that describe a style, quality level or bottle size rather than
+// naming a wine. A "name" made only of these stays with the grape:
+// "Cabernet Sauvignon Reserve", not "Reserve" on the producer's line.
+const DESCRIPTORS = new Set(('reserve reserva riserva gran grand grande estate classico superiore old vine vines '
+  + 'vieilles vignes late harvest blanco bianco blanc rosso rouge tinto rose rosato rosado brut nature extra dry '
+  + 'sec demi-sec trocken kabinett spatlese auslese federspiel smaragd nv magnum split cuvee selection special '
+  + 'doc docg igt aoc aop sparkling still orange wine red white of de the and & 1er cru premier · -').split(' '));
+const isSize = (w) => /^\d+(\.\d+)?\s*(l|ml|cl)$/i.test(w);
+
+function onlyDescriptors(name) {
+  const words = fold(name).replace(/[(),"']/g, ' ').split(/\s+/).filter(Boolean);
+  return words.every((w) => DESCRIPTORS.has(w) || isSize(w));
+}
+
+// The wine's own name goes on the producer's line only when the split is
+// certain: grapes were recognized, the name holds no grape ("Barbera
+// d'Alba"), and it's more than a style word. Otherwise the whole text
+// stays together on the line below, so a grape never lands on top.
+export function wineNameSplit(wine) {
+  const producer = String(wine.producer || '').trim();
+  const raw = String(wine.varietal || '').trim();
+  const full = cleanName(raw.replace(/\+/g, ' ').replace(/\s*\/\s*/g, ', '));
+  const { name, grapes } = splitVarietal(raw);
+  const nameHasGrape = name && PATTERNS.some((re) => { re.lastIndex = 0; return re.test(fold(name)); });
+  // A name pieced together from two parts ("·") or starting mid-phrase
+  // ("of Alexandria") is likely a leftover, not a name.
+  const looksLikeName = name && !name.includes('·') && /^[\p{Lu}\d]/u.test(name)
+    && !/\s(of|in|de|di|del|and|&)$/i.test(name);
+  const confident = looksLikeName && grapes.length > 0 && !nameHasGrape && !onlyDescriptors(name);
+  if (!producer) {
+    return { producer: full || wine.name || wine.displayName || 'Unnamed wine', name: '', grapes: '' };
+  }
+  if (confident) return { producer, name, grapes: grapes.join(', ') };
+  return { producer, name: '', grapes: full };
 }
 
 // Producer, name, grapes, region and year for a wine record.
