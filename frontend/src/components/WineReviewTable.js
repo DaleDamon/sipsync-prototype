@@ -3,7 +3,7 @@ import '../styles/WineReviewTable.css';
 
 const APPROVED_FLAVORS = [
   'oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral',
-  'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit'
+  'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit', 'butter'
 ];
 
 const TYPE_OPTIONS = ['red', 'white', 'rosé', 'sparkling', 'dessert'];

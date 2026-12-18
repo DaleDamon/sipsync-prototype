@@ -34,6 +34,17 @@ router.post('/find', async (req, res) => {
       .filter((wine) => {
         // BTG-only hard filter
         if (userPreferences.btgOnly && !wine.glassPrice) return false;
+        // Budget hard filter (Dale's rule, 2026-12-18): a wine outside the
+        // price range is never shown, the same as a wrong wine type. A
+        // blank bound (null/NaN from an emptied input) means no limit.
+        // Checks the same price the scorer checks, so a glass-only wine
+        // (bottle price 0) still passes a bottle budget, as before.
+        if (userPreferences.priceRange) {
+          const { min, max } = userPreferences.priceRange;
+          const p = userPreferences.btgOnly && wine.glassPrice ? wine.glassPrice : (wine.price || 0);
+          if (Number.isFinite(min) && p < min) return false;
+          if (Number.isFinite(max) && p > max) return false;
+        }
         // If wine type is specified, filter to only that type
         if (userPreferences.wineType && userPreferences.wineType !== 'any') {
           if (userPreferences.wineType === 'red') {
