@@ -3,6 +3,7 @@ import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
 import ServerCard from './ServerCard';
+import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
 import { useEventTracker } from '../hooks/useEventTracker';
@@ -11,7 +12,7 @@ import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizPr
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } from '../utils/geo';
 
-function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
+function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinCode, onTableJoinHandled }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(null);
 
@@ -50,6 +51,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const [confirmationModal, setConfirmationModal] = useState(null); // {wineName, show} for wine selection confirmation
   // Phase 1 item 2: the wine currently shown on the server card.
   const [serverWine, setServerWine] = useState(null); // { wine, restaurantName }
+  // Phase 2 Table Mode: the open table view (create / join / live
+  // session) and the rejoin banner for a table stored on this device.
+  // Table state also lives in localStorage (TableMode owns the key) —
+  // this component unmounts on top-level nav switches, so the table
+  // cannot live only in here.
+  const [tableState, setTableState] = useState(null); // { kind, code?, creds? }
+  const [tableBanner, setTableBanner] = useState(null); // { creds, restaurantName }
+  const tableBannerCheckedRef = useRef(false);
   // Phase 1 item 4: one-time Add to Home Screen tip after the first save.
   const [showInstallTip, setShowInstallTip] = useState(false);
   const installPromptRef = useRef(null); // deferred beforeinstallprompt event (Chrome/Android)
@@ -216,6 +225,44 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
       setSelectedRestaurant(preSelectedRestaurant);
     }
   }, [preSelectedRestaurant]);
+
+  // Phase 2 Table Mode: a /table/<code> link (App holds the code across
+  // sign-in) opens the join flow here.
+  useEffect(() => {
+    if (tableJoinCode) {
+      setTableState({ kind: 'join', code: tableJoinCode });
+      if (onTableJoinHandled) onTableJoinHandled();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableJoinCode]);
+
+  // Phase 2 Table Mode: if this device is seated at a table that is
+  // still open, offer the way back in — the table itself lives in
+  // TableMode, keyed by the stored credentials.
+  useEffect(() => {
+    if (tableBannerCheckedRef.current) return;
+    tableBannerCheckedRef.current = true;
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem('sipsync_table') || 'null'); } catch (e) { /* ignore */ }
+    if (!stored || !stored.code || !stored.participantId || !stored.secret) return;
+    fetch(`${API_URL}/tables/${stored.code}`, {
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
+        'X-Table-Participant': stored.participantId,
+        'X-Table-Secret': stored.secret,
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.status === 'open') {
+          setTableBanner({ creds: stored, restaurantName: data.restaurantName || '' });
+        } else {
+          localStorage.removeItem('sipsync_table');
+        }
+      })
+      .catch(() => { /* leave the stored table alone on a network error */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-search when preferences change (with debounce)
   useEffect(() => {
@@ -1156,9 +1203,47 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     setTourDismissed(true);
   };
 
+  // Phase 2 Table Mode takes over the screen while a table is open.
+  if (tableState) {
+    return (
+      <div className="discovery-container">
+        <TableMode
+          user={user}
+          restaurantId={selectedRestaurant}
+          restaurantName={restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || ''}
+          myPreferences={preferences}
+          myProfileLabel={activeProfileName || quizProfile || null}
+          initial={tableState}
+          onExit={() => setTableState(null)}
+          onStartQuiz={() => { setTableState(null); if (onStartQuiz) onStartQuiz(); }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="discovery-container">
       <h2>Find Your Perfect Wine</h2>
+
+      {/* Phase 2 Table Mode: the way back to a table this device is
+          already seated at. */}
+      {tableBanner && !tableState && (
+        <div className="table-rejoin-banner">
+          <span>🍷 You're at a table{tableBanner.restaurantName ? <> at <strong>{tableBanner.restaurantName}</strong></> : ''}</span>
+          <span>
+            <button
+              type="button"
+              className="table-entry-btn"
+              onClick={() => setTableState({ kind: 'session', creds: tableBanner.creds })}
+            >
+              Rejoin
+            </button>{' '}
+            <button type="button" className="table-join-link" onClick={() => setTableBanner(null)}>
+              Not now
+            </button>
+          </span>
+        </div>
+      )}
 
       {/* Phase 1 item 1: one-time three-step tour */}
       {showTour && (
@@ -1406,6 +1491,26 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           <div className="wine-list-updated loading">
             <span>Loading update date...</span>
           </div>
+        )}
+
+        {/* Phase 2 Table Mode: one bottle for the whole table */}
+        {selectedRestaurant && (
+        <div className="table-entry-row">
+          <button
+            type="button"
+            className="table-entry-btn"
+            onClick={() => setTableState({ kind: 'create' })}
+          >
+            🍷 Ordering for the table?
+          </button>
+          <button
+            type="button"
+            className="table-join-link"
+            onClick={() => setTableState({ kind: 'join', code: '' })}
+          >
+            Join with a code
+          </button>
+        </div>
         )}
 
         <div className={`step-badge-divider${!selectedRestaurant ? ' step-badge-dimmed' : ''}`}><span>STEP 2</span></div>

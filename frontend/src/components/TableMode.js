@@ -1,0 +1,937 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import '../styles/TableMode.css';
+import { API_URL } from '../config';
+import ServerCard from './ServerCard';
+import { useEventTracker } from '../hooks/useEventTracker';
+import { QUIZ_PROFILES } from '../utils/quizProfiles';
+import { shareContent } from '../utils/share';
+import { handleSessionExpired } from '../utils/sessionExpiry';
+
+// Table Mode (Phase 2, re-scoped to REST polling per the Dec 2 audit):
+// a host opens a table at a restaurant, tablemates join by link/code
+// with a snapshot of their own preferences, and the group lanes come
+// from the server's per-poll computation. There is no live layer — a
+// join shows up on other phones within one poll (~5s).
+
+const STORAGE_KEY = 'sipsync_table';
+const POLL_MS = 5000;
+const DEAL_TYPES = ['red', 'white', 'rosé', 'sparkling', 'dessert', 'orange'];
+const NEUTRAL_PREFS = {
+  wineType: 'any', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium',
+  flavorNotes: [], sweetness: 'medium', priceRange: { min: 0, max: 1000 },
+};
+
+const firstName = (name) => (name || 'Guest').split(' ')[0];
+const pct = (score) => `${Math.round(score * 100)}%`;
+const money = (n) => (n > 0 ? `$${Number.isInteger(n) ? n : Number(n).toFixed(2)}` : null);
+
+function authHeaders(extra = {}) {
+  const token = localStorage.getItem('sipsyncToken');
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
+function credHeaders(creds) {
+  return creds
+    ? { 'X-Table-Participant': creds.participantId, 'X-Table-Secret': creds.secret }
+    : {};
+}
+
+// Resolve a taste selection into the preference snapshot + source the
+// backend stores. kind 'profile' = the user's own settings/profile;
+// kind 'quick' = a catalog quick-pick (or its "no strong preference").
+function prefsForSelection(kind, quickPickId, myPreferences) {
+  if (kind === 'profile') return { preferences: myPreferences, source: 'profile' };
+  if (quickPickId === 'none' || !quickPickId) return { preferences: NEUTRAL_PREFS, source: 'none' };
+  const profile = QUIZ_PROFILES.find((p) => p.id === quickPickId);
+  return { preferences: profile ? profile.preferences : NEUTRAL_PREFS, source: 'quickpick' };
+}
+
+// A top-down round table: seats arranged around it, one per person.
+// A seat that appears after the first render pours in — a soft scale
+// with a wine-fill rising inside the seat — under a second, and never
+// on poll refreshes (only genuinely new participant ids animate).
+function TableVisual({ participants, justJoined }) {
+  const seatCount = Math.min(12, Math.max(6, participants.length));
+  const seats = [];
+  for (let i = 0; i < seatCount; i++) {
+    const person = participants[i] || null;
+    const angle = (i / seatCount) * Math.PI * 2 - Math.PI / 2;
+    const x = 50 + 43 * Math.cos(angle);
+    const y = 50 + 43 * Math.sin(angle);
+    seats.push({ person, x, y, key: person ? person.participantId : `empty-${i}` });
+  }
+  return (
+    <div className="table-visual" role="img" aria-label={`${participants.length} at the table`}>
+      <svg className="table-visual-table" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="31" className="tv-tabletop" />
+        <circle cx="50" cy="50" r="31" className="tv-rim" />
+        <circle cx="50" cy="50" r="24.5" className="tv-inner-ring" />
+        <g className="tv-glass">
+          <path d="M44.5 37 h11 c0 5.8 -2.4 9.8 -5.5 9.8 c-3.1 0 -5.5 -4 -5.5 -9.8 z" />
+          <path d="M46.3 41.5 h7.4 c-.6 2.9 -2 4.6 -3.7 4.6 c-1.7 0 -3.1 -1.7 -3.7 -4.6 z" className="tv-wine" />
+          <line x1="50" y1="46.8" x2="50" y2="55" />
+          <line x1="45.5" y1="56.5" x2="54.5" y2="56.5" />
+        </g>
+      </svg>
+      {seats.map(({ person, x, y, key }) => (
+        <div
+          key={key}
+          className={`table-seat${person ? ' filled' : ' empty'}${person && justJoined.has(person.participantId) ? ' seat-enter' : ''}`}
+          style={{ left: `${x}%`, top: `${y}%` }}
+        >
+          <span className={`seat-circle${person?.isHost ? ' host' : ''}`}>
+            {person ? (
+              <>
+                <span className="seat-fill" aria-hidden="true" />
+                <span className="seat-initials">
+                  {person.displayName.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+                </span>
+              </>
+            ) : (
+              <svg className="seat-glass" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 3 h10 c0 4.5 -2 8 -5 8 c-3 0 -5 -3.5 -5 -8 z" />
+                <line x1="12" y1="11" x2="12" y2="18" />
+                <line x1="8.5" y1="19.5" x2="15.5" y2="19.5" />
+              </svg>
+            )}
+          </span>
+          {person && <span className="seat-name">{firstName(person.displayName)}</span>}
+        </div>
+      ))}
+      {participants.length > seatCount && (
+        <span className="table-visual-more">+{participants.length - seatCount} more</span>
+      )}
+    </div>
+  );
+}
+
+function DealBreakerChips({ value, onChange }) {
+  const toggle = (type) => {
+    onChange(value.includes(type) ? value.filter((t) => t !== type) : [...value, type]);
+  };
+  return (
+    <div className="tm-field">
+      <span className="tm-label">Deal-breakers — never show me</span>
+      <div className="tm-chips">
+        {DEAL_TYPES.map((type) => (
+          <button
+            key={type}
+            type="button"
+            className={`tm-chip${value.includes(type) ? ' selected' : ''}`}
+            onClick={() => toggle(type)}
+            aria-pressed={value.includes(type)}
+          >
+            {type.charAt(0).toUpperCase() + type.slice(1)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function QuickPick({ value, onChange }) {
+  return (
+    <div className="tm-field">
+      <span className="tm-label">Which sounds most like you?</span>
+      <div className="tm-quickpick-grid">
+        {QUIZ_PROFILES.map((profile) => (
+          <button
+            key={profile.id}
+            type="button"
+            className={`tm-quickpick-card${value === profile.id ? ' selected' : ''}`}
+            onClick={() => onChange(profile.id)}
+          >
+            <span className="tm-quickpick-name">{profile.name}</span>
+            <span className="tm-quickpick-type">{profile.preferences.wineType} wines</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`tm-quickpick-card${value === 'none' ? ' selected' : ''}`}
+          onClick={() => onChange('none')}
+        >
+          <span className="tm-quickpick-name">No strong preference</span>
+          <span className="tm-quickpick-type">happy with anything</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfileLabel, initial, onExit, onStartQuiz }) {
+  const { trackEvent } = useEventTracker(user?.userId);
+  const [phase, setPhase] = useState('boot'); // boot | setup | join | table | ended | error
+  const [creds, setCreds] = useState(null); // { code, participantId, secret }
+  const [session, setSession] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Create / join form state
+  const [joinInfo, setJoinInfo] = useState(null);
+  const [codeInput, setCodeInput] = useState(initial?.code || '');
+  const [nameInput, setNameInput] = useState(user?.name || '');
+  const [joinKind, setJoinKind] = useState(myProfileLabel ? 'profile' : 'quick');
+  const [joinQuickPickId, setJoinQuickPickId] = useState(null);
+  const [dealBreakers, setDealBreakers] = useState([]);
+  const [ceilingInput, setCeilingInput] = useState('');
+
+  // In-table state
+  const [justJoined, setJustJoined] = useState(new Set());
+  const seenIdsRef = useRef(null);
+  const [showMyTastes, setShowMyTastes] = useState(false);
+  const [myKind, setMyKind] = useState('profile');
+  const [myQuickPickId, setMyQuickPickId] = useState(null);
+  const [myDealBreakers, setMyDealBreakers] = useState([]);
+  const [ceilingDraft, setCeilingDraft] = useState('');
+  const [serverWine, setServerWine] = useState(null); // { wine, backupPool }
+  const [savedPick, setSavedPick] = useState(false);
+  const [savingPick, setSavingPick] = useState(false);
+  const [shareNote, setShareNote] = useState('');
+
+  const code = creds?.code || initial?.code || '';
+
+  const storeCreds = useCallback((next) => {
+    setCreds(next);
+    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else localStorage.removeItem(STORAGE_KEY);
+  }, []);
+
+  const fetchSession = useCallback(async (activeCreds) => {
+    try {
+      const response = await fetch(`${API_URL}/tables/${activeCreds.code}`, {
+        headers: authHeaders(credHeaders(activeCreds)),
+      });
+      if (handleSessionExpired(response)) return null;
+      if (response.status === 403 || response.status === 404) {
+        storeCreds(null);
+        setError('That table is no longer available.');
+        setPhase('error');
+        return null;
+      }
+      if (!response.ok) return null;
+      const data = await response.json();
+      setSession(data);
+      if (data.status === 'closed') {
+        localStorage.removeItem(STORAGE_KEY);
+        setPhase('ended');
+      }
+      return data;
+    } catch (e) {
+      return null; // transient — the next poll retries
+    }
+  }, [storeCreds]);
+
+  // Boot: route the initial intent.
+  useEffect(() => {
+    if (initial?.kind === 'session' && initial.creds) {
+      setCreds(initial.creds);
+      setPhase('table');
+      fetchSession(initial.creds);
+    } else if (initial?.kind === 'join') {
+      // Already seated at this table (e.g. the join link was re-opened
+      // or the page refreshed)? Go straight back to the seat instead of
+      // joining a second time.
+      let stored = null;
+      try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { /* ignore */ }
+      if (stored && stored.code === initial.code) {
+        setCreds(stored);
+        setPhase('table');
+        fetchSession(stored);
+      } else {
+        setPhase('join');
+      }
+    } else {
+      setPhase('setup');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Join animation bookkeeping: only ids that appear after the first
+  // payload count as "just joined"; the first render never animates.
+  useEffect(() => {
+    if (!session) return undefined;
+    const ids = session.participants.map((p) => p.participantId);
+    if (seenIdsRef.current === null) {
+      seenIdsRef.current = new Set(ids);
+      return undefined;
+    }
+    const fresh = ids.filter((id) => !seenIdsRef.current.has(id));
+    if (fresh.length === 0) return undefined;
+    fresh.forEach((id) => seenIdsRef.current.add(id));
+    setJustJoined((prev) => new Set([...prev, ...fresh]));
+    const timer = setTimeout(() => {
+      setJustJoined((prev) => {
+        const next = new Set(prev);
+        fresh.forEach((id) => next.delete(id));
+        return next;
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [session]);
+
+  // Poll while the table is live and the tab is visible.
+  useEffect(() => {
+    if (phase !== 'table' || !creds) return undefined;
+    let stopped = false;
+    const tick = () => {
+      if (!stopped && document.visibilityState === 'visible') fetchSession(creds);
+    };
+    const interval = setInterval(tick, POLL_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [phase, creds, fetchSession]);
+
+  // Join landing: look up the table's public facts for a code.
+  const lookupJoin = useCallback(async (lookupCode) => {
+    const clean = (lookupCode || '').trim().toUpperCase();
+    if (!clean) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_URL}/tables/${clean}/info`, { headers: authHeaders() });
+      if (handleSessionExpired(response)) return;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setJoinInfo(null);
+        setError(data.error || 'No table with that code.');
+        return;
+      }
+      setJoinInfo(data);
+      setCodeInput(clean);
+    } catch (e) {
+      setError('Network error — check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (phase === 'join' && initial?.code) lookupJoin(initial.code);
+  }, [phase, initial?.code, lookupJoin]);
+
+  const handleCreate = async () => {
+    if (!restaurantId) return;
+    setBusy(true);
+    setError('');
+    try {
+      const ceiling = ceilingInput ? Number(ceilingInput) : null;
+      const response = await fetch(`${API_URL}/tables`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          restaurantId,
+          ceiling: Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null,
+          host: {
+            displayName: nameInput,
+            preferences: myPreferences,
+            dealBreakers: { excludedTypes: dealBreakers },
+            source: 'profile',
+          },
+        }),
+      });
+      if (handleSessionExpired(response)) return;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data.error || 'Could not start the table.');
+        return;
+      }
+      const next = { code: data.code, participantId: data.participantId, secret: data.secret };
+      storeCreds(next);
+      trackEvent('table_created', { restaurantId });
+      setPhase('table');
+      await fetchSession(next);
+    } catch (e) {
+      setError('Network error — check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoin = async () => {
+    if (!joinInfo) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { preferences, source } = prefsForSelection(joinKind, joinQuickPickId, myPreferences);
+      const response = await fetch(`${API_URL}/tables/${joinInfo.code}/join`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          displayName: nameInput,
+          preferences,
+          dealBreakers: { excludedTypes: dealBreakers },
+          source,
+        }),
+      });
+      if (handleSessionExpired(response)) return;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data.error || 'Could not join that table.');
+        return;
+      }
+      const next = { code: joinInfo.code, participantId: data.participantId, secret: data.secret };
+      storeCreds(next);
+      trackEvent('table_joined', { restaurantId: joinInfo.restaurantId });
+      setPhase('table');
+      await fetchSession(next);
+    } catch (e) {
+      setError('Network error — check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const me = session?.participants.find((p) => p.participantId === creds?.participantId) || null;
+  const isHost = !!me?.isHost;
+
+  // Seed the "my tastes" editor from my participant record, once.
+  const seededForRef = useRef(null);
+  useEffect(() => {
+    if (!me || seededForRef.current === me.participantId) return;
+    seededForRef.current = me.participantId;
+    setMyDealBreakers(me.excludedTypes || []);
+    if (me.source === 'profile') {
+      setMyKind('profile');
+    } else if (me.source === 'none') {
+      setMyKind('quick');
+      setMyQuickPickId('none');
+    } else {
+      setMyKind('quick');
+      setMyQuickPickId(null);
+    }
+  }, [me]);
+
+  const applyMyTastes = async () => {
+    if (!creds) return;
+    setBusy(true);
+    try {
+      const { preferences, source } = prefsForSelection(myKind, myQuickPickId, myPreferences);
+      const response = await fetch(`${API_URL}/tables/${creds.code}/me`, {
+        method: 'PATCH',
+        headers: authHeaders(credHeaders(creds)),
+        body: JSON.stringify({
+          preferences,
+          dealBreakers: { excludedTypes: myDealBreakers },
+          source,
+        }),
+      });
+      if (response.ok) {
+        setSession(await response.json());
+        setShowMyTastes(false);
+      }
+    } catch (e) { /* the next poll reconciles */ } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyCeiling = async () => {
+    if (!creds) return;
+    setBusy(true);
+    try {
+      const ceiling = ceilingDraft ? Number(ceilingDraft) : null;
+      const response = await fetch(`${API_URL}/tables/${creds.code}/ceiling`, {
+        method: 'POST',
+        headers: authHeaders(credHeaders(creds)),
+        body: JSON.stringify({ ceiling: Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null }),
+      });
+      if (response.ok) setSession(await response.json());
+    } catch (e) { /* reconciled on next poll */ } finally {
+      setBusy(false);
+    }
+  };
+
+  const recordPick = async (wine, pool) => {
+    if (creds) {
+      try {
+        const response = await fetch(`${API_URL}/tables/${creds.code}/pick`, {
+          method: 'POST',
+          headers: authHeaders(credHeaders(creds)),
+          body: JSON.stringify({ wineId: wine.wineId }),
+        });
+        if (response.ok) setSession(await response.json());
+      } catch (e) { /* the card still opens; the next poll reconciles */ }
+    }
+    trackEvent('table_pick_shown', { restaurantId: session?.restaurantId, wineId: wine.wineId });
+    setServerWine({ wine, backupPool: pool });
+  };
+
+  const openCard = (wine, pool) => setServerWine({ wine, backupPool: pool });
+
+  const handleLeave = async () => {
+    if (creds) {
+      try {
+        await fetch(`${API_URL}/tables/${creds.code}/me`, {
+          method: 'DELETE',
+          headers: authHeaders(credHeaders(creds)),
+        });
+      } catch (e) { /* leaving locally regardless */ }
+    }
+    storeCreds(null);
+    onExit();
+  };
+
+  const handleEndTable = async () => {
+    if (!creds) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`${API_URL}/tables/${creds.code}/close`, {
+        method: 'POST',
+        headers: authHeaders(credHeaders(creds)),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setSession(data);
+        localStorage.removeItem(STORAGE_KEY);
+        setPhase('ended');
+      }
+    } catch (e) { /* still open; try again */ } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSavePick = async () => {
+    const pick = session?.pick;
+    if (!pick || !user?.userId || savingPick) return;
+    setSavingPick(true);
+    try {
+      const response = await fetch(`${API_URL}/pairings/save-pairing`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          userId: user.userId,
+          restaurantId: session.restaurantId,
+          wineId: pick.wineId,
+          wineName: pick.displayName,
+          restaurantName: session.restaurantName,
+          wineType: pick.type || '',
+          acidity: pick.acidity || '',
+          tannins: pick.tannins || '',
+          bodyWeight: pick.bodyWeight || '',
+          sweetnessLevel: pick.sweetnessLevel || '',
+          price: pick.price || 0,
+          region: pick.region || '',
+        }),
+      });
+      if (response.ok) {
+        setSavedPick(true);
+        trackEvent('table_pick_saved', { restaurantId: session.restaurantId, wineId: pick.wineId });
+      }
+    } catch (e) { /* leave the button available */ } finally {
+      setSavingPick(false);
+    }
+  };
+
+  const shareTable = async () => {
+    const url = `${window.location.origin}/table/${code}`;
+    const result = await shareContent({
+      title: 'Join my table on SipSync',
+      text: `Join my table at ${session?.restaurantName || restaurantName} on SipSync — code ${code}`,
+      url,
+    });
+    setShareNote(result === 'copied' ? 'Link copied' : result === 'failed' ? 'Could not share the link' : '');
+    if (result === 'copied' || result === 'failed') setTimeout(() => setShareNote(''), 3000);
+  };
+
+  const sharePick = async () => {
+    const pick = session?.pick;
+    if (!pick) return;
+    await shareContent({
+      title: 'Our table pick on SipSync',
+      text: `We picked the ${pick.displayName} at ${session.restaurantName}${pick.price ? ` — $${pick.price} a bottle` : ''}.`,
+      url: `${window.location.origin}/restaurant/${session.restaurantId}`,
+    });
+  };
+
+  const lanePool = () => {
+    const lanes = session?.lanes;
+    if (!lanes) return [];
+    return [...lanes.greatForEveryone, ...lanes.goodCompromise]
+      .map((entry) => ({ ...entry.wine, matchScore: entry.avgScore }));
+  };
+
+  const renderLaneWine = (entry, lane) => {
+    const wine = entry.wine;
+    const isPick = session?.pick?.wineId === wine.wineId;
+    const priceBits = [
+      money(wine.price) ? `${money(wine.price)} bottle` : null,
+      money(wine.glassPrice) ? `${money(wine.glassPrice)} glass` : null,
+    ].filter(Boolean).join(' · ');
+    return (
+      <div key={`${lane}-${wine.wineId}`} className={`tm-wine${isPick ? ' is-pick' : ''}`}>
+        <button type="button" className="tm-wine-main" onClick={() => recordPick(wine, lanePool())}>
+          <span className="tm-wine-name">{wine.displayName}</span>
+          <span className="tm-wine-meta">
+            {[wine.type, wine.region].filter(Boolean).join(' · ')}{priceBits ? ` · ${priceBits}` : ''}
+          </span>
+          <span className="tm-wine-scores">
+            {entry.perPerson.map((person) => (
+              <span key={person.participantId} className="tm-score-chip">
+                {firstName(person.displayName)} {pct(person.score)}
+              </span>
+            ))}
+          </span>
+        </button>
+        {isPick && <span className="tm-pick-tag">The table's pick</span>}
+      </div>
+    );
+  };
+
+  if (phase === 'boot') {
+    return <div className="table-mode"><p className="tm-note">Opening your table…</p></div>;
+  }
+
+  if (phase === 'error') {
+    return (
+      <div className="table-mode">
+        <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
+        <p className="tm-error">{error || 'Something went wrong with that table.'}</p>
+      </div>
+    );
+  }
+
+  if (phase === 'setup') {
+    return (
+      <div className="table-mode">
+        <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
+        <h2 className="tm-title">Ordering for the table?</h2>
+        <p className="tm-note">
+          Start a table at <strong>{restaurantName}</strong>. Everyone joins with a link or
+          code, adds their tastes, and SipSync finds the bottle that works for the whole table.
+        </p>
+        <div className="tm-field">
+          <label className="tm-label" htmlFor="tm-host-name">Your name at the table</label>
+          <input
+            id="tm-host-name"
+            className="tm-input"
+            type="text"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            maxLength={40}
+          />
+        </div>
+        <p className="tm-note">
+          You'll join with {myProfileLabel ? <>your taste profile (<strong>{myProfileLabel}</strong>)</> : <>your current Find Wines settings</>}.
+          You can change them at the table.
+        </p>
+        <DealBreakerChips value={dealBreakers} onChange={setDealBreakers} />
+        <div className="tm-field">
+          <label className="tm-label" htmlFor="tm-ceiling">Bottle ceiling (optional)</label>
+          <input
+            id="tm-ceiling"
+            className="tm-input tm-input-short"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            placeholder="No ceiling"
+            value={ceilingInput}
+            onChange={(e) => setCeilingInput(e.target.value)}
+          />
+        </div>
+        {error && <p className="tm-error">{error}</p>}
+        <button type="button" className="tm-primary" onClick={handleCreate} disabled={busy}>
+          {busy ? 'Starting…' : 'Start the table'}
+        </button>
+      </div>
+    );
+  }
+
+  if (phase === 'join') {
+    const showCodeRow = !initial?.code || (!joinInfo && !busy);
+    return (
+      <div className="table-mode">
+        <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
+        <h2 className="tm-title">Join a table</h2>
+        {showCodeRow && (
+          <div className="tm-field">
+            <label className="tm-label" htmlFor="tm-code">Table code</label>
+            <div className="tm-code-row">
+              <input
+                id="tm-code"
+                className="tm-input tm-code-input"
+                type="text"
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                maxLength={6}
+                placeholder="ABC123"
+                autoCapitalize="characters"
+              />
+              <button type="button" className="tm-secondary" onClick={() => lookupJoin(codeInput)} disabled={busy}>
+                Find table
+              </button>
+            </div>
+          </div>
+        )}
+        {busy && !joinInfo && <p className="tm-note">Finding your table…</p>}
+        {error && <p className="tm-error">{error}</p>}
+        {joinInfo && joinInfo.status === 'closed' && (
+          <p className="tm-error">That table has already ended.</p>
+        )}
+        {joinInfo && joinInfo.status === 'open' && (
+          <>
+            <p className="tm-note">
+              <strong>{joinInfo.restaurantName}</strong> — {joinInfo.participantCount} already at the table.
+            </p>
+            <div className="tm-field">
+              <label className="tm-label" htmlFor="tm-guest-name">Your name at the table</label>
+              <input
+                id="tm-guest-name"
+                className="tm-input"
+                type="text"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                maxLength={40}
+              />
+            </div>
+            <div className="tm-field">
+              <span className="tm-label">Your tastes</span>
+              <div className="tm-chips">
+                {myProfileLabel && (
+                  <button
+                    type="button"
+                    className={`tm-chip${joinKind === 'profile' ? ' selected' : ''}`}
+                    onClick={() => setJoinKind('profile')}
+                  >
+                    My profile ({myProfileLabel})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`tm-chip${joinKind === 'quick' ? ' selected' : ''}`}
+                  onClick={() => setJoinKind('quick')}
+                >
+                  Quick pick
+                </button>
+              </div>
+            </div>
+            {joinKind === 'quick' && (
+              <QuickPick value={joinQuickPickId} onChange={setJoinQuickPickId} />
+            )}
+            <DealBreakerChips value={dealBreakers} onChange={setDealBreakers} />
+            <button
+              type="button"
+              className="tm-primary"
+              onClick={handleJoin}
+              disabled={busy || (joinKind === 'quick' && !joinQuickPickId)}
+            >
+              {busy ? 'Joining…' : 'Join the table'}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  if (phase === 'ended') {
+    const pick = session?.pick;
+    return (
+      <div className="table-mode">
+        <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
+        <h2 className="tm-title">Table's over</h2>
+        <p className="tm-note">{session?.restaurantName}</p>
+        {pick ? (
+          <div className="tm-end-pick">
+            <span className="tm-label">The table picked</span>
+            <p className="tm-end-wine">{pick.displayName}</p>
+            <p className="tm-wine-meta">
+              {[money(pick.price) ? `${money(pick.price)} bottle` : null, money(pick.glassPrice) ? `${money(pick.glassPrice)} glass` : null]
+                .filter(Boolean).join(' · ')}
+            </p>
+            <div className="tm-actions">
+              <button type="button" className="tm-primary" onClick={() => openCard(pick, [])}>
+                Show the server
+              </button>
+              <button type="button" className="tm-secondary" onClick={handleSavePick} disabled={savingPick || savedPick}>
+                {savedPick ? 'Saved ✓' : savingPick ? 'Saving…' : 'Save this pick'}
+              </button>
+              <button type="button" className="tm-secondary" onClick={sharePick}>
+                Send this pick
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="tm-note">No pick was recorded at this table.</p>
+        )}
+        {me && me.source !== 'profile' && onStartQuiz && (
+          <p className="tm-note">
+            Liked your quick pick?{' '}
+            <button type="button" className="tm-link" onClick={onStartQuiz}>
+              Keep your wine type — take the 2-minute quiz
+            </button>
+          </p>
+        )}
+        {serverWine && (
+          <ServerCard
+            wine={serverWine.wine}
+            restaurantName={session?.restaurantName || ''}
+            preferences={myPreferences}
+            backupPool={serverWine.backupPool}
+            userId={user?.userId}
+            onClose={() => setServerWine(null)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // phase === 'table'
+  if (!session) {
+    return <div className="table-mode"><p className="tm-note">Loading your table…</p></div>;
+  }
+  const participants = session.participants || [];
+  const lanes = session.lanes || { greatForEveryone: [], goodCompromise: [], btgPicks: [] };
+  return (
+    <div className="table-mode">
+      <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
+      <div className="tm-table-head">
+        <div>
+          <h2 className="tm-title">{session.restaurantName || restaurantName}</h2>
+          <p className="tm-code-display">Code <strong>{code}</strong></p>
+        </div>
+        <button type="button" className="tm-secondary" onClick={shareTable}>
+          Share link
+        </button>
+      </div>
+      {shareNote && <p className="tm-note">{shareNote}</p>}
+
+      <TableVisual participants={participants} justJoined={justJoined} />
+      <p className="tm-note tm-center">
+        {participants.length} at the table — seats fill as people join.
+        New joins appear within a few seconds.
+      </p>
+
+      {session.pick && (
+        <div className="tm-pick-banner">
+          <span>The table picked <strong>{session.pick.displayName}</strong></span>
+          <button type="button" className="tm-secondary" onClick={() => openCard(session.pick, lanePool())}>
+            Show the server
+          </button>
+        </div>
+      )}
+
+      {lanes.greatForEveryone.length > 0 && (
+        <div className="tm-lane">
+          <h3>Great for everyone</h3>
+          {lanes.greatForEveryone.map((entry) => renderLaneWine(entry, 'great'))}
+        </div>
+      )}
+      {lanes.goodCompromise.length > 0 && (
+        <div className="tm-lane">
+          <h3>Good compromise</h3>
+          {lanes.goodCompromise.map((entry) => renderLaneWine(entry, 'compromise'))}
+        </div>
+      )}
+      {lanes.greatForEveryone.length === 0 && lanes.goodCompromise.length === 0 && (
+        <p className="tm-note">
+          No bottle clears the table's filters yet — loosen a deal-breaker or the ceiling and the picks will land here.
+        </p>
+      )}
+      {lanes.btgPicks.length > 0 && (
+        <div className="tm-lane">
+          <h3>By the glass, one each</h3>
+          {lanes.btgPicks.map((pickEntry) => (
+            <div key={pickEntry.participantId} className="tm-wine">
+              <button type="button" className="tm-wine-main" onClick={() => openCard(pickEntry.wine, [])}>
+                <span className="tm-wine-name">{pickEntry.wine.displayName}</span>
+                <span className="tm-wine-meta">
+                  For {firstName(pickEntry.displayName)} · {money(pickEntry.wine.glassPrice)} a glass · {pct(pickEntry.score)} match
+                </span>
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="tm-my-tastes">
+        <button type="button" className="tm-link" onClick={() => setShowMyTastes((v) => !v)}>
+          {showMyTastes ? 'Hide my tastes' : 'Change my tastes'}
+        </button>
+        {showMyTastes && (
+          <div>
+            <div className="tm-chips">
+              {myProfileLabel && (
+                <button
+                  type="button"
+                  className={`tm-chip${myKind === 'profile' ? ' selected' : ''}`}
+                  onClick={() => setMyKind('profile')}
+                >
+                  My profile ({myProfileLabel})
+                </button>
+              )}
+              <button
+                type="button"
+                className={`tm-chip${myKind === 'quick' ? ' selected' : ''}`}
+                onClick={() => setMyKind('quick')}
+              >
+                Quick pick
+              </button>
+            </div>
+            {myKind === 'quick' && (
+              <QuickPick value={myQuickPickId} onChange={setMyQuickPickId} />
+            )}
+            <DealBreakerChips value={myDealBreakers} onChange={setMyDealBreakers} />
+            <button
+              type="button"
+              className="tm-primary"
+              onClick={applyMyTastes}
+              disabled={busy || (myKind === 'quick' && !myQuickPickId)}
+            >
+              Update my tastes
+            </button>
+          </div>
+        )}
+      </div>
+
+      {isHost && (
+        <div className="tm-host-row">
+          <span className="tm-label">Bottle ceiling {session.ceiling ? `— $${session.ceiling}` : '— none'}</span>
+          <input
+            className="tm-input tm-input-short"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            placeholder="No ceiling"
+            value={ceilingDraft}
+            onChange={(e) => setCeilingDraft(e.target.value)}
+          />
+          <button type="button" className="tm-secondary" onClick={applyCeiling} disabled={busy}>
+            Set
+          </button>
+        </div>
+      )}
+
+      <div className="tm-actions tm-footer-actions">
+        {isHost ? (
+          <button type="button" className="tm-danger" onClick={handleEndTable} disabled={busy}>
+            End table
+          </button>
+        ) : (
+          <button type="button" className="tm-danger" onClick={handleLeave}>
+            Leave table
+          </button>
+        )}
+      </div>
+
+      {serverWine && (
+        <ServerCard
+          wine={serverWine.wine}
+          restaurantName={session.restaurantName || ''}
+          preferences={myPreferences}
+          backupPool={serverWine.backupPool}
+          userId={user?.userId}
+          onClose={() => setServerWine(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default TableMode;
