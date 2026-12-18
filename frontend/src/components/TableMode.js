@@ -307,6 +307,31 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
     }
   }, [storeCreds]);
 
+  // Server-side seat recovery: my stored credentials are gone (signed
+  // out and back in, or a new device) but the server still holds my
+  // seat. POST /resume rotates my participant secret and hands back
+  // fresh credentials for the SAME participant — never a second seat.
+  // Resolves true when a seat was recovered.
+  const resumeFromServer = useCallback(async (resumeCode) => {
+    if (!user?.userId || !resumeCode) return false;
+    try {
+      const response = await fetch(`${API_URL}/tables/${resumeCode}/resume`, {
+        method: 'POST',
+        headers: authHeaders(),
+      });
+      if (!response.ok) return false;
+      const data = await response.json().catch(() => ({}));
+      if (!data.participantId || !data.secret) return false;
+      const next = { code: resumeCode, participantId: data.participantId, secret: data.secret };
+      storeCreds(next);
+      setPhase('table');
+      await fetchSession(next);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }, [user?.userId, storeCreds, fetchSession]);
+
   // Boot: route the initial intent.
   useEffect(() => {
     if (initial?.kind === 'session' && initial.creds && credsBelongToMe(initial.creds)) {
@@ -315,10 +340,14 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
       fetchSession(initial.creds);
     } else if (initial?.kind === 'session' && initial.creds?.code) {
       // A seat pointer that belongs to a different account (shared
-      // device): never resume their seat — land on the join form for
-      // this table so the visitor can take a seat of their own.
-      setJoinCode(initial.creds.code);
-      setPhase('join');
+      // device): never resume their seat. If THIS account is itself a
+      // participant at that table, the server resumes my own seat;
+      // otherwise land on the join form to take a seat of my own.
+      const foreignCode = initial.creds.code;
+      setJoinCode(foreignCode);
+      resumeFromServer(foreignCode).then((resumed) => {
+        if (!resumed) setPhase('join');
+      });
     } else if (initial?.kind === 'join') {
       // Already seated at this table (e.g. the join link was re-opened
       // or the page refreshed)? Go straight back to the seat instead of
@@ -331,6 +360,14 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
         setCreds(stored);
         setPhase('table');
         fetchSession(stored);
+      } else if (user?.userId && initial.code) {
+        // No stored seat on this device (the sign-out/sign-in cycle
+        // dropped it): ask the server whether this account already
+        // holds a seat at this table before offering the join form —
+        // a re-opened link must never seat the same account twice.
+        resumeFromServer(initial.code).then((resumed) => {
+          if (!resumed) setPhase('join');
+        });
       } else {
         setPhase('join');
       }
