@@ -245,6 +245,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     let stored = null;
     try { stored = JSON.parse(localStorage.getItem('sipsync_table') || 'null'); } catch (e) { /* ignore */ }
     if (!stored || !stored.code || !stored.participantId || !stored.secret) return;
+    // The stored seat belongs to the account that earned it. Table
+    // credentials live on the device, so on a shared phone another
+    // account can be signed in now — the banner must not offer (or
+    // act on) someone else's seat. Foreign creds are left in place
+    // for their owner; they are simply not this account's to use.
+    if ((stored.userId || null) !== (user?.userId || null)) return;
     fetch(`${API_URL}/tables/${stored.code}`, {
       headers: {
         'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,

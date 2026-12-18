@@ -242,6 +242,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
 
   // Create / join form state
   const [joinInfo, setJoinInfo] = useState(null);
+  const [joinCode, setJoinCode] = useState(initial?.code || '');
   const [codeInput, setCodeInput] = useState(initial?.code || '');
   const [nameInput, setNameInput] = useState(user?.name || '');
   const [joinKind, setJoinKind] = useState(myProfileLabel ? 'profile' : 'quick');
@@ -264,11 +265,22 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
 
   const code = creds?.code || initial?.code || '';
 
+  // Stored credentials are scoped to the account that earned them:
+  // the seat pointer lives on the device, and on a shared phone a
+  // different account may be signed in later. Readers (the rejoin
+  // banner, the boot routing below) only honor creds whose userId
+  // matches the signed-in account — an anonymous guest's creds carry
+  // a null userId and are honored only while still anonymous.
+  const credsBelongToMe = useCallback(
+    (stored) => !!stored && (stored.userId || null) === (user?.userId || null),
+    [user?.userId]
+  );
+
   const storeCreds = useCallback((next) => {
     setCreds(next);
-    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, userId: user?.userId || null }));
     else localStorage.removeItem(STORAGE_KEY);
-  }, []);
+  }, [user?.userId]);
 
   const fetchSession = useCallback(async (activeCreds) => {
     try {
@@ -297,17 +309,25 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
 
   // Boot: route the initial intent.
   useEffect(() => {
-    if (initial?.kind === 'session' && initial.creds) {
+    if (initial?.kind === 'session' && initial.creds && credsBelongToMe(initial.creds)) {
       setCreds(initial.creds);
       setPhase('table');
       fetchSession(initial.creds);
+    } else if (initial?.kind === 'session' && initial.creds?.code) {
+      // A seat pointer that belongs to a different account (shared
+      // device): never resume their seat — land on the join form for
+      // this table so the visitor can take a seat of their own.
+      setJoinCode(initial.creds.code);
+      setPhase('join');
     } else if (initial?.kind === 'join') {
       // Already seated at this table (e.g. the join link was re-opened
       // or the page refreshed)? Go straight back to the seat instead of
-      // joining a second time.
+      // joining a second time — but only when the stored seat is this
+      // account's. Another account's stored seat (shared device) must
+      // not seat the visitor as that participant: they join afresh.
       let stored = null;
       try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { /* ignore */ }
-      if (stored && stored.code === initial.code) {
+      if (stored && stored.code === initial.code && credsBelongToMe(stored)) {
         setCreds(stored);
         setPhase('table');
         fetchSession(stored);
@@ -385,8 +405,8 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
   }, []);
 
   useEffect(() => {
-    if (phase === 'join' && initial?.code) lookupJoin(initial.code);
-  }, [phase, initial?.code, lookupJoin]);
+    if (phase === 'join' && joinCode) lookupJoin(joinCode);
+  }, [phase, joinCode, lookupJoin]);
 
   const handleCreate = async () => {
     if (!restaurantId) return;
@@ -715,7 +735,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
   }
 
   if (phase === 'join') {
-    const showCodeRow = !initial?.code || (!joinInfo && !busy);
+    const showCodeRow = !joinCode || (!joinInfo && !busy);
     return (
       <div className="table-mode">
         <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
