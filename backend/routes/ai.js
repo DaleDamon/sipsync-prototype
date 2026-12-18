@@ -16,7 +16,7 @@ try {
   console.error('[AI] Failed to initialize Anthropic client:', error.message);
 }
 
-const APPROVED_FLAVORS = ['oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral', 'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit'];
+const APPROVED_FLAVORS = ['oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral', 'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit', 'butter'];
 
 // Attempts to recover a valid JSON array from a potentially truncated/malformed response
 function repairJSONArray(text) {
@@ -161,7 +161,7 @@ Also estimate the sensory profile:
 - tannins: "low", "medium", or "high"
 - bodyWeight: "light", "medium", or "full"
 - sweetnessLevel: "dry", "medium", or "sweet"
-- flavorProfile: array of 2-5 strings from ONLY: oak, cherry, citrus, berry, vanilla, spice, floral, chocolate, earthy, tropical, herbal, honey, pear, biscuit
+- flavorProfile: array of 2-5 strings from ONLY: oak, cherry, citrus, berry, vanilla, spice, floral, chocolate, earthy, tropical, herbal, honey, pear, biscuit, butter (buttery, creamy texture from malolactic fermentation, e.g. oaked Chardonnay)
 - lowConfidence: array of field names (from: acidity, tannins, bodyWeight, sweetnessLevel, flavorProfile) where your confidence is LOW. Flag a field if you don't recognize the producer, the varietal is unusual/a blend that could vary widely, or the region doesn't narrow things down. If confident in all, return an empty array [].
 
 Acidity calibration — use these as probabilistic defaults, adjusted by producer and region signals:

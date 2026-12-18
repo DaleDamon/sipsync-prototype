@@ -415,15 +415,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
       // Load most recent saved preferences (manual adjustments from user)
       if (data.savedPreferences && data.savedPreferences.length > 0) {
         const savedPrefs = data.savedPreferences[0];
-        // Normalize price range to baseline $0-$1000
-        if (savedPrefs.priceRange) {
-          savedPrefs.priceRange.min = 0;
-          savedPrefs.priceRange.max = 1000;
-        }
-        setPreferences(savedPrefs);
+        const budget = loadBudget();
+        setPreferences(budget ? { ...savedPrefs, priceRange: budget } : savedPrefs);
       } else {
         // No saved preferences, use defaults (but user may have quiz profile to apply)
-        setPreferences(defaultPreferences);
+        const budget = loadBudget();
+        setPreferences(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences);
       }
       setPrefsLoaded(true);
     } catch (err) {
@@ -432,6 +429,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     }
   };
 
+  // The diner's last budget is remembered on this device (written on every
+  // search) and survives reloads and profile switches: a profile sets taste,
+  // not budget.
+  const budgetKey = () => `sipsync_budget_${user?.userId || 'guest'}`;
+  const loadBudget = () => {
+    try {
+      const b = JSON.parse(localStorage.getItem(budgetKey()));
+      return b && typeof b === 'object' ? { min: b.min ?? 0, max: b.max ?? 1000 } : null;
+    } catch {
+      return null;
+    }
+  };
+  const keepBudget = (next) => (prev) => ({ ...next, priceRange: prev.priceRange || next.priceRange });
+
   const profileOptions = QUIZ_PROFILES.map(p => ({ id: p.id, label: p.name }));
 
   const applyProfileById = (profileId) => {
@@ -439,7 +450,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
       const customId = profileId.replace('custom-', '');
       const profile = customProfiles.find(p => p.id === customId);
       if (profile) {
-        setPreferences(profile.preferences);
+        setPreferences(keepBudget(profile.preferences));
         setActiveProfileName(profile.name);
         setShowQuizBanner(false);
       }
@@ -448,7 +459,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     const profilePreferences = getProfileById(profileId)?.preferences;
     const option = profileOptions.find(p => p.id === profileId);
     if (profilePreferences && option) {
-      setPreferences(profilePreferences);
+      setPreferences(keepBudget(profilePreferences));
       setActiveProfileName(option.label);
       setShowQuizBanner(false);
     }
@@ -780,6 +791,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     setError('');
 
     console.log('[PAIRING] Searching with preferences:', preferences);
+    try {
+      localStorage.setItem(`sipsync_budget_${user?.userId || 'guest'}`, JSON.stringify(preferences.priceRange));
+    } catch { /* storage full or blocked: budget just isn't remembered */ }
 
     try {
       const response = await fetch(`${API_URL}/pairings/find`, {
@@ -819,7 +833,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     } finally {
       setLoading(false);
     }
-  }, [selectedRestaurant, preferences, trackEvent]);
+  }, [selectedRestaurant, preferences, trackEvent, user?.userId]);
 
   const savePairing = async (wine, restaurantIdOverride = null, restaurantNameOverride = null) => {
     if (!user || !user.userId) {
@@ -1017,7 +1031,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
   };
 
   const wineTypes = ['red', 'white', 'rosé', 'sparkling', 'dessert'];
-  const flavorOptions = ['oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral', 'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit'];
+  const flavorOptions = ['oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral', 'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit', 'butter'];
 
   // Memoized at component level so it only recomputes when search results change
   const { wineKeyMap, duplicates } = useMemo(() => detectDuplicateWines(searchResults), [searchResults]);
@@ -1200,7 +1214,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     },
     {
       title: '3. Find your wine',
-      body: 'See why each wine matched, save the ones you want to remember, and order with confidence.',
+      body: 'See how each wine compares to your taste, save the ones you want to remember, and order with confidence.',
     },
   ];
   const showTour = prefsLoaded && !showQuizBanner && !tourDismissed;
