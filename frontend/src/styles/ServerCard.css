@@ -285,7 +285,6 @@
   .sc-overlay { padding: 8px; }
   .sc { max-width: 640px; padding: 10px 18px 14px; }
   .sc:not(.sc--asking) .sc-type,
-  .sc:not(.sc--asking) .sc-meta,
   .sc:not(.sc--asking) .sc-backup,
   .sc:not(.sc--asking) .sc-ask,
   .sc:not(.sc--asking) .sc-label { display: none; }
