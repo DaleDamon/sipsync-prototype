@@ -72,6 +72,20 @@ const destinationForPath = (pathname) => {
   return screen ? { screen } : null;
 };
 
+// A signed-out destination is also kept in sessionStorage: if the
+// visitor detours in-tab before signing in (reopening the app root to
+// find the sign-in form, say), the first mount's in-memory state is
+// gone with that page — the destination must not be.
+const PENDING_DESTINATION_KEY = 'sipsync_pending_destination';
+const readStoredDestination = () => {
+  try {
+    const raw = sessionStorage.getItem(PENDING_DESTINATION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+};
+
 function App() {
   const [user, setUser] = useState(null);
   const [currentScreen, setCurrentScreen] = useState('auth');
@@ -141,9 +155,20 @@ function App() {
 
       // Open the screen (or restaurant) the URL names
       const destination = destinationForPath(window.location.pathname);
+      // A signed-in load consumes any stored signed-out destination.
+      try { sessionStorage.removeItem(PENDING_DESTINATION_KEY); } catch (e) { /* ignore */ }
       // A table join or a friend invite suppresses the quiz prompt —
       // set the flag before the preferences check below can raise it.
-      if (destination?.tableCode || destination?.inviteToken) tableDestinationRef.current = true;
+      if (destination?.tableCode || destination?.inviteToken) {
+        tableDestinationRef.current = true;
+        // Make the suppression durable, not just in-memory: once the
+        // destination is applied the address is rewritten to a plain
+        // screen path, so a later reload would arrive with no
+        // destination and the quiz modal could ambush a table guest.
+        // The per-user skip key is the same one "Skip for Now" writes,
+        // and the preferences check already honors it.
+        try { localStorage.setItem(`sipsync_quiz_prompt_skipped_${userId}`, 'true'); } catch (e) { /* ignore */ }
+      }
 
       // Check if user has preferences
       checkUserPreferences(userId);
@@ -170,6 +195,9 @@ function App() {
       // sign-in below can land them there instead of plain Find Wines.
       const destination = destinationForPath(window.location.pathname);
       setPendingDestination(destination);
+      if (destination) {
+        try { sessionStorage.setItem(PENDING_DESTINATION_KEY, JSON.stringify(destination)); } catch (e) { /* ignore */ }
+      }
       // Phase 1 item 5 (thin H9 slice): a shared-link destination opens
       // that one destination without the phone gate — the linked
       // restaurant's list, or the quiz. Nothing else changes: the full
@@ -275,25 +303,36 @@ function App() {
     if (userData.isPortalAdmin) localStorage.setItem('sipsyncIsPortalAdmin', 'true');
     else localStorage.removeItem('sipsyncIsPortalAdmin');
     logSession(userData.userId);
+    // Land on the destination a signed-out link was headed to, if
+    // any: the in-memory state from the first mount, or the
+    // sessionStorage copy when the visitor detoured in-tab before
+    // signing in and that mount's state went with the page.
+    const destination = pendingDestination || readStoredDestination();
+    try { sessionStorage.removeItem(PENDING_DESTINATION_KEY); } catch (e) { /* ignore */ }
     // A table join or a friend invite suppresses the quiz prompt —
     // set the flag before the preferences check below can raise it.
-    if (pendingDestination?.tableCode || pendingDestination?.inviteToken) tableDestinationRef.current = true;
+    if (destination?.tableCode || destination?.inviteToken) {
+      tableDestinationRef.current = true;
+      // Durable form of the same suppression (see the mount effect):
+      // the per-user skip key survives the address rewrite and any
+      // later reload, which the in-memory flag does not.
+      try { localStorage.setItem(`sipsync_quiz_prompt_skipped_${userData.userId}`, 'true'); } catch (e) { /* ignore */ }
+    }
     checkUserPreferences(userData.userId);
-    // Land on the destination a signed-out link was headed to, if any.
-    if (pendingDestination?.inviteToken) {
-      setPendingInviteToken(pendingDestination.inviteToken);
+    if (destination?.inviteToken) {
+      setPendingInviteToken(destination.inviteToken);
       setCurrentScreen('profile');
-    } else if (pendingDestination?.tableCode) {
-      setPendingTableCode(pendingDestination.tableCode);
+    } else if (destination?.tableCode) {
+      setPendingTableCode(destination.tableCode);
       setCurrentScreen('discovery');
-    } else if (pendingDestination?.restaurantId) {
-      setPreSelectedRestaurant(pendingDestination.restaurantId);
+    } else if (destination?.restaurantId) {
+      setPreSelectedRestaurant(destination.restaurantId);
       setCurrentScreen('discovery');
       // Same cleanup as a signed-in restaurant link: the address does
       // not keep the restaurant path once it has been applied.
       window.history.replaceState({}, document.title, '/');
     } else {
-      setCurrentScreen(pendingDestination?.screen || 'discovery');
+      setCurrentScreen(destination?.screen || 'discovery');
     }
     setPendingDestination(null);
 
@@ -317,7 +356,7 @@ function App() {
         })
         .catch(() => {});
     }
-    if (anonRestaurantId && !pendingDestination?.restaurantId) {
+    if (anonRestaurantId && !destination?.restaurantId) {
       setPreSelectedRestaurant(anonRestaurantId);
       setCurrentScreen('discovery');
     }
@@ -368,6 +407,19 @@ function App() {
   const handleLogout = () => {
     setPendingNav(null);
     setQuizAnswerCount(0);
+    // Table credentials are scoped to the account that earned them.
+    // On sign-out, drop them only when they are this user's (or a
+    // legacy unscoped set): another account's seat pointer on a
+    // shared device is not this user's to delete — and the rejoin
+    // banner and table join checks ignore foreign creds regardless.
+    try {
+      const storedTable = JSON.parse(localStorage.getItem('sipsync_table') || 'null');
+      if (!storedTable || !storedTable.userId || storedTable.userId === user?.userId) {
+        localStorage.removeItem('sipsync_table');
+      }
+    } catch (e) {
+      localStorage.removeItem('sipsync_table');
+    }
     setUser(null);
     localStorage.removeItem('sipsyncToken');
     localStorage.removeItem('sipsyncUserId');
