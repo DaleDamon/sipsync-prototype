@@ -127,6 +127,29 @@
   }
 }
 
+/* Apply-my-profile quick action (Step 2) — the small replacement for the
+   old "Apply My Taste Profile" banner. Rendered only while the current
+   taste settings differ from the user's active saved profile. */
+.apply-profile-row {
+  margin: 0 0 14px;
+}
+
+.apply-profile-btn-small {
+  background: var(--surface);
+  color: var(--brand-text);
+  border: 1px solid var(--border);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.apply-profile-btn-small:hover {
+  background: var(--surface-muted);
+}
+
 /* Preferences Section at Top */
 .preferences-section {
   background: var(--surface);

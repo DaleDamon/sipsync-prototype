@@ -499,6 +499,32 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     }
   };
 
+  // The user's active saved profile (the quizProfile name), resolved the
+  // same way applyQuizProfile resolves it: catalog first, then custom.
+  const resolveActiveProfile = () => {
+    if (!quizProfile) return null;
+    const catalog = getProfileByName(quizProfile);
+    if (catalog) return catalog;
+    return customProfiles.find(p => p.name === quizProfile) || null;
+  };
+
+  // Whether the current taste settings differ from the active profile's
+  // stored ones. Compares only the taste fields a profile actually sets:
+  // priceRange is excluded (applying a profile preserves the current
+  // budget — see keepBudget) and btgOnly is excluded (a results filter,
+  // not a taste setting; catalog profiles don't carry it). flavorNotes
+  // are compared as a set. This differ-check — NOT the old banner's
+  // localStorage dismissal flag — decides whether the small "Apply my
+  // profile" button in Step 2 is shown.
+  const TASTE_FIELDS = ['wineType', 'acidity', 'tannins', 'bodyWeight', 'sweetness'];
+  const activeProfile = resolveActiveProfile();
+  const profileDiffers = !!activeProfile && (
+    TASTE_FIELDS.some(f => preferences[f] !== activeProfile.preferences[f]) ||
+    [...(preferences.flavorNotes || [])].sort().join('|') !==
+      [...(activeProfile.preferences.flavorNotes || [])].sort().join('|')
+  );
+  const showApplyProfileButton = !!user && profileDiffers;
+
   const applyQuizProfile = () => {
     if (!quizProfile) return;
     const profile = getProfileByName(quizProfile);
@@ -506,14 +532,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
       applyProfileById(profile.id);
     } else {
       // The active profile can be a custom profile (the Profile page's
-      // switcher stores its name in the same quizProfile field). The
-      // banner must check custom profiles too — previously it looked
-      // only in the standard catalog and silently did nothing.
+      // switcher stores its name in the same quizProfile field). This
+      // must check custom profiles too — previously it looked only in
+      // the standard catalog and silently did nothing.
       const custom = customProfiles.find(p => p.name === quizProfile);
       if (custom) applyProfileById(`custom-${custom.id}`);
       else setShowQuizBanner(false);
     }
-    localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
   };
 
   const toggleInfoModal = (modalName) => {
@@ -1384,54 +1409,33 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
         </div>
       )}
 
-      {/* Quiz Profile Banner */}
-      {showQuizBanner && (
+      {/* Quiz prompt banner — only for users WITHOUT a saved profile.
+          Users with a profile no longer get an apply banner; Step 2
+          carries a small "Apply my profile" button that appears only
+          while their settings differ from the profile. */}
+      {showQuizBanner && !hasQuiz && (
         <div className="quiz-banner">
-          {hasQuiz ? (
-            <div className="banner-content">
-              <div className="banner-text">
-                <h3>✨ Your Wine Profile Is Ready</h3>
-                <p>Apply your personalized taste profile from the wine quiz to instantly match wines tailored to you.</p>
-              </div>
-              <div className="banner-actions">
-                <button className="apply-profile-btn" onClick={applyQuizProfile}>
-                  Apply My Taste Profile
-                </button>
-                <button
-                  className="banner-close-btn"
-                  onClick={() => {
-                    setShowQuizBanner(false);
-                    localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
-                  }}
-                  aria-label="Close banner"
-                >
-                  ✕
-                </button>
-              </div>
+          <div className="banner-content">
+            <div className="banner-text">
+              <h3>🎯 Discover Your Wine Profile</h3>
+              <p>Take a quick 16-question quiz to get personalized wine recommendations based on your taste preferences.</p>
             </div>
-          ) : (
-            <div className="banner-content">
-              <div className="banner-text">
-                <h3>🎯 Discover Your Wine Profile</h3>
-                <p>Take a quick 16-question quiz to get personalized wine recommendations based on your taste preferences.</p>
-              </div>
-              <div className="banner-actions">
-                <button className="quiz-prompt-btn" onClick={onStartQuiz}>
-                  Take the Quiz
-                </button>
-                <button
-                  className="banner-close-btn"
-                  onClick={() => {
-                    setShowQuizBanner(false);
-                    localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
-                  }}
-                  aria-label="Close banner"
-                >
-                  ✕
-                </button>
-              </div>
+            <div className="banner-actions">
+              <button className="quiz-prompt-btn" onClick={onStartQuiz}>
+                Take the Quiz
+              </button>
+              <button
+                className="banner-close-btn"
+                onClick={() => {
+                  setShowQuizBanner(false);
+                  localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
+                }}
+                aria-label="Close banner"
+              >
+                ✕
+              </button>
             </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -1599,6 +1603,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
             </select>
           </div>
         </div>
+
+        {showApplyProfileButton && (
+          <div className="apply-profile-row">
+            <button type="button" className="apply-profile-btn-small" onClick={applyQuizProfile}>
+              Apply my profile
+            </button>
+          </div>
+        )}
 
         <div className="pref-or-divider">
           <span>OR</span>
