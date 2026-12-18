@@ -2,7 +2,9 @@ import React from 'react';
 import '../styles/WineMatchCard.css';
 import MatchRing from './MatchRing';
 import TasteRanges from './TasteRanges';
-import { wineNameParts, wineMeta, priceParts } from '../utils/wineDisplay';
+import WineFacts from './WineFacts';
+import { priceParts } from '../utils/wineDisplay';
+import { wineDetails } from '../utils/wineLabels';
 
 // A Find Wines result: who made it and what it is, the price, the colour-
 // coded match %, the four taste ranges against the user's taste, and the
@@ -20,14 +22,16 @@ function WineMatchCard({
   flagForm,
   followUp,
 }) {
-  const { producer, line } = wineNameParts(wine);
-  const meta = wineMeta(wine);
+  const { producer } = wineDetails(wine);
   const price = priceParts(wine, !!preferences?.btgOnly);
   const yourFlavors = new Set((preferences?.flavorNotes || []).map((f) => String(f).toLowerCase()));
 
   return (
     <article className="match-card">
       <div className="match-card-top">
+        {typeof wine.matchScore === 'number' && (
+          <div className="match-card-ring"><MatchRing score={wine.matchScore} /></div>
+        )}
         <div className="match-card-id">
           <h4 className="match-card-producer">
             {producer}
@@ -35,15 +39,19 @@ function WineMatchCard({
               <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>
             )}
           </h4>
-          {line && <p className="match-card-wine">{line}</p>}
-          {meta && <p className="match-card-meta">{meta}</p>}
+          <WineFacts wine={wine} />
         </div>
-        {typeof wine.matchScore === 'number' && <MatchRing score={wine.matchScore} />}
       </div>
 
       {price && (
         <p className="match-card-price">
-          <b>${price.main}</b> <span>{price.unit}{price.alt ? ` · ${price.alt}` : ''}</span>
+          <b>${price.main}</b> <span>{price.unit}</span>
+          {price.alt && (
+            <>
+              <span className="match-card-price-sep"> · </span>
+              <b>${price.alt.price}</b> <span>{price.alt.unit}</span>
+            </>
+          )}
         </p>
       )}
 

@@ -3,7 +3,8 @@ import '../styles/WineMatchCard.css';
 import '../styles/ServerCard.css';
 import { useEventTracker } from '../hooks/useEventTracker';
 import TasteRanges from './TasteRanges';
-import { wineNameParts, wineMeta, wineTypeLabel, sameWineType, matchBand } from '../utils/wineDisplay';
+import WineFacts from './WineFacts';
+import { wineNameParts, wineTypeLabel, sameWineType, matchBand } from '../utils/wineDisplay';
 
 // How far a backup's price may be from the chosen wine's, at the same
 // size (glass vs glass, bottle vs bottle).
@@ -131,7 +132,6 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
   };
 
   const { producer, line } = wineNameParts(wine);
-  const meta = wineMeta(wine);
   const defaultKey = (preferences?.btgOnly && wine.glassPrice > 0) ? 'g1' : (wine.price > 0 ? 'b' : 'g1');
   const chosen = options.find((o) => o.key === choice)
     || options.find((o) => o.key === defaultKey)
@@ -182,8 +182,7 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
         <TypeTag type={wine.type} />
         <div className="sc-name">
           <h2 className="sc-producer">{producer}</h2>
-          {line && <p className="sc-line">{line}</p>}
-          {meta && <p className="sc-meta">{meta}</p>}
+          <WineFacts wine={wine} large />
         </div>
         {options.length === 1 && (
           <div className="sc-total sc-total--one">
