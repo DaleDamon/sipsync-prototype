@@ -1,92 +1,294 @@
-/* Phase 1 item 2: Show the server card */
-.server-card-overlay {
+/* Show the server card. The card sets its own colour tokens so the
+   shared taste ranges and flavour chips inside it follow the card (bright,
+   or dimmed for a dark dining room) rather than the site theme. */
+.sc-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 0, 0, 0.82);
+  z-index: 2000;
+  background: rgba(29, 11, 13, 0.8);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1200;
   padding: 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
-.server-card {
-  position: relative;
-  background: var(--bg);
-  color: var(--text-deep);
-  border-radius: 16px;
-  max-width: 560px;
-  width: 100%;
-  padding: 32px 28px;
-  text-align: center;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-}
-.server-card-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: none;
-  border: none;
-  font-size: 20px;
-  cursor: pointer;
-  min-width: 44px;
-  min-height: 44px;
-  color: var(--brand-deep-text);
-}
-.server-card-eyebrow {
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: 13px;
-  color: var(--gold-text-soft);
-  margin: 0 0 10px;
-}
-.server-card-name {
-  overflow-wrap: anywhere;
-  font-size: 40px;
-  line-height: 1.15;
-  margin: 0 0 6px;
-  color: var(--brand-deep-text);
-}
-.server-card-sub { font-size: 18px; color: var(--text-secondary); margin: 0 0 4px; }
-.server-card-restaurant { font-size: 16px; color: var(--text-subtle); margin: 0 0 14px; }
-.server-card-order {
-  overflow-wrap: anywhere;
-  font-size: 24px;
-  font-style: italic;
-  line-height: 1.35;
-  margin: 14px 0;
-}
-.server-card-prices {
-  display: flex;
-  gap: 22px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin: 10px 0 4px;
-}
-.server-card-price { font-size: 30px; font-weight: 700; color: var(--brand-deep-text); }
-.server-card-price small { font-size: 16px; font-weight: 400; color: var(--text-muted); }
-.server-card-find { font-size: 17px; color: var(--text-emphasis); margin: 16px 0 0; line-height: 1.45; }
-.server-card-say { font-size: 17px; color: var(--text-emphasis); margin: 10px 0 0; }
-.server-card--feedback h3 { margin: 0 0 16px; font-size: 24px; color: var(--brand-deep-text); }
-.server-card-feedback-actions { display: flex; gap: 12px; justify-content: center; }
-.server-card-btn {
-  border: 1px solid var(--brand-deep);
+
+.sc {
+  --surface: #fffaf6;
+  --text-strong: #1d1416;
+  --text-aa: #6f6264;
+  --border-light: #ead9d2;
+  --brand-text: #8b0000;
+  --sc-pick: #fbeeee;
+  --sc-line: #efe4de;
+  --sc-btn: #ffffff;
   background: var(--surface);
-  color: var(--brand-deep-text);
+  color: var(--text-strong);
   border-radius: 22px;
-  padding: 10px 22px;
-  font-size: 17px;
-  cursor: pointer;
-  min-height: 48px;
+  padding: 14px 20px 18px;
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  box-sizing: border-box;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  font-family: inherit;
+  text-align: left;
 }
-.server-card-btn.primary { background: var(--brand-deep); color: var(--on-accent-ivory); }
-.server-card-dismiss {
-  display: block;
-  margin: 14px auto 0;
+
+.sc--dim {
+  --surface: #1b1214;
+  --text-strong: #e9dcd8;
+  --text-aa: #a8999a;
+  --border-light: #3a2c2f;
+  --brand-text: #ff9a9a;
+  --sc-pick: #3a1c20;
+  --sc-line: #3a2c2f;
+  --sc-btn: #241a1c;
+}
+
+.sc-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -8px 6px 0;
+}
+
+.sc-for {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-aa);
+}
+
+.sc-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
   background: none;
-  border: none;
-  color: var(--text-faint);
-  text-decoration: underline;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--brand-text);
   cursor: pointer;
-  min-height: 44px;
+}
+
+.sc-icon:focus-visible,
+.sc button:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: 2px;
+}
+
+.sc-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 10px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 99px;
+  background: var(--sc-line);
+  color: var(--text-strong);
+}
+
+.sc-type i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.sc .sc-producer {
+  font-size: 28px;
+  line-height: 1.1;
+  margin: 0;
+  font-weight: 800;
+  text-align: left;
+  color: var(--brand-text);
+  overflow-wrap: break-word;
+}
+
+.sc-line {
+  font-size: 19px;
+  line-height: 1.25;
+  margin: 6px 0 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.sc-meta {
   font-size: 15px;
+  color: var(--text-aa);
+  margin: 4px 0 0;
+}
+
+.sc-label {
+  font-size: 12.5px;
+  color: var(--text-aa);
+  margin: 16px 0 6px;
+}
+
+.sc-label--first {
+  margin-top: 0;
+}
+
+.sc-qty {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sc-qty button {
+  font: inherit;
+  min-height: 52px;
+  border-radius: 12px;
+  border: 2px solid var(--border-light);
+  background: var(--sc-btn);
+  color: var(--text-strong);
+  cursor: pointer;
+  padding: 4px;
+}
+
+.sc-qty button b {
+  display: block;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.sc-qty button span {
+  font-size: 12.5px;
+  color: var(--text-aa);
+}
+
+.sc-qty button[aria-pressed="true"] {
+  border-color: var(--brand-text);
+  background: var(--sc-pick);
+}
+
+.sc-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 12px;
+  font-size: 15px;
+}
+
+.sc-total b {
+  font-size: 26px;
+}
+
+.sc-total--one {
+  margin-top: 14px;
+  border: 2px solid var(--brand-text);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--sc-pick);
+}
+
+.sc-section {
+  border-top: 1px solid var(--sc-line);
+  margin-top: 14px;
+  padding-top: 10px;
+}
+
+.sc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.sc-row b {
+  display: block;
+  font-size: 15px;
+  overflow-wrap: break-word;
+}
+
+.sc-row span {
+  font-size: 13px;
+  color: var(--text-aa);
+}
+
+.sc-row-side {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-strong);
+}
+
+.sc-row .sc-pct--green { color: #2e7d32; }
+.sc-row .sc-pct--yellow { color: #8a6500; }
+.sc-row .sc-pct--red { color: #c62828; }
+.sc--dim .sc-row .sc-pct--green { color: #7cc47f; }
+.sc--dim .sc-row .sc-pct--yellow { color: #ffc94d; }
+.sc--dim .sc-row .sc-pct--red { color: #ff8a8a; }
+
+.sc-pct i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+
+.sc-none {
+  font-size: 13.5px;
+  color: var(--text-aa);
+  margin: 2px 0 0;
+}
+
+.sc-budget {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 12px;
+}
+
+.sc-flavors {
+  margin-top: 12px;
+}
+
+.sc-ask {
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  border-radius: 99px;
+  border: 1.5px solid var(--brand-text);
+  background: transparent;
+  color: var(--brand-text);
+  cursor: pointer;
+}
+
+/* The bright card keeps light chips even when the site is in dark mode. */
+.sc:not(.sc--dim) .match-flavor--yours {
+  background: #e3f3e8;
+  color: #1d6b3f;
+}
+
+/* Green flavour chips stay readable on the dimmed card in light site mode. */
+.sc--dim .match-flavor--yours {
+  background: #16301f;
+  border-color: #2c5a3a;
+  color: #86d9a6;
+}
+
+.sc--dim .taste-range-gap { background: #b8782a; }
+
+/* Phone turned sideways to show the server: just the wine and the order. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sc-overlay { padding: 8px; }
+  .sc { max-width: 640px; padding: 10px 18px 14px; }
+  .sc:not(.sc--asking) .sc-type,
+  .sc:not(.sc--asking) .sc-meta,
+  .sc:not(.sc--asking) .sc-backup,
+  .sc:not(.sc--asking) .sc-ask,
+  .sc:not(.sc--asking) .sc-label { display: none; }
+  .sc .sc-producer { font-size: 32px; }
+  .sc-qty button { min-height: 44px; }
 }

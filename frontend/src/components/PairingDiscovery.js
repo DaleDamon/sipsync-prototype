@@ -3,6 +3,8 @@ import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
 import ServerCard from './ServerCard';
+import WineMatchCard from './WineMatchCard';
+import { breakAtSlashes } from '../utils/wineDisplay';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
@@ -83,9 +85,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
 
   // Timestamp state
   const [lastUpdated, setLastUpdated] = useState(null);
-  // Phase 1 item 1: the selected restaurant's full wine list (public
-  // endpoint), used only to place a wine's price in context on its list.
-  const [restaurantWines, setRestaurantWines] = useState([]);
+  // Matches after the top 8, used only for the Server Card's backup pick.
+  const [moreMatches, setMoreMatches] = useState([]);
+  // Wines saved this session, so the heart stays filled.
+  const [savedWineIds, setSavedWineIds] = useState(new Set());
+  // After the Server Card closes, its result card asks "Did you get it?"
+  const [servedWine, setServedWine] = useState(null); // { wineId, wineName }
   // Phase 1 item 1: one-time three-step tour for first-time users.
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [tourStep, setTourStep] = useState(0);
@@ -175,96 +180,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     </div>
   );
 
-  // "Why it matched": built from the same wine-vs-preference comparison
-  // the match dots already show — exact matches named in plain words,
-  // otherwise the closest attribute. Presentation only; no stored text.
-  const whyItMatched = (wine) => {
-    const matched = [];
-    const close = [];
-    TASTE_SCALES.forEach((scale) => {
-      const wPos = SCALE_POSITIONS[wine[scale.wineKey]];
-      const pPos = SCALE_POSITIONS[preferences[scale.key]];
-      if (wPos === undefined || pPos === undefined) return;
-      if (wPos === pPos) matched.push(scale.words[wine[scale.wineKey]]);
-      else if (Math.abs(wPos - pPos) === 1) close.push(scale.key === 'bodyWeight' ? 'body' : scale.key);
-    });
-    if (matched.length > 0) {
-      return `Right in your zone — ${matched.slice(0, 3).join(', ')}, the way you set your taste.`;
-    }
-    if (close.length > 0) {
-      return `A close match — the ${close[0]} leans a little different from your usual.`;
-    }
-    return null;
-  };
-
-  // "Value on this list": where this wine's price falls among the same
-  // type of wine at this restaurant. Needs a real comparison set — at
-  // least 9 priced wines of that type — or it stays silent.
-  const valueHint = (wine) => {
-    const priceOf = (w) => (w.price > 0 ? w.price : w.glassPrice > 0 ? w.glassPrice : null);
-    const mine = priceOf(wine);
-    if (mine === null || !wine.type || restaurantWines.length === 0) return null;
-    const peers = restaurantWines
-      .filter((w) => w.type === wine.type)
-      .map(priceOf)
-      .filter((price) => price !== null)
-      .sort((a, b) => a - b);
-    if (peers.length < 9) return null;
-    const below = peers.filter((price) => price < mine).length;
-    const third = Math.floor(peers.length / 3);
-    if (below < third) return `Among the most affordable ${wine.type} wines on this list`;
-    if (below >= peers.length - third) return `One of the pricier ${wine.type} wines on this list`;
-    return `Mid-priced for a ${wine.type} wine on this list`;
-  };
-
-  // Helper function to get color based on match percentage
-  const getMatchColor = (matchScore) => {
-    const percentage = matchScore * 100;
-    if (percentage > 87) return '#4CAF50'; // Green
-    if (percentage >= 70) return '#FFC107'; // Yellow
-    return '#FF6B6B'; // Red
-  };
-
-  // Circular progress indicator component
-  const CircularProgress = ({ percentage }) => {
-    const radius = 30;
-    const circumference = 2 * Math.PI * radius;
-    const strokeDashoffset = circumference - (percentage / 100) * circumference;
-    const color = getMatchColor(percentage / 100);
-
-    return (
-      <svg width="70" height="70" viewBox="0 0 70 70" className="match-score-circle">
-        {/* Background circle */}
-        <circle cx="35" cy="35" r={radius} fill="none" stroke="#e0e0e0" strokeWidth="5" />
-        {/* Progress circle */}
-        <circle
-          cx="35"
-          cy="35"
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="5"
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          strokeLinecap="round"
-          style={{ transition: 'stroke-dashoffset 0.3s ease' }}
-        />
-        {/* Text */}
-        <text
-          x="35"
-          y="40"
-          textAnchor="middle"
-          fontSize="18"
-          fontWeight="bold"
-          fill={color}
-          className="match-percentage-text"
-        >
-          {Math.round(percentage)}%
-        </text>
-      </svg>
-    );
-  };
-
   // Phase 1 item 4: capture Chrome/Android's install prompt when the
   // browser offers it, and never show the tip once the app is installed.
   useEffect(() => {
@@ -312,6 +227,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     // Only search if restaurant is selected
     if (!selectedRestaurant) {
       setMatches([]);
+      setMoreMatches([]);
       setError('');
       return;
     }
@@ -338,20 +254,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferences, selectedRestaurant]);
-
-  // Phase 1 item 1: load the restaurant's full list for value context.
-  useEffect(() => {
-    if (!selectedRestaurant) {
-      setRestaurantWines([]);
-      return;
-    }
-    let cancelled = false;
-    fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (!cancelled && data) setRestaurantWines(data.wines || []); })
-      .catch(() => { if (!cancelled) setRestaurantWines([]); });
-    return () => { cancelled = true; };
-  }, [selectedRestaurant]);
 
   // Fetch wine list last updated timestamp when restaurant is selected
   useEffect(() => {
@@ -423,6 +325,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
   const handleReset = () => {
     setPreferences(defaultPreferences);
     setMatches([]);
+    setMoreMatches([]);
     setError('');
     setActiveProfileName(null);
     if (hasQuiz) setShowQuizBanner(true);
@@ -849,6 +752,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           });
         }
         setMatches(data.matches || []);
+        setMoreMatches(data.moreMatches || []);
         if (data.matches.length === 0) {
           setError('No wines match your current preferences. Try loosening your filters — expand your price range, remove a flavor note, or adjust a slider.');
         } else {
@@ -919,6 +823,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
           }
           localStorage.setItem('sipsync_has_saved_wine', '1');
         }
+        setSavedWineIds(prev => new Set([...prev, wine.wineId]));
         setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
         setTimeout(() => setConfirmationModal(null), 4000);
       } else {
@@ -963,20 +868,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
     }
   };
 
-  // Phase 1 item 2: open the server card for a wine.
-  const openServerCard = (wine, restaurantName) => {
+  // Phase 1 item 2: open the server card for a wine. backupPool is the
+  // list of other matches the card may offer as "If it's out"; search
+  // results have no match scores, so they pass none.
+  const openServerCard = (wine, restaurantName, backupPool = null) => {
     setServerWine({
-      wine: {
-        displayName: getWineDisplayName(wine),
-        year: wine.year || '',
-        producer: wine.producer || '',
-        varietal: wine.varietal || '',
-        type: wine.type || '',
-        region: wine.region || '',
-        price: wine.price || 0,
-        glassPrice: wine.glassPrice || 0,
-      },
+      wine: { ...wine, displayName: getWineDisplayName(wine) },
       restaurantName: restaurantName || '',
+      backupPool,
     });
   };
 
@@ -1000,7 +899,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         >
           ⚑ Report issue
         </button>
-        {isOpen && (
+        {isOpen && renderFlagForm(wine, restaurantId, restaurantName)}
+      </>
+    );
+  };
+
+  // The Report an issue form, shared by search cards and match cards.
+  const renderFlagForm = (wine, restaurantId, restaurantName) => (
           <div className="flag-form">
             <p className="flag-form-title">What's the issue?</p>
             <div className="flag-form-options">
@@ -1044,9 +949,18 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
               </button>
             </div>
           </div>
-        )}
-      </>
-    );
+  );
+
+  const toggleFlag = (wine) => {
+    setFlaggingWineId(flaggingWineId === wine.wineId ? null : wine.wineId);
+    setFlagType('');
+    setFlagNote('');
+  };
+
+  const answerServed = (helpful) => {
+    if (!servedWine) return;
+    trackEvent('server_card_helpful', { helpful, wineName: servedWine.wineName });
+    setServedWine(null);
   };
 
   const wineTypes = ['red', 'white', 'rosé', 'sparkling', 'dessert'];
@@ -1102,8 +1016,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                 >
                   <div className="wine-header">
                     <h4>
-                      {wine.year && `${wine.year} `}
-                      {wine.producer} {wine.varietal}
+                      {breakAtSlashes(`${wine.year ? `${wine.year} ` : ''}${wine.producer || ''} ${wine.varietal || ''}`)}
                       {wine.flagCount >= 3 && <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>}
                     </h4>
                   </div>
@@ -1849,73 +1762,30 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
             {loading && <p className="loading-indicator">Searching...</p>}
             {matches.length > 0 ? (
           <div className={`wine-list${loading ? ' results-loading' : ''}`}>
-            {matches.map((wine) => (
-              <div key={wine.wineId} className="wine-card">
-                <div className="wine-header">
-                  <h4>
-                    {wine.year && `${wine.year} `}
-                    {wine.producer} {wine.varietal}
-                    {wine.flagCount >= 3 && <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>}
-                  </h4>
-                  <CircularProgress percentage={wine.matchScore * 100} />
-                </div>
-                {wine.region && (
-                  <p className="wine-region">
-                    <span className="region-icon">📍</span>
-                    {wine.region}
-                  </p>
-                )}
-                <p className="wine-type">{wine.type}</p>
-                {preferences.btgOnly && wine.glassPrice ? (
-                  <>
-                    <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
-                    {wine.price > 0 && (
-                      <div className="btg-banner">🍾 Bottle: ${wine.price}</div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {wine.price > 0 ? (
-                      <p className="wine-price">${wine.price} <span className="price-unit">/ bottle</span></p>
-                    ) : wine.glassPrice ? (
-                      <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
-                    ) : null}
-                    {wine.price > 0 && wine.glassPrice > 0 && (
-                      <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
-                    )}
-                  </>
-                )}
-                {renderTasteScales(wine)}
-                {wine.flavorProfile && wine.flavorProfile.length > 0 && (
-                  <div className="flavor-list">
-                    {wine.flavorProfile.map((flavor) => (
-                      <span key={flavor} className="flavor-badge">
-                        {flavor}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {whyItMatched(wine) && (
-                  <p className="why-matched"><strong>Why it matched:</strong> {whyItMatched(wine)}</p>
-                )}
-                {valueHint(wine) && (
-                  <p className="value-hint">🏷️ {valueHint(wine)}</p>
-                )}
-                <button
-                  className="save-pairing-btn"
-                  onClick={() => savePairing(wine)}
-                >
-                  ♥ Save this Wine
-                </button>
-                <button
-                  className="server-card-btn-open"
-                  onClick={() => openServerCard(wine, restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '')}
-                >
-                  🍷 Show the server
-                </button>
-                {renderFlagUI(wine, selectedRestaurant, restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '')}
-              </div>
-            ))}
+            {matches.map((wine) => {
+              const restaurantName = restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '';
+              return (
+                <WineMatchCard
+                  key={wine.wineId}
+                  wine={wine}
+                  preferences={preferences}
+                  saved={savedWineIds.has(wine.wineId)}
+                  onSave={() => savePairing(wine)}
+                  onShowServer={() => openServerCard(wine, restaurantName, [...matches, ...moreMatches])}
+                  flagged={flaggedWineIds.has(wine.wineId)}
+                  flagOpen={flaggingWineId === wine.wineId}
+                  onToggleFlag={() => toggleFlag(wine)}
+                  flagForm={renderFlagForm(wine, selectedRestaurant, restaurantName)}
+                  followUp={servedWine && servedWine.wineId === wine.wineId ? (
+                    <div className="match-card-followup">
+                      <span>Did you get it?</span>
+                      <button type="button" onClick={() => answerServed(true)}>Yes</button>
+                      <button type="button" onClick={() => answerServed(false)}>Changed my mind</button>
+                    </div>
+                  ) : null}
+                />
+              );
+            })}
           </div>
         ) : (
           <p className="empty-state">
@@ -1936,8 +1806,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
         <ServerCard
           wine={serverWine.wine}
           restaurantName={serverWine.restaurantName}
+          preferences={preferences}
+          backupPool={serverWine.backupPool}
           userId={user?.userId}
-          onClose={() => setServerWine(null)}
+          onClose={() => {
+            if (serverWine.backupPool) {
+              setServedWine({ wineId: serverWine.wine.wineId, wineName: serverWine.wine.displayName || '' });
+            }
+            setServerWine(null);
+          }}
         />
       )}
 
