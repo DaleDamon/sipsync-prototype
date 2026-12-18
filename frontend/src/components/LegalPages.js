@@ -52,7 +52,7 @@ export function PrivacyPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Privacy Policy</h2>
-      <p className="legal-updated">Last updated December 17, 2026</p>
+      <p className="legal-updated">Last updated December 18, 2026</p>
 
       <h3>What we collect</h3>
       <p>
@@ -65,6 +65,14 @@ export function PrivacyPage({ onBack }) {
       <p>
         To run SipSync and personalize your matches. We don't sell your personal
         information, and we don't share it with restaurants or advertisers.
+      </p>
+
+      <h3>Table Mode</h3>
+      <p>
+        When you start or join a table, the table session holds the display name you
+        choose and the taste preferences you submit, and shares them with the other
+        people at that table so the group can pick one bottle together. Table
+        sessions expire within a few hours and are then deleted.
       </p>
 
       <h3>Location</h3>

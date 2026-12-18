@@ -1,0 +1,524 @@
+/* Table Mode (Phase 2) — screens, lanes, and the table visual.
+   All colors come from the PR #62 tokens in index.css, so light and
+   dark themes both work without a second palette here. */
+
+.table-mode {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 4px 40px;
+}
+
+.tm-back {
+  background: none;
+  border: none;
+  color: var(--brand-text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.tm-title {
+  color: var(--text-deep);
+  margin: 6px 0 8px;
+  font-size: 24px;
+}
+
+.tm-note {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 8px 0;
+}
+
+.tm-center { text-align: center; }
+
+.tm-error {
+  color: var(--danger);
+  font-size: 14px;
+  margin: 10px 0;
+}
+
+.tm-field { margin: 14px 0; }
+
+.tm-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.tm-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tm-input-short { width: 130px; }
+
+.tm-code-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tm-code-input {
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  font-weight: 700;
+  max-width: 170px;
+}
+
+.tm-primary {
+  background: var(--brand-deep);
+  color: var(--on-accent-ivory);
+  border: none;
+  border-radius: 8px;
+  padding: 12px 20px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.tm-primary:disabled { opacity: 0.55; cursor: default; }
+
+.tm-secondary {
+  background: var(--surface);
+  color: var(--brand-text);
+  border: 1.5px solid var(--brand);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tm-secondary:disabled { opacity: 0.55; cursor: default; }
+
+.tm-danger {
+  background: none;
+  color: var(--danger);
+  border: 1.5px solid var(--danger-border);
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tm-danger:disabled { opacity: 0.55; cursor: default; }
+
+.tm-link {
+  background: none;
+  border: none;
+  color: var(--brand-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  text-decoration: underline;
+}
+
+.tm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tm-chip {
+  background: var(--surface);
+  color: var(--brand-text);
+  border: 1.5px solid var(--brand);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tm-chip.selected {
+  background: var(--brand);
+  color: var(--on-accent);
+}
+
+.tm-quickpick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tm-quickpick-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-quickpick-card.selected {
+  border-color: var(--brand);
+  background: var(--tint-rose);
+}
+
+.tm-quickpick-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tm-quickpick-type {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* --- Table header --- */
+
+.tm-table-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tm-code-display {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin: 2px 0 0;
+}
+
+.tm-code-display strong {
+  color: var(--text-strong);
+  letter-spacing: 2px;
+}
+
+/* --- The table visual --- */
+
+.table-visual {
+  position: relative;
+  width: min(340px, 88vw);
+  aspect-ratio: 1;
+  margin: 14px auto 4px;
+}
+
+.table-visual-table {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tv-tabletop { fill: var(--brand-deep); }
+.tv-rim { fill: none; stroke: var(--gold); stroke-width: 1.4; }
+.tv-inner-ring { fill: none; stroke: var(--gold); stroke-width: 0.5; opacity: 0.55; }
+.tv-glass path, .tv-glass line {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.tv-glass .tv-wine {
+  fill: var(--gold);
+  stroke: none;
+  opacity: 0.75;
+}
+
+.table-seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 64px;
+  pointer-events: none;
+}
+
+.seat-circle {
+  position: relative;
+  overflow: hidden;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.table-seat.filled .seat-circle {
+  background: radial-gradient(circle at 35% 30%, var(--brand-hover), var(--brand-deep));
+  border: 2px solid var(--gold);
+  color: var(--on-accent-ivory);
+}
+
+.table-seat.filled .seat-circle.host {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--gold);
+}
+
+.table-seat.empty .seat-circle {
+  background: var(--surface-faint);
+  border: 1.5px dashed var(--border-strong);
+}
+
+.seat-glass {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--text-ghost);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.seat-initials {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  position: relative;
+  z-index: 1;
+}
+
+.seat-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--gold) 0%, rgba(255, 255, 255, 0) 85%);
+  opacity: 0;
+  transform-origin: bottom;
+  pointer-events: none;
+}
+
+.seat-name {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.1;
+  color: var(--text-muted);
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-visual-more {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Join animation: a seat pours in — quick scale settle, a wine-fill
+   rising inside the seat, initials fading in just after. Under a
+   second, seats only, never on poll refreshes. */
+@keyframes tm-seat-pop {
+  0% { transform: scale(0.55); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tm-seat-pour {
+  0% { opacity: 0.55; transform: scaleY(0); }
+  70% { opacity: 0.4; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(1); }
+}
+
+@keyframes tm-seat-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.table-seat.seat-enter .seat-circle { animation: tm-seat-pop 0.45s ease-out; }
+.table-seat.seat-enter .seat-fill { animation: tm-seat-pour 0.85s ease-out; }
+.table-seat.seat-enter .seat-initials { animation: tm-seat-in 0.5s ease-out 0.2s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .table-seat.seat-enter .seat-circle,
+  .table-seat.seat-enter .seat-fill,
+  .table-seat.seat-enter .seat-initials {
+    animation: none;
+  }
+}
+
+/* --- Lanes --- */
+
+.tm-pick-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: var(--gold-bg);
+  border: 1px solid var(--gold-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.tm-lane { margin: 18px 0; }
+
+.tm-lane h3 {
+  color: var(--text-deep);
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
+.tm-wine {
+  position: relative;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+
+.tm-wine.is-pick { border-color: var(--gold); }
+.tm-wine.is-pick .tm-wine-main { padding-right: 108px; }
+
+.tm-wine-main {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.tm-wine-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.tm-wine-meta {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.tm-wine-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.tm-score-chip {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold-text-deep);
+  background: var(--gold-tint);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.tm-pick-tag {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-text);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+/* --- My tastes / host / footer --- */
+
+.tm-my-tastes {
+  border-top: 1px solid var(--border-faint);
+  margin-top: 18px;
+  padding-top: 10px;
+}
+
+.tm-host-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.tm-host-row .tm-label { margin-bottom: 0; }
+
+.tm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tm-actions .tm-primary { width: auto; margin-top: 0; flex: 1; }
+
+.tm-footer-actions { justify-content: flex-end; margin-top: 22px; }
+
+.tm-end-pick {
+  border: 1px solid var(--gold-border);
+  background: var(--gold-bg);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+}
+
+.tm-end-wine {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-strong);
+  margin: 4px 0;
+}
+
+/* Entry row on Find Wines */
+.table-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 2px;
+  flex-wrap: wrap;
+}
+
+.table-entry-btn {
+  background: var(--brand-deep);
+  color: var(--on-accent-ivory);
+  border: none;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.table-join-link {
+  background: none;
+  border: none;
+  color: var(--brand-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 4px 0;
+}
+
+.table-rejoin-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: var(--gold-bg);
+  border: 1px solid var(--gold-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 14px;
+  color: var(--text);
+}

@@ -55,6 +55,12 @@ const destinationForPath = (pathname) => {
   if (pathParts[1] === 'quiz') {
     return { quiz: true };
   }
+  // Phase 2 Table Mode: a table-join link. Tables stay behind the
+  // phone gate (no signed-out slice) — the destination is held across
+  // sign-in like the others.
+  if (pathParts[1] === 'table' && pathParts[2]) {
+    return { tableCode: pathParts[2].toUpperCase() };
+  }
   const screen = screenForPath(pathname);
   return screen ? { screen } : null;
 };
@@ -72,6 +78,11 @@ function App() {
   const [focusUnrated, setFocusUnrated] = useState(false);
   // Where a signed-out visitor's link was headed, kept across sign-in.
   const [pendingDestination, setPendingDestination] = useState(null);
+  // Phase 2 Table Mode: a join code waiting to open the table screen,
+  // and a flag that keeps the quiz-prompt modal from ambushing a guest
+  // who signed in to join a table (Dec 2 audit: required, not polish).
+  const [pendingTableCode, setPendingTableCode] = useState(null);
+  const tableDestinationRef = useRef(false);
   // Phase 1 item 5 (thin H9 slice): shared-link state for signed-out
   // visitors. Only ever set from a /restaurant/<id> or /quiz address —
   // a cold visit to / leaves all of these unset and hits the phone gate.
@@ -117,12 +128,19 @@ function App() {
       // Log session start
       logSession(userId);
 
+      // Open the screen (or restaurant) the URL names
+      const destination = destinationForPath(window.location.pathname);
+      // A table join suppresses the quiz prompt — set the flag before
+      // the preferences check below can raise it.
+      if (destination?.tableCode) tableDestinationRef.current = true;
+
       // Check if user has preferences
       checkUserPreferences(userId);
 
-      // Open the screen (or restaurant) the URL names
-      const destination = destinationForPath(window.location.pathname);
-      if (destination?.quiz) {
+      if (destination?.tableCode) {
+        setPendingTableCode(destination.tableCode);
+        setCurrentScreen('discovery');
+      } else if (destination?.quiz) {
         setCurrentScreen('discovery');
         setShowQuiz(true);
       } else if (destination?.restaurantId) {
@@ -180,7 +198,11 @@ function App() {
       }
       const destination = destinationForPath(window.location.pathname);
       setShowQuiz(false);
-      if (destination?.restaurantId) {
+      if (destination?.tableCode) {
+        tableDestinationRef.current = true;
+        setPendingTableCode(destination.tableCode);
+        setCurrentScreen('discovery');
+      } else if (destination?.restaurantId) {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
         window.history.replaceState({}, document.title, '/find');
@@ -210,8 +232,11 @@ function App() {
         if (!userData.savedPreferences || userData.savedPreferences.length === 0) {
           setUserHasPreferences(false);
           // Batch 1 item 5: a remembered "Skip for Now" keeps the invite
-          // from re-popping on every launch.
-          if (localStorage.getItem(`sipsync_quiz_prompt_skipped_${userId}`) !== 'true') {
+          // from re-popping on every launch. Phase 2: a table-join
+          // destination also suppresses it — a guest who signed in to
+          // join a table goes to the table, not into a quiz ambush.
+          if (!tableDestinationRef.current
+            && localStorage.getItem(`sipsync_quiz_prompt_skipped_${userId}`) !== 'true') {
             setShowQuizPrompt(true);
           }
         } else {
@@ -231,9 +256,15 @@ function App() {
     if (userData.isPortalAdmin) localStorage.setItem('sipsyncIsPortalAdmin', 'true');
     else localStorage.removeItem('sipsyncIsPortalAdmin');
     logSession(userData.userId);
+    // A table join suppresses the quiz prompt — set the flag before
+    // the preferences check below can raise it.
+    if (pendingDestination?.tableCode) tableDestinationRef.current = true;
     checkUserPreferences(userData.userId);
     // Land on the destination a signed-out link was headed to, if any.
-    if (pendingDestination?.restaurantId) {
+    if (pendingDestination?.tableCode) {
+      setPendingTableCode(pendingDestination.tableCode);
+      setCurrentScreen('discovery');
+    } else if (pendingDestination?.restaurantId) {
       setPreSelectedRestaurant(pendingDestination.restaurantId);
       setCurrentScreen('discovery');
       // Same cleanup as a signed-in restaurant link: the address does
@@ -423,7 +454,13 @@ function App() {
         ) : showQuiz ? (
           <WineQuiz user={user} onComplete={handleQuizComplete} onProgressChange={handleQuizProgress} />
         ) : currentScreen === 'discovery' ? (
-          <PairingDiscovery user={user} preSelectedRestaurant={preSelectedRestaurant} onStartQuiz={() => setShowQuiz(true)} />
+          <PairingDiscovery
+            user={user}
+            preSelectedRestaurant={preSelectedRestaurant}
+            onStartQuiz={() => setShowQuiz(true)}
+            tableJoinCode={pendingTableCode}
+            onTableJoinHandled={() => setPendingTableCode(null)}
+          />
         ) : currentScreen === 'map' ? (
           <RestaurantMap onRestaurantSelect={handleMapRestaurantSelect} />
         ) : currentScreen === 'profile' ? (
