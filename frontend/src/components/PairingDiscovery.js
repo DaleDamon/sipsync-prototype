@@ -236,37 +236,71 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tableJoinCode]);
 
-  // Phase 2 Table Mode: if this device is seated at a table that is
-  // still open, offer the way back in — the table itself lives in
-  // TableMode, keyed by the stored credentials.
+  // Phase 2 Table Mode: if this account is seated at a table that is
+  // still open, offer the way back in. The stored credentials on this
+  // device are the fast path; the server is the source of truth — a
+  // sign-out/sign-in cycle drops the stored seat, and /tables/mine
+  // plus /resume recover the account's real seat with fresh
+  // credentials for the same participant.
   useEffect(() => {
     if (tableBannerCheckedRef.current) return;
     tableBannerCheckedRef.current = true;
     let stored = null;
     try { stored = JSON.parse(localStorage.getItem('sipsync_table') || 'null'); } catch (e) { /* ignore */ }
-    if (!stored || !stored.code || !stored.participantId || !stored.secret) return;
     // The stored seat belongs to the account that earned it. Table
     // credentials live on the device, so on a shared phone another
     // account can be signed in now — the banner must not offer (or
     // act on) someone else's seat. Foreign creds are left in place
     // for their owner; they are simply not this account's to use.
-    if ((stored.userId || null) !== (user?.userId || null)) return;
-    fetch(`${API_URL}/tables/${stored.code}`, {
-      headers: {
-        'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
-        'X-Table-Participant': stored.participantId,
-        'X-Table-Secret': stored.secret,
-      },
+    if (stored && stored.code && stored.participantId && stored.secret
+        && (stored.userId || null) === (user?.userId || null)) {
+      fetch(`${API_URL}/tables/${stored.code}`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
+          'X-Table-Participant': stored.participantId,
+          'X-Table-Secret': stored.secret,
+        },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.status === 'open') {
+            setTableBanner({ creds: stored, restaurantName: data.restaurantName || '' });
+          } else {
+            localStorage.removeItem('sipsync_table');
+          }
+        })
+        .catch(() => { /* leave the stored table alone on a network error */ });
+      return;
+    }
+    // No usable seat stored on this device — ask the server whether
+    // this account is at an open table, and recover its credentials.
+    if (!user?.userId) return;
+    const token = localStorage.getItem('sipsyncToken');
+    if (!token) return;
+    fetch(`${API_URL}/tables/mine`, {
+      headers: { 'Authorization': `Bearer ${token}` },
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && data.status === 'open') {
-          setTableBanner({ creds: stored, restaurantName: data.restaurantName || '' });
-        } else {
-          localStorage.removeItem('sipsync_table');
-        }
+      .then((mine) => {
+        if (!mine || !mine.table) return null;
+        return fetch(`${API_URL}/tables/${mine.table.code}/resume`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!data || !data.participantId || !data.secret) return;
+            const creds = {
+              code: mine.table.code,
+              participantId: data.participantId,
+              secret: data.secret,
+              userId: user.userId,
+            };
+            try { localStorage.setItem('sipsync_table', JSON.stringify(creds)); } catch (e) { /* ignore */ }
+            setTableBanner({ creds, restaurantName: mine.table.restaurantName || '' });
+          });
       })
-      .catch(() => { /* leave the stored table alone on a network error */ });
+      .catch(() => { /* no banner on a network error */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -30,6 +30,29 @@ const sessionsRef = () => db.collection('tableSessions');
 const sessionRef = (code) => sessionsRef().doc(code);
 const participantsRef = (code) => sessionRef(code).collection('participants');
 
+// "My active table" pointer: one doc per signed-in user naming the
+// table they most recently created or joined. localStorage credentials
+// are a device cache; this pointer is what lets a signed-in user
+// recover their seat from the server after a sign-out/sign-in cycle
+// or on a new device. It is written at create/join/resume, cleared at
+// leave/close, and validated (self-healed) on every /mine read.
+const userTableRef = (userId) => db.collection('userTables').doc(String(userId));
+
+async function setUserTablePointer(userId, entry) {
+  if (!userId) return;
+  try {
+    await userTableRef(userId).set({ ...entry, updatedAt: Date.now() });
+  } catch (e) { /* recovery aid only — never fail the request over it */ }
+}
+
+async function clearUserTablePointer(userId, code) {
+  if (!userId) return;
+  try {
+    const doc = await userTableRef(userId).get();
+    if (doc.exists && doc.data().code === code) await userTableRef(userId).delete();
+  } catch (e) { /* a stale pointer self-heals on the next /mine read */ }
+}
+
 function generateCode() {
   let code = '';
   const bytes = crypto.randomBytes(6);
@@ -121,6 +144,17 @@ async function loadParticipants(code) {
   return out;
 }
 
+// The participant seat a signed-in account already holds at a table,
+// if any. A userId owns at most one seat per table — join and resume
+// both key off this lookup so a seat is resumed, never duplicated.
+async function findParticipantByUserId(code, userId) {
+  if (!userId) return null;
+  const snap = await participantsRef(code).where('userId', '==', userId).limit(1).get();
+  if (snap.empty) return null;
+  const doc = snap.docs[0];
+  return { participantId: doc.id, ...doc.data() };
+}
+
 // Resolve the caller to a participant: participant headers first, then a
 // user JWT matched against participant userIds (the host's fallback).
 async function resolveParticipant(req, code) {
@@ -139,11 +173,8 @@ async function resolveParticipant(req, code) {
       const jwt = require('jsonwebtoken');
       const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
       if (decoded && decoded.userId) {
-        const snap = await participantsRef(code).where('userId', '==', decoded.userId).limit(1).get();
-        if (!snap.empty) {
-          const doc = snap.docs[0];
-          return { participantId: doc.id, ...doc.data() };
-        }
+        const found = await findParticipantByUserId(code, decoded.userId);
+        if (found) return found;
       }
     } catch (e) { /* fall through to null */ }
   }
@@ -329,11 +360,76 @@ router.post('/', userAuth, createLimiter, async (req, res) => {
       dealBreakers: sanitizeDealBreakers(host?.dealBreakers),
       source: host?.source === 'quickpick' || host?.source === 'none' ? host.source : 'profile',
     });
+    await setUserTablePointer(req.user.userId, {
+      code, participantId: hostRef.id, isHost: true, restaurantId, restaurantName,
+    });
 
     res.json({ code, participantId: hostRef.id, secret, expiresAt: session.expiresAt });
   } catch (error) {
     console.error('Error creating table:', error);
     res.status(500).json({ error: 'Failed to create table' });
+  }
+});
+
+// GET /api/tables/mine — the signed-in caller's active table, if any.
+// Server-side source of truth for "am I at a table": the userTables
+// pointer, validated against the live session and the caller's own
+// participant record on every read; a stale pointer is deleted
+// (self-healed) and reported as no table. Registered before /:code so
+// "mine" is never captured as a table code.
+router.get('/mine', userAuth, async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const doc = await userTableRef(userId).get();
+    if (!doc.exists) return res.json({ table: null });
+    const pointer = doc.data();
+    const session = pointer.code ? await loadSession(pointer.code) : null;
+    const participant = session ? await findParticipantByUserId(session.code, userId) : null;
+    if (!session || publicStatus(session) !== 'open' || !participant) {
+      await userTableRef(userId).delete().catch(() => {});
+      return res.json({ table: null });
+    }
+    res.json({
+      table: {
+        code: session.code,
+        participantId: participant.participantId,
+        isHost: !!participant.isHost,
+        restaurantId: session.restaurantId,
+        restaurantName: session.restaurantName || '',
+        expiresAt: session.expiresAt,
+      },
+    });
+  } catch (error) {
+    console.error('Error reading my table:', error);
+    res.status(500).json({ error: 'Failed to read your table' });
+  }
+});
+
+// POST /api/tables/:code/resume — a signed-in participant whose stored
+// credentials are gone (signed out and back in, or a new device)
+// recovers their OWN existing seat: the participant secret rotates and
+// fresh credentials come back for the same participantId. This never
+// creates a seat — a non-participant gets a 403.
+router.post('/:code/resume', userAuth, joinLimiter, async (req, res) => {
+  try {
+    const session = await loadSession(req.params.code.toUpperCase());
+    if (!session) return res.status(404).json({ error: 'Table not found' });
+    if (publicStatus(session) !== 'open') return res.status(410).json({ error: 'This table has ended' });
+    const existing = await findParticipantByUserId(session.code, req.user.userId);
+    if (!existing) return res.status(403).json({ error: 'Not a participant at this table' });
+    const secret = newSecret();
+    await participantsRef(session.code).doc(existing.participantId).update({ secretHash: hashSecret(secret) });
+    await setUserTablePointer(req.user.userId, {
+      code: session.code,
+      participantId: existing.participantId,
+      isHost: !!existing.isHost,
+      restaurantId: session.restaurantId,
+      restaurantName: session.restaurantName || '',
+    });
+    res.json({ participantId: existing.participantId, secret, isHost: !!existing.isHost });
+  } catch (error) {
+    console.error('Error resuming table:', error);
+    res.status(500).json({ error: 'Failed to resume table' });
   }
 });
 
@@ -379,6 +475,36 @@ router.post('/:code/join', joinLimiter, async (req, res) => {
       } catch (e) { /* anonymous participant */ }
     }
 
+    // Idempotent per account: a signed-in caller who already holds a
+    // seat at this table resumes THAT participant — the secret rotates
+    // so the returning client gets working credentials, and any
+    // snapshot fields the form actually submitted are applied. A
+    // second seat is never minted for the same account (the host
+    // re-opening their own join link included).
+    const existing = await findParticipantByUserId(session.code, userId);
+    if (existing) {
+      const secret = newSecret();
+      const update = { secretHash: hashSecret(secret) };
+      if (displayName !== undefined) update.displayName = sanitizeName(displayName);
+      if (preferences !== undefined) update.preferences = sanitizePreferences(preferences);
+      if (dealBreakers !== undefined) update.dealBreakers = sanitizeDealBreakers(dealBreakers);
+      if (source === 'quickpick' || source === 'none' || source === 'profile') update.source = source;
+      await participantsRef(session.code).doc(existing.participantId).update(update);
+      await setUserTablePointer(userId, {
+        code: session.code,
+        participantId: existing.participantId,
+        isHost: !!existing.isHost,
+        restaurantId: session.restaurantId,
+        restaurantName: session.restaurantName || '',
+      });
+      return res.json({
+        participantId: existing.participantId,
+        secret,
+        resumed: true,
+        isHost: !!existing.isHost,
+      });
+    }
+
     const secret = newSecret();
     const ref = participantsRef(session.code).doc();
     await ref.set({
@@ -390,6 +516,13 @@ router.post('/:code/join', joinLimiter, async (req, res) => {
       preferences: sanitizePreferences(preferences),
       dealBreakers: sanitizeDealBreakers(dealBreakers),
       source: source === 'quickpick' || source === 'none' ? source : 'profile',
+    });
+    await setUserTablePointer(userId, {
+      code: session.code,
+      participantId: ref.id,
+      isHost: false,
+      restaurantId: session.restaurantId,
+      restaurantName: session.restaurantName || '',
     });
     res.json({ participantId: ref.id, secret });
   } catch (error) {
@@ -433,6 +566,7 @@ router.patch('/:code/me', requireParticipant, requireOpen, async (req, res) => {
 router.delete('/:code/me', requireParticipant, async (req, res) => {
   try {
     await participantsRef(req.tableSession.code).doc(req.tableParticipant.participantId).delete();
+    await clearUserTablePointer(req.tableParticipant.userId, req.tableSession.code);
     res.json({ message: 'Left table' });
   } catch (error) {
     console.error('Error leaving table:', error);
@@ -482,6 +616,7 @@ router.post('/:code/close', requireParticipant, async (req, res) => {
   try {
     if (!req.tableParticipant.isHost) return res.status(403).json({ error: 'Only the host can end the table' });
     await sessionRef(req.tableSession.code).update({ status: 'closed' });
+    await clearUserTablePointer(req.tableParticipant.userId, req.tableSession.code);
     const participants = await loadParticipants(req.tableSession.code);
     res.json(await sessionPayload({ ...req.tableSession, status: 'closed' }, participants));
   } catch (error) {
