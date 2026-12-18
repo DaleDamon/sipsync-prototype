@@ -1,4 +1,4 @@
-import { wineDetails } from './wineLabels';
+import { wineNameSplit } from './wineLabels';
 
 // Shared presentation helpers for the Find Wines result card and the
 // Server Card. Display only: stored values and the matching math are
@@ -6,12 +6,11 @@ import { wineDetails } from './wineLabels';
 
 // The producer (headline), the wine's own name, and its grapes, each for
 // its own line: "Far Niente" / "Post & Beam" / "Cabernet Sauvignon".
-// Lists store name and grapes together in either order, so wineDetails
+// Lists store name and grapes together in either order, so wineNameSplit
 // pulls them apart. line joins them for one-line spots (backup row).
 export function wineNameParts(wine) {
-  const { producer, name, grapes } = wineDetails(wine);
-  const grapeText = grapes.join(', ');
-  return { producer, name, grapes: grapeText, line: [name, grapeText].filter(Boolean).join(' · ') };
+  const { producer, name, grapes } = wineNameSplit(wine);
+  return { producer, name, grapes, line: [name, grapes].filter(Boolean).join(' · ') };
 }
 
 // "2023 · Paso Robles, California"
