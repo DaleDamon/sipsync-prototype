@@ -127,12 +127,12 @@ const profiles = [
     id: 'fruit-forward-white-devotee',
     name: 'Fruit-Forward White Devotee',
     wineType: 'white',
-    dimensions: { acidity: 45, tannins: 15, body: 45, sweetness: 60, intensity: 45 },
+    dimensions: { acidity: 45, tannins: 15, body: 45, sweetness: 15, intensity: 45 },
     characteristics: {
       acidity: 'medium',
       tannins: 'low',
       bodyWeight: 'medium',
-      sweetness: 'medium',
+      sweetness: 'dry',
       flavorNotes: ['citrus']
     }
   },
