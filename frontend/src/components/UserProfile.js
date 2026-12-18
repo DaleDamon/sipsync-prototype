@@ -827,6 +827,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         <ServerCard
           wine={serverWine.wine}
           restaurantName={serverWine.restaurantName}
+          preferences={savedPreferences}
           userId={user?.userId}
           onClose={() => setServerWine(null)}
         />

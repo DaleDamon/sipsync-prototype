@@ -1,0 +1,270 @@
+/* Find Wines result card, taste ranges and match ring.
+   Colours come from the theme tokens in index.css, so dark mode follows. */
+
+.match-card {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  padding: 14px 16px 13px;
+  /* In a multi-column grid, cards in a row share a height; keep the
+     buttons on the bottom edge so they line up. */
+  display: flex;
+  flex-direction: column;
+}
+
+.match-card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+
+.match-card-id { min-width: 0; }
+
+.match-card-producer {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: break-word;
+}
+
+.match-card-wine {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text-strong);
+  overflow-wrap: break-word;
+}
+
+.match-card-meta {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--text-aa);
+}
+
+.match-card-price {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text-aa);
+}
+
+.match-card-price b {
+  font-size: 18px;
+  color: var(--text-strong);
+}
+
+/* Match ring */
+.match-ring { display: block; flex-shrink: 0; }
+.match-ring-track { stroke: #e6e0dc; }
+.match-ring-text { font-weight: 800; font-family: inherit; }
+.match-ring-text--green { fill: #2e7d32; }
+.match-ring-text--yellow { fill: #8a6100; }
+.match-ring-text--red { fill: #c62828; }
+[data-theme="dark"] .match-ring-track { stroke: #3d2b34; }
+[data-theme="dark"] .match-ring-text--green { fill: #7cc47f; }
+[data-theme="dark"] .match-ring-text--yellow { fill: #ffc94d; }
+[data-theme="dark"] .match-ring-text--red { fill: #ff8a8a; }
+
+/* Taste ranges */
+.taste-ranges {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.taste-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 12.5px;
+  color: var(--text-aa);
+  margin-bottom: 2px;
+}
+
+.taste-key span { display: inline-flex; align-items: center; gap: 5px; }
+.taste-key i { display: inline-block; border-radius: 50%; }
+.taste-key-you { width: 12px; height: 12px; border: 2px solid var(--brand-text); box-sizing: border-box; }
+.taste-key-wine { width: 9px; height: 9px; background: var(--text-strong); }
+.taste-key-off { width: 9px; height: 9px; background: #b45309; }
+
+.taste-range {
+  display: grid;
+  grid-template-columns: 72px 48px minmax(0, 1fr) 46px;
+  gap: 4px;
+  align-items: center;
+  min-height: 20px;
+}
+
+.taste-range-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.taste-range-end {
+  font-size: 12.5px;
+  color: var(--text-aa);
+}
+
+.taste-range-end--low { text-align: right; }
+
+.taste-range-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-light);
+}
+
+.taste-range-track u,
+.taste-range-track i,
+.taste-range-track b {
+  position: absolute;
+  top: 50%;
+}
+
+.taste-range-you {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 2.5px solid var(--brand-text);
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+
+.taste-range-wine {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-strong);
+  transform: translate(-50%, -50%);
+}
+
+.taste-range-wine--off {
+  width: 11px;
+  height: 11px;
+  background: #b45309;
+}
+
+.taste-range-gap {
+  height: 4px;
+  border-radius: 2px;
+  background: #e0a43a;
+  transform: translateY(-50%);
+}
+
+[data-theme="dark"] .taste-key-off,
+[data-theme="dark"] .taste-range-wine--off { background: #f0a050; }
+[data-theme="dark"] .taste-range-gap { background: #b8782a; }
+
+/* Flavour notes: the user's own in green */
+.match-card-flavors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.match-flavor {
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  color: var(--text-aa);
+}
+
+.match-flavor--yours {
+  background: #e3f3e8;
+  border-color: transparent;
+  color: #1d6b3f;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .match-flavor--yours {
+  background: #16301f;
+  color: #86d9a6;
+}
+
+/* Actions */
+.match-card-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.match-card-server {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.match-card-server:hover { background: var(--brand-hover); }
+
+.match-card-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--border-light);
+  background: transparent;
+  color: var(--brand-text);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.match-card-icon--flag {
+  color: var(--text-aa);
+  font-size: 16px;
+}
+
+.match-card-icon--on { background: var(--tint-rose); }
+
+.match-card-server:focus-visible,
+.match-card-icon:focus-visible {
+  outline: 3px solid #d97706;
+  outline-offset: 2px;
+}
+
+.match-card-reported {
+  font-size: 12.5px;
+  color: var(--text-aa);
+  white-space: nowrap;
+}
+
+.match-card .flag-form { margin-top: 12px; }
+
+/* "Did you get it?" after the Server Card closes */
+.match-card-followup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13.5px;
+  color: var(--text-aa);
+}
+
+.match-card-followup button {
+  font: inherit;
+  font-size: 13.5px;
+  min-height: 36px;
+  padding: 0 11px;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+}

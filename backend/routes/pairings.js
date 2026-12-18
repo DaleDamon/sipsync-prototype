@@ -52,6 +52,11 @@ router.post('/find', async (req, res) => {
         getWineDisplayName(a).localeCompare(getWineDisplayName(b))
       );
 
+    // The next matches after the top 8, for the Server Card's "If it's out"
+    // backup (a match within $10 of the chosen wine). Up to 40, without the
+    // score breakdown, so the response stays small.
+    const moreMatches = matchedWines.slice(8, 48)
+      .map(({ scoreBreakdown, ...wine }) => wine);
     matchedWines = matchedWines.slice(0, 8); // Return top 8 matches
     console.log(`[PAIRINGS] restaurant=${restaurantId} matched=${matchedWines.length}`);
 
@@ -60,6 +65,7 @@ router.post('/find', async (req, res) => {
       userPreferences,
       matches: matchedWines,
       totalMatches: matchedWines.length,
+      moreMatches,
     });
   } catch (error) {
     console.error('Error finding pairings:', error);

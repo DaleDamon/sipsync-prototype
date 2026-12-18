@@ -514,9 +514,10 @@
   font-size: 16px;
   flex: 1;
   min-width: 0;
-  /* Names like "(Syrah/Grenache/Mourvèdre/Counoise)" have no spaces to
-     break at; let them wrap instead of widening the card. */
-  overflow-wrap: anywhere;
+  /* Grape lists like "Syrah/Grenache/Mourvèdre" get break points after
+     each slash (breakAtSlashes); break-word is only the last resort, so
+     words are not split mid-way. */
+  overflow-wrap: break-word;
 }
 
 .match-score-circle {

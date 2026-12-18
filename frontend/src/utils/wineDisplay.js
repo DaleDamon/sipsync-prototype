@@ -1,0 +1,85 @@
+// Shared presentation helpers for the Find Wines result card and the
+// Server Card. Display only: stored values and the matching math are
+// unchanged.
+
+// Splits a wine into the producer (headline) and the wine line under it.
+// "Patelin (Syrah/Grenache/Mourvèdre)" becomes "Patelin · Syrah, Grenache,
+// Mourvèdre", so long blends wrap between words instead of mid-word.
+export function wineNameParts(wine) {
+  const producer = (wine.producer || '').trim();
+  const varietal = (wine.varietal || '').trim();
+  if (!producer && !varietal) {
+    return { producer: wine.name || wine.displayName || 'Unnamed wine', line: '' };
+  }
+  const line = varietal
+    .replace(/\s*\(([^)]*)\)/, (m, inner) => ` · ${inner}`)
+    .replace(/\s*\/\s*/g, ', ')
+    .replace(/[()]/g, '')
+    .trim();
+  return { producer: producer || line, line: producer ? line : '' };
+}
+
+// "2023 · Paso Robles, California"
+export function wineMeta(wine) {
+  return [wine.year, wine.region].map((v) => (v || '').toString().trim()).filter(Boolean).join(' · ');
+}
+
+// Lets a one-word name like "(Syrah/Grenache/Mourvèdre)" break after each
+// slash rather than mid-letter.
+export function breakAtSlashes(text) {
+  return (text || '').replace(/\//g, '/\u200B');
+}
+
+// Bottle and glass prices, with the size the user searched for first.
+export function priceParts(wine, glassFirst) {
+  const bottle = wine.price > 0 ? Number(wine.price) : 0;
+  const glass = wine.glassPrice > 0 ? Number(wine.glassPrice) : 0;
+  if (glassFirst && glass) return { main: glass, unit: 'glass', alt: bottle ? `$${bottle} bottle` : '' };
+  if (bottle) return { main: bottle, unit: 'bottle', alt: glass ? `$${glass} glass` : '' };
+  if (glass) return { main: glass, unit: 'glass', alt: '' };
+  return null;
+}
+
+// Match % colours: the thresholds and ring colours the app already uses
+// (green above 87%, yellow 70-87%, red below 70%). The band name lets CSS
+// give the number a darker shade so yellow stays readable on white.
+export function matchBand(percent) {
+  if (percent > 87) return { band: 'green', ring: '#4CAF50' };
+  if (percent >= 70) return { band: 'yellow', ring: '#FFC107' };
+  return { band: 'red', ring: '#FF6B6B' };
+}
+
+// The four taste ranges. prefKey is the preference field, wineKey the
+// wine field; both use the same three-step words.
+export const TASTE_RANGES = [
+  { name: 'Acidity', low: 'Soft', high: 'Zesty', prefKey: 'acidity', wineKey: 'acidity' },
+  { name: 'Tannins', low: 'Smooth', high: 'Grippy', prefKey: 'tannins', wineKey: 'tannins' },
+  { name: 'Body', low: 'Light', high: 'Full', prefKey: 'bodyWeight', wineKey: 'bodyWeight' },
+  { name: 'Sweetness', low: 'Dry', high: 'Sweet', prefKey: 'sweetness', wineKey: 'sweetnessLevel' },
+];
+
+const POSITIONS = { low: 0, light: 0, dry: 0, medium: 1, high: 2, full: 2, sweet: 2 };
+
+export function tastePosition(value) {
+  const pos = POSITIONS[String(value || '').toLowerCase()];
+  return pos === undefined ? null : pos;
+}
+
+const TYPE_LABELS = {
+  red: { label: 'Red wine', swatch: '#8b0000' },
+  white: { label: 'White wine', swatch: '#e2cf8c' },
+  rose: { label: 'Rosé', swatch: '#f0a3b1' },
+  'rosé': { label: 'Rosé', swatch: '#f0a3b1' },
+  sparkling: { label: 'Sparkling', swatch: '#cfdcea' },
+  dessert: { label: 'Dessert wine', swatch: '#c98a2b' },
+};
+
+export function wineTypeLabel(type) {
+  const key = String(type || '').toLowerCase();
+  return TYPE_LABELS[key] || (key ? { label: key.charAt(0).toUpperCase() + key.slice(1), swatch: '#999999' } : null);
+}
+
+export function sameWineType(a, b) {
+  const norm = (t) => (String(t || '').toLowerCase() === 'rosé' ? 'rose' : String(t || '').toLowerCase());
+  return norm(a) === norm(b);
+}
