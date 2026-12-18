@@ -111,6 +111,16 @@
   overflow-wrap: break-word;
 }
 
+.sc-wine-name {
+  font-size: 21px;
+  line-height: 1.2;
+  margin: 6px 0 0;
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+
+.sc-wine-name + .sc-line { margin-top: 2px; font-weight: 500; }
+
 .sc-line {
   font-size: 19px;
   line-height: 1.25;

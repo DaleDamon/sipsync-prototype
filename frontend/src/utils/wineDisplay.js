@@ -1,22 +1,17 @@
+import { wineDetails } from './wineLabels';
+
 // Shared presentation helpers for the Find Wines result card and the
 // Server Card. Display only: stored values and the matching math are
 // unchanged.
 
-// Splits a wine into the producer (headline) and the wine line under it.
-// "Patelin (Syrah/Grenache/Mourvèdre)" becomes "Patelin · Syrah, Grenache,
-// Mourvèdre", so long blends wrap between words instead of mid-word.
+// The producer (headline), the wine's own name, and its grapes, each for
+// its own line: "Far Niente" / "Post & Beam" / "Cabernet Sauvignon".
+// Lists store name and grapes together in either order, so wineDetails
+// pulls them apart. line joins them for one-line spots (backup row).
 export function wineNameParts(wine) {
-  const producer = (wine.producer || '').trim();
-  const varietal = (wine.varietal || '').trim();
-  if (!producer && !varietal) {
-    return { producer: wine.name || wine.displayName || 'Unnamed wine', line: '' };
-  }
-  const line = varietal
-    .replace(/\s*\(([^)]*)\)/, (m, inner) => ` · ${inner}`)
-    .replace(/\s*\/\s*/g, ', ')
-    .replace(/[()]/g, '')
-    .trim();
-  return { producer: producer || line, line: producer ? line : '' };
+  const { producer, name, grapes } = wineDetails(wine);
+  const grapeText = grapes.join(', ');
+  return { producer, name, grapes: grapeText, line: [name, grapeText].filter(Boolean).join(' · ') };
 }
 
 // "2023 · Paso Robles, California"

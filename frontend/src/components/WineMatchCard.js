@@ -20,7 +20,7 @@ function WineMatchCard({
   flagForm,
   followUp,
 }) {
-  const { producer, line } = wineNameParts(wine);
+  const { producer, name, grapes } = wineNameParts(wine);
   const meta = wineMeta(wine);
   const price = priceParts(wine, !!preferences?.btgOnly);
   const yourFlavors = new Set((preferences?.flavorNotes || []).map((f) => String(f).toLowerCase()));
@@ -35,7 +35,8 @@ function WineMatchCard({
               <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>
             )}
           </h4>
-          {line && <p className="match-card-wine">{line}</p>}
+          {name && <p className="match-card-name">{name}</p>}
+          {grapes && <p className="match-card-wine">{grapes}</p>}
           {meta && <p className="match-card-meta">{meta}</p>}
         </div>
         {typeof wine.matchScore === 'number' && <MatchRing score={wine.matchScore} />}

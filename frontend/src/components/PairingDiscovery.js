@@ -4,7 +4,7 @@ import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
 import ServerCard from './ServerCard';
 import WineMatchCard from './WineMatchCard';
-import { breakAtSlashes } from '../utils/wineDisplay';
+import { wineNameParts } from '../utils/wineDisplay';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
@@ -1015,10 +1015,19 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz }) {
                   className={`wine-card search-result ${duplicates.has(wine.matchKey) ? 'has-duplicate' : ''}`}
                 >
                   <div className="wine-header">
-                    <h4>
-                      {breakAtSlashes(`${wine.year ? `${wine.year} ` : ''}${wine.producer || ''} ${wine.varietal || ''}`)}
-                      {wine.flagCount >= 3 && <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>}
-                    </h4>
+                    {(() => {
+                      const parts = wineNameParts(wine);
+                      return (
+                        <div className="wine-header-name">
+                          <h4>
+                            {wine.year && `${wine.year} `}{parts.producer}
+                            {wine.flagCount >= 3 && <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>}
+                          </h4>
+                          {parts.name && <p className="wine-header-wine">{parts.name}</p>}
+                          {parts.grapes && <p className="wine-header-grapes">{parts.grapes}</p>}
+                        </div>
+                      );
+                    })()}
                   </div>
                   {wine.region && (
                     <p className="wine-region">
