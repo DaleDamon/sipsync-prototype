@@ -56,6 +56,8 @@
   color: var(--text-strong);
 }
 
+.match-card-price-sep { color: var(--text-aa); }
+
 /* Match ring */
 .match-ring { display: block; flex-shrink: 0; }
 .match-ring-track { stroke: #e6e0dc; }

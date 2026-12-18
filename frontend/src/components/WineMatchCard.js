@@ -43,7 +43,13 @@ function WineMatchCard({
 
       {price && (
         <p className="match-card-price">
-          <b>${price.main}</b> <span>{price.unit}{price.alt ? ` · ${price.alt}` : ''}</span>
+          <b>${price.main}</b> <span>{price.unit}</span>
+          {price.alt && (
+            <>
+              <span className="match-card-price-sep"> · </span>
+              <b>${price.alt.price}</b> <span>{price.alt.unit}</span>
+            </>
+          )}
         </p>
       )}
 

@@ -31,12 +31,13 @@ export function breakAtSlashes(text) {
 }
 
 // Bottle and glass prices, with the size the user searched for first.
+// alt is the other size, if the wine is sold both ways.
 export function priceParts(wine, glassFirst) {
   const bottle = wine.price > 0 ? Number(wine.price) : 0;
   const glass = wine.glassPrice > 0 ? Number(wine.glassPrice) : 0;
-  if (glassFirst && glass) return { main: glass, unit: 'glass', alt: bottle ? `$${bottle} bottle` : '' };
-  if (bottle) return { main: bottle, unit: 'bottle', alt: glass ? `$${glass} glass` : '' };
-  if (glass) return { main: glass, unit: 'glass', alt: '' };
+  if (glassFirst && glass) return { main: glass, unit: 'glass', alt: bottle ? { price: bottle, unit: 'bottle' } : null };
+  if (bottle) return { main: bottle, unit: 'bottle', alt: glass ? { price: glass, unit: 'glass' } : null };
+  if (glass) return { main: glass, unit: 'glass', alt: null };
   return null;
 }
 
