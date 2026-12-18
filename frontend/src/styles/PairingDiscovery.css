@@ -531,6 +531,19 @@
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
 }
 
+.wine-header-name { flex: 1; min-width: 0; }
+
+.wine-header-wine,
+.wine-header-grapes {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--text-strong);
+  overflow-wrap: break-word;
+}
+
+.wine-header-wine { font-weight: 600; }
+
 .wine-type {
   color: var(--text-muted);
   font-size: 13px;

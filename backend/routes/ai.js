@@ -134,12 +134,20 @@ Only extract from clearly visible, current menu content. Do not extract from:
 
 For each wine, extract:
 - year: string (if visible, otherwise empty string)
-- producer: string (the winery/producer name)
-- varietal: string (the grape variety or wine name, e.g., "Cabernet Sauvignon", "Chianti (Sangiovese)")
+- producer: string (the winery/producer name — see NAMING below)
+- varietal: string — the wine's own name followed by its grapes in parentheses, or just the grapes if the wine has no name of its own — see NAMING below
 - region: string (format as "Area, Country", e.g., "Tuscany, Italy", "Napa Valley, California")
 - type: string (one of: red, white, rose, sparkling, dessert)
 - price: number (the bottle price as a number, no dollar sign) — set to null if no bottle price exists
 - glassPrice: number or null — read the pricing guidance below carefully before filling this field
+
+NAMING — producer and varietal must be consistent across every menu:
+- If the wine has its own name (a proprietary name, cuvée, vineyard, or appellation such as "Patelin", "Insignia", "Gap's Crown", "Chianti Classico"), write varietal as "Name (Grapes)": the name FIRST, then the grape(s) in parentheses. Never put the grape first and the name in parentheses.
+  Correct: "Patelin (Syrah/Grenache/Mourvèdre)", "Gap's Crown (Pinot Noir)", "Chianti Classico (Sangiovese)", "Brut Rosé (Pinot Noir/Chardonnay)"
+  Wrong: "Pinot Noir (Gap's Crown)", "Cabernet Sauvignon Hillside Select", "Syrah 'La Chavaroche'"
+- If the wine has no name of its own, varietal is just the grape(s): "Cabernet Sauvignon", "Syrah/Grenache". Separate multiple grapes with "/". Use "Red Blend" or "White Blend" only when the grapes are not listed and you don't know them.
+- Do not put quotation marks around names.
+- Second labels: when a menu lists a winery's second label or sister brand (e.g., "Far Niente Post & Beam", "Post & Beam by Far Niente"), the producer is the label on the bottle ("Post & Beam"), not the parent winery, and the label is not repeated in varietal: producer "Post & Beam", varietal "Cabernet Sauvignon".
 
 PRICING GUIDANCE — how to detect glass prices:
 Some menus use a column table with headers like "6oz", "Glass", "BTL", or "Bottle" at the top of a wine section. When you see these column headers, the left/first column is the glass price and the right/second column is the bottle price. Apply this column mapping consistently to ALL wines within that section — do not abandon it partway through. Within the same section, some wines may only appear in the bottle column (no glass price) — give those glassPrice: null based on visual alignment, not just by counting numbers.

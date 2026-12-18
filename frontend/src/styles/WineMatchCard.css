@@ -31,6 +31,17 @@
   overflow-wrap: break-word;
 }
 
+.match-card-name {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow-wrap: break-word;
+}
+
+.match-card-name + .match-card-wine { margin-top: 0; }
+
 .match-card-wine {
   margin: 2px 0 0;
   font-size: 15px;
