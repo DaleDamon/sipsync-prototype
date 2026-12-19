@@ -4,10 +4,16 @@ import QuizResults from './QuizResults';
 import { API_URL } from '../config';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { handleSessionExpired } from '../utils/sessionExpiry';
+import { nextStep, toSubmission, WINE_TYPE_Q, MAX_QUESTIONS } from '../utils/adaptiveQuiz';
 
 function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousResult, onSaveProfileRequest }) {
-  const [currentQuestion, setCurrentQuestion] = useState(0);
+  // Adaptive quiz: `order` lists the questions shown so far (original
+  // indices 0-15, wine type first), `step` is the position in it, and
+  // `answers` is keyed by original index so the server scores it as is.
+  const [order, setOrder] = useState([WINE_TYPE_Q]);
+  const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState([]);
+  const [maxLeftByStep, setMaxLeftByStep] = useState([MAX_QUESTIONS]);
   const [showResults, setShowResults] = useState(false);
   const [quizResult, setQuizResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -16,15 +22,16 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
   const { trackEvent } = useEventTracker(user?.userId);
 
   useEffect(() => {
-    trackEvent('quiz_started', { totalQuestions: 16 });
+    trackEvent('quiz_started', { totalQuestions: 'adaptive', maxQuestions: MAX_QUESTIONS });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Batch 1 item 5: report how many answers exist so App can guard
   // top-nav taps with the same discard confirmation as the ✕ below.
+  const answeredCount = order.filter(q => answers[q] !== undefined).length;
   useEffect(() => {
-    if (onProgressChange) onProgressChange(answers.length);
-  }, [answers, onProgressChange]);
+    if (onProgressChange) onProgressChange(answeredCount);
+  }, [answeredCount, onProgressChange]);
 
   const questions = [
     {
@@ -190,31 +197,51 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
     }
   ];
 
+  const currentQuestion = order[step];
+
   const handleAnswerClick = (answerIndex) => {
+    const previous = answers[currentQuestion];
+    // Same answer after tapping Back: just move on along the same path.
+    if (previous === answerIndex && step < order.length - 1) {
+      setStep(step + 1);
+      return;
+    }
+
+    // A changed answer can change which questions matter, so drop the
+    // answers that came after it and choose again from here.
     const newAnswers = [...answers];
+    order.slice(step + 1).forEach(q => { newAnswers[q] = undefined; });
     newAnswers[currentQuestion] = answerIndex;
+    const newOrder = order.slice(0, step + 1);
+    const newMaxLeft = maxLeftByStep.slice(0, step + 1);
     setAnswers(newAnswers);
 
     trackEvent('quiz_question_answered', {
       questionIndex: currentQuestion,
+      step: step + 1,
       answerIndex,
-      totalQuestions: questions.length,
+      totalQuestions: 'adaptive',
     });
 
-    if (currentQuestion < questions.length - 1) {
-      setCurrentQuestion(currentQuestion + 1);
+    const result = nextStep(newAnswers);
+    if (result.done) {
+      setOrder(newOrder);
+      setMaxLeftByStep(newMaxLeft);
+      submitQuiz(toSubmission(newAnswers), result.asked);
     } else {
-      submitQuiz(newAnswers);
+      setOrder([...newOrder, result.next]);
+      setMaxLeftByStep([...newMaxLeft, result.maxLeft]);
+      setStep(step + 1);
     }
   };
 
   const handleBack = () => {
-    if (currentQuestion > 0) {
-      setCurrentQuestion(currentQuestion - 1);
+    if (step > 0) {
+      setStep(step - 1);
     }
   };
 
-  const submitQuiz = async (finalAnswers) => {
+  const submitQuiz = async (finalAnswers, questionsAsked) => {
     setLoading(true);
     setSubmitError('');
     try {
@@ -233,7 +260,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
         if (scoreResponse.ok) {
           setQuizResult(scoreData);
           setShowResults(true);
-          trackEvent('quiz_completed', { profile: scoreData.profile });
+          trackEvent('quiz_completed', { profile: scoreData.profile, questionsAsked });
           if (onAnonymousResult) onAnonymousResult(finalAnswers, scoreData);
         } else {
           console.error('Quiz scoring failed:', scoreData.error);
@@ -257,7 +284,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
       if (handleSessionExpired(response)) return;
       const data = await response.json();
       if (response.ok) {
-        trackEvent('quiz_completed', { profile: data.profile, profileId: data.profileId, answers: finalAnswers });
+        trackEvent('quiz_completed', { profile: data.profile, profileId: data.profileId, answers: finalAnswers, questionsAsked });
         setQuizResult(data);
         setShowResults(true);
       } else {
@@ -282,8 +309,10 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
         onComplete={onComplete}
         onRetake={() => {
           // Reset quiz state to start over
-          setCurrentQuestion(0);
+          setOrder([WINE_TYPE_Q]);
+          setStep(0);
           setAnswers([]);
+          setMaxLeftByStep([MAX_QUESTIONS]);
           setShowResults(false);
           setQuizResult(null);
         }}
@@ -292,25 +321,30 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
   }
 
   const question = questions[currentQuestion];
-  const progressPercentage = ((currentQuestion + 1) / questions.length) * 100;
+  // maxLeft counts this question and is an upper bound, so the bar moves
+  // steadily and jumps to the end when the quiz knows enough early.
+  const maxLeft = maxLeftByStep[step] || 1;
+  const progressPercentage = ((step + 1) / (step + maxLeft)) * 100;
+  const moreText = maxLeft - 1 <= 0 ? 'last question' : `up to ${maxLeft - 1} more`;
+  const isLastShown = step === order.length - 1;
 
   return (
     <div className="quiz-container">
       <div className="quiz-header">
         <button
           className="quiz-exit-btn"
-          onClick={() => (answers.length > 0 ? setConfirmExit(true) : onComplete())}
+          onClick={() => (answeredCount > 0 ? setConfirmExit(true) : onComplete())}
           aria-label="Exit quiz"
         >
           ✕
         </button>
         <h2>Discover Your Wine Profile</h2>
-        <p>Answer 16 questions about your food and drink preferences</p>
+        <p>Up to {MAX_QUESTIONS} quick questions. We stop as soon as we know your style.</p>
       </div>
 
       {confirmExit && (
         <div className="quiz-exit-confirm">
-          <span>Discard your {answers.length} answer{answers.length !== 1 ? 's' : ''} and exit?</span>
+          <span>Discard your {answeredCount} answer{answeredCount !== 1 ? 's' : ''} and exit?</span>
           <button className="quiz-exit-keep" onClick={() => setConfirmExit(false)}>
             Keep going
           </button>
@@ -322,14 +356,14 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
 
       <div className="quiz-progress">
         <div className="progress-bar" style={{ width: `${progressPercentage}%` }}></div>
-        <p className="progress-text">Question {currentQuestion + 1} of {questions.length}</p>
+        <p className="progress-text">Question {step + 1} · {moreText}</p>
       </div>
 
       {submitError && <div className="quiz-submit-error">{submitError}</div>}
 
       <div className="quiz-content">
         <h3>{question.question}</h3>
-        <div className="quiz-answers" key={currentQuestion}>
+        <div className="quiz-answers" key={`${step}-${currentQuestion}`}>
           {question.answers.map((answer, index) => (
             <button
               key={index}
@@ -347,25 +381,25 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
         <button
           className="nav-button back-button"
           onClick={handleBack}
-          disabled={currentQuestion === 0 || loading}
+          disabled={step === 0 || loading}
         >
           Back
         </button>
         <div className="nav-spacer"></div>
-        {currentQuestion === questions.length - 1 ? (
+        {isLastShown && answers[currentQuestion] !== undefined ? (
           <button
             className="nav-button submit-button"
             onClick={() => handleAnswerClick(answers[currentQuestion])}
             disabled={answers[currentQuestion] === undefined || loading}
           >
-            {loading ? 'Calculating...' : 'Submit Quiz'}
+            {loading ? 'Calculating...' : 'See My Profile'}
           </button>
         ) : (
           <button
             className="nav-button next-button"
             onClick={() => {
               if (answers[currentQuestion] !== undefined) {
-                setCurrentQuestion(currentQuestion + 1);
+                setStep(step + 1);
               }
             }}
             disabled={answers[currentQuestion] === undefined}
