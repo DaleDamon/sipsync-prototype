@@ -22,9 +22,71 @@ function authHeaders() {
     : { 'Content-Type': 'application/json' };
 }
 
+// Soft gate measurement: signed-out visitors log a fixed set of events
+// against a random id kept on their device (no phone, name or location).
+// The backend rejects any event type not on its own list too.
+const GUEST_EVENT_TYPES = new Set([
+  'restaurant_view',
+  'pairing_result_viewed',
+  'server_card_opened',
+  'server_card_helpful',
+  'quiz_started',
+  'quiz_completed',
+  'guest_wine_saved',
+  'signin_prompt_shown',
+]);
+const VISITOR_KEY = 'sipsync_visitor_id';
+
+export function getVisitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id) {
+      id = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function trackGuestEvent(eventType, extra = {}) {
+  if (!GUEST_EVENT_TYPES.has(eventType)) return;
+  const visitorId = getVisitorId();
+  if (!visitorId) return;
+  fetch(`${API_URL}/analytics/guest-event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      visitorId,
+      eventType,
+      sessionId: getSessionId(),
+      restaurantId: extra.restaurantId || null,
+      context: extra.context || null,
+    }),
+  }).catch(err => console.warn(`[analytics] failed to log guest ${eventType}:`, err));
+}
+
+// Right after sign-in: tie this device's visitor id to the account so the
+// guest funnel can count who went on to link a number. Fire-and-forget.
+export function linkVisitor(userId, token) {
+  const visitorId = getVisitorId();
+  if (!visitorId || !userId || !token) return;
+  fetch(`${API_URL}/analytics/link-visitor`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ userId, visitorId }),
+  }).catch(err => console.warn('[analytics] failed to link visitor:', err));
+}
+
 export function useEventTracker(userId) {
   const trackEvent = useCallback((eventType, extra = {}) => {
-    if (!userId) return;
+    if (!userId) {
+      trackGuestEvent(eventType, extra);
+      return;
+    }
     fetch(`${API_URL}/analytics/event`, {
       method: 'POST',
       headers: authHeaders(),

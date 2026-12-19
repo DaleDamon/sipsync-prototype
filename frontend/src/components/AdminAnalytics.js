@@ -90,6 +90,28 @@ export default function AdminAnalytics({ restaurantId, token }) {
     fetchFunnel();
   }, [fetchFunnel]);
 
+  // Soft gate: guests browse without an account. Guest visitors → saw
+  // matches → linked a number, and how each sign-in prompt performs.
+  const [guestFunnel, setGuestFunnel] = useState(null);
+  const [guestFunnelError, setGuestFunnelError] = useState('');
+
+  const fetchGuestFunnel = useCallback(async () => {
+    setGuestFunnelError('');
+    try {
+      const res = await fetch(`${API_URL}/analytics/guest-funnel`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load guest funnel');
+      setGuestFunnel(await res.json());
+    } catch {
+      setGuestFunnelError('Could not load the guest funnel. Please try again.');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchGuestFunnel();
+  }, [fetchGuestFunnel]);
+
   if (!restaurantId) {
     return <div className="analytics-empty">Select a restaurant to view analytics.</div>;
   }
@@ -108,6 +130,71 @@ export default function AdminAnalytics({ restaurantId, token }) {
           onClick={() => downloadCsv(`${API_URL}/analytics/events/export.csv?from=${from}&to=${to}`, 'events.csv')}>
           ↓ Export Events CSV
         </button>
+      </div>
+
+      {/* ── GUEST FUNNEL (soft gate) ── */}
+      <div className="analytics-section">
+        <div className="analytics-chart-wrap">
+          <h3 style={{ marginTop: 0 }}>Guest Funnel</h3>
+          <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+            Signed-out visitors since the soft gate: how many reach matches, and of those, how many
+            link a phone number. Counted per device, all recorded guest events.
+          </p>
+          {guestFunnelError && <div className="admin-error-msg" style={{ marginBottom: 16 }}>{guestFunnelError}</div>}
+          {guestFunnel && (
+            guestFunnel.steps[0].visitors === 0 ? (
+              <div className="analytics-empty">No guest visits recorded yet.</div>
+            ) : (
+              <>
+                <div className="analytics-stats-row" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 24 }}>
+                  <div className="analytics-stat-card">
+                    <div className="analytics-stat-value">{guestFunnel.matchToLinkRatePct}%</div>
+                    <div className="analytics-stat-label">Saw matches → linked a number</div>
+                  </div>
+                  <div className="analytics-stat-card">
+                    <div className="analytics-stat-value">{guestFunnel.newAccounts}</div>
+                    <div className="analytics-stat-label">New accounts from guests</div>
+                    <div className="analytics-stat-benchmark">{guestFunnel.returningSignIns} returning sign-ins</div>
+                  </div>
+                  <div className="analytics-stat-card">
+                    <div className="analytics-stat-value">{guestFunnel.guestSaves}</div>
+                    <div className="analytics-stat-label">Guests who saved on their phone</div>
+                  </div>
+                </div>
+                <div className="funnel-steps">
+                  {guestFunnel.steps.map((step) => {
+                    const top = guestFunnel.steps[0].visitors || 1;
+                    return (
+                      <div key={step.step} className="funnel-step">
+                        <div className="funnel-step-label">
+                          <span className="funnel-step-name">{step.step}</span>
+                          <span className="funnel-step-count">{step.visitors} visitors</span>
+                        </div>
+                        <div className="funnel-bar-track">
+                          <div className="funnel-bar-fill" style={{ width: `${Math.round((step.visitors / top) * 100)}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {guestFunnel.prompts.length > 0 && (
+                  <table className="analytics-history-table" style={{ marginTop: 20 }}>
+                    <thead>
+                      <tr><th>Sign-in prompt</th><th>Visitors shown</th><th>Linked a number</th><th>Rate</th></tr>
+                    </thead>
+                    <tbody>
+                      {guestFunnel.prompts.map((p) => (
+                        <tr key={p.context}>
+                          <td>{p.context}</td><td>{p.visitorsShown}</td><td>{p.linked}</td><td>{p.ratePct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            )
+          )}
+        </div>
       </div>
 
       {/* ── ACTIVATION FUNNEL (plan 0.3) ── */}

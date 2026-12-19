@@ -10,7 +10,7 @@ import AdminPortal from './components/AdminPortal';
 import FeedbackButton from './components/FeedbackButton';
 import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
 import { API_URL } from './config';
-import { logSession } from './hooks/useEventTracker';
+import { logSession, trackGuestEvent, linkVisitor } from './hooks/useEventTracker';
 import { handleSessionExpired } from './utils/sessionExpiry';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
 import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
@@ -392,6 +392,7 @@ function App() {
     // Soft gate: everything the visitor did as a guest — wines saved on
     // this phone, a quiz taken — moves into the account now. Nothing is
     // lost, so there is no reason to put off linking a number.
+    linkVisitor(userData.userId, userData.token);
     migrateGuestData({ userId: userData.userId, token: userData.token })
       .then((moved) => { if (moved.quizMoved) setUserHasPreferences(true); })
       .catch(() => {});
@@ -400,6 +401,7 @@ function App() {
   };
 
   const requestSignIn = useCallback((context) => {
+    trackGuestEvent('signin_prompt_shown', { context });
     setSignInPrompt({ context, ...(SIGN_IN_CONTEXTS[context] || {}) });
   }, []);
 

@@ -540,6 +540,145 @@ router.post('/session', userAuth, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────
+// GUEST (SIGNED-OUT) EVENTS — soft gate measurement
+// ─────────────────────────────────────────────────────────
+// Since the soft gate, signed-out visitors browse the app. To measure it
+// (visitors who reach a match → of those, how many link a number) guests
+// log a small, fixed set of events against a random visitor id stored on
+// their device. No phone number, name or location is involved, and the
+// IP address is used only by the rate limiter, never stored.
+
+const { rateLimit } = require('../middleware/rateLimit');
+
+const GUEST_EVENT_TYPES = new Set([
+  'restaurant_view',
+  'pairing_result_viewed',
+  'server_card_opened',
+  'server_card_helpful',
+  'quiz_started',
+  'quiz_completed',
+  'guest_wine_saved',
+  'signin_prompt_shown',
+]);
+const SIGNIN_CONTEXTS = new Set(['save', 'quiz', 'profile', 'table', 'preferences', 'report', 'signin']);
+const VISITOR_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+const guestEventLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300 });
+
+const shortString = (v, max) => (typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null);
+
+// POST /api/analytics/guest-event
+router.post('/guest-event', guestEventLimiter, async (req, res) => {
+  try {
+    const { visitorId, eventType, restaurantId, context, sessionId } = req.body || {};
+    if (!visitorId || !VISITOR_ID_RE.test(visitorId)) return res.status(400).json({ error: 'visitorId required' });
+    if (!GUEST_EVENT_TYPES.has(eventType)) return res.status(400).json({ error: 'Unknown event type' });
+
+    await db.collection('guest_events').add({
+      visitorId,
+      eventType,
+      restaurantId: shortString(restaurantId, 128),
+      context: SIGNIN_CONTEXTS.has(context) ? context : null,
+      sessionId: shortString(sessionId, 64),
+      timestamp: FieldValue.serverTimestamp(),
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Analytics] guest event error:', err);
+    res.status(500).json({ error: 'Failed to log event' });
+  }
+});
+
+// POST /api/analytics/link-visitor
+// Called once right after sign-in: ties this device's visitor id to the
+// account, so the guest funnel can count who went on to link a number.
+// newAccount is true when the account was created in the last 15 minutes.
+router.post('/link-visitor', userAuth, async (req, res) => {
+  try {
+    const { userId, visitorId } = req.body || {};
+    if (!userId || !visitorId || !VISITOR_ID_RE.test(visitorId)) {
+      return res.status(400).json({ error: 'userId and visitorId required' });
+    }
+    const linkRef = db.collection('visitor_links').doc(visitorId);
+    const existing = await linkRef.get();
+    if (existing.exists) return res.json({ ok: true, alreadyLinked: true });
+
+    const userDoc = await db.collection('users').doc(userId).get();
+    const created = userDoc.exists ? userDoc.data().createdAt : null;
+    const createdMs = created?.toDate ? created.toDate().getTime() : (created ? new Date(created).getTime() : null);
+    const newAccount = !!createdMs && Date.now() - createdMs < 15 * 60 * 1000;
+
+    await linkRef.set({ userId, newAccount, linkedAt: FieldValue.serverTimestamp() });
+    res.json({ ok: true, newAccount });
+  } catch (err) {
+    console.error('[Analytics] link visitor error:', err);
+    res.status(500).json({ error: 'Failed to link visitor' });
+  }
+});
+
+// GET /api/analytics/guest-funnel
+// Guest visitors → viewed a restaurant → saw matches → linked a number,
+// plus how each sign-in prompt performs. All recorded guest events.
+router.get('/guest-funnel', adminAuth, async (req, res) => {
+  try {
+    const [eventsSnap, linksSnap] = await Promise.all([
+      db.collection('guest_events').get(),
+      db.collection('visitor_links').get(),
+    ]);
+
+    const links = {};
+    linksSnap.forEach((d) => { links[d.id] = d.data(); });
+
+    const visitors = {}; // visitorId -> Set(eventType)
+    const promptShown = {}; // context -> Set(visitorId)
+    eventsSnap.forEach((doc) => {
+      const e = doc.data();
+      if (!e.visitorId || !e.eventType) return;
+      if (!visitors[e.visitorId]) visitors[e.visitorId] = new Set();
+      visitors[e.visitorId].add(e.eventType);
+      if (e.eventType === 'signin_prompt_shown' && e.context) {
+        if (!promptShown[e.context]) promptShown[e.context] = new Set();
+        promptShown[e.context].add(e.visitorId);
+      }
+    });
+
+    const ids = Object.keys(visitors);
+    const has = (id, t) => visitors[id].has(t);
+    const linked = (id) => !!links[id];
+    const newlyJoined = (id) => !!links[id] && links[id].newAccount === true;
+
+    const reachedRestaurant = ids.filter((id) => has(id, 'restaurant_view') || has(id, 'pairing_result_viewed'));
+    const reachedMatch = ids.filter((id) => has(id, 'pairing_result_viewed'));
+    const matchThenLinked = reachedMatch.filter(linked);
+    const pct = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
+
+    const prompts = Object.entries(promptShown)
+      .map(([context, set]) => {
+        const shown = [...set];
+        const converted = shown.filter(linked).length;
+        return { context, visitorsShown: shown.length, linked: converted, ratePct: pct(converted, shown.length) };
+      })
+      .sort((a, b) => b.visitorsShown - a.visitorsShown);
+
+    res.json({
+      steps: [
+        { step: 'Guest visitors', visitors: ids.length },
+        { step: 'Viewed a restaurant', visitors: reachedRestaurant.length },
+        { step: 'Saw matches', visitors: reachedMatch.length },
+        { step: 'Linked a number', visitors: matchThenLinked.length },
+      ],
+      matchToLinkRatePct: pct(matchThenLinked.length, reachedMatch.length),
+      newAccounts: ids.filter(newlyJoined).length,
+      returningSignIns: ids.filter((id) => linked(id) && !newlyJoined(id)).length,
+      guestSaves: ids.filter((id) => has(id, 'guest_wine_saved')).length,
+      prompts,
+    });
+  } catch (err) {
+    console.error('[Analytics] guest funnel error:', err);
+    res.status(500).json({ error: 'Failed to build guest funnel' });
+  }
+});
+
 // GET /api/analytics/activation-funnel
 // Phase 0 Batch 1 (item 7, plan 0.3): the activation chain, per user —
 // quiz started -> quiz completed -> restaurant viewed -> first wine

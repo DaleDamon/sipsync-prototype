@@ -61,6 +61,16 @@ export function PrivacyPage({ onBack }) {
         what the app needs to work — we don't collect anything else on purpose.
       </p>
 
+      <h3>Browsing without an account</h3>
+      <p>
+        You can use SipSync without signing in. Wines you save and quiz answers stay
+        on your device until you link your phone number, and then move into your
+        account. So we can tell whether the app is useful, a random ID stored on your
+        device records a few basic actions — such as viewing a restaurant, seeing
+        matches, or being asked to sign in. It isn't tied to your name or number
+        unless you sign in on that device, and we don't record your location.
+      </p>
+
       <h3>How we use it</h3>
       <p>
         To run SipSync and personalize your matches. We don't sell your personal
