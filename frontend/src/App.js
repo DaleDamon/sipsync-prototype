@@ -656,7 +656,7 @@ function App() {
         <div className="modal-overlay">
           <div className="modal-dialog">
             <h2>Discover Your Wine Profile</h2>
-            <p>Take a quick 16-question quiz to find wines tailored to your preferences. It takes about 2-3 minutes!</p>
+            <p>Answer up to 12 quick questions to find wines tailored to your taste. It stops as soon as it knows your style.</p>
             <div className="modal-actions">
               <button className="modal-btn primary" onClick={handleQuizPromptAccept}>
                 Discover My Profile
