@@ -1197,6 +1197,24 @@
   transform: scale(1.05);
 }
 
+/* Soft gate: "Not now" under "Link my number" in a guest's save modal */
+.modal-secondary-btn {
+  display: block;
+  margin: 10px auto 0;
+  background: none;
+  border: none;
+  color: var(--text-muted, inherit);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 16px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.modal-secondary-btn:hover {
+  text-decoration: underline;
+}
+
 /* ── Rating prompt inside confirmation modal ── */
 .rating-prompt {
   font-size: 13px;

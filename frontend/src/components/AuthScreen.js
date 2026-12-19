@@ -4,7 +4,9 @@ import { API_URL } from '../config';
 import { PrivacyPage } from './LegalPages';
 import { takeSignedOutMessage } from '../utils/sessionExpiry';
 
-function AuthScreen({ onLogin }) {
+// title/subtitle: the soft gate opens this screen in context ("Link your
+// number to keep this wine"); with neither, it is the plain sign-in.
+function AuthScreen({ onLogin, title, subtitle }) {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
@@ -32,6 +34,7 @@ function AuthScreen({ onLogin }) {
           phoneNumber: data.phoneNumber,
           isPortalAdmin: data.isPortalAdmin || false,
           token: data.token,
+          name: data.name || name,
         });
       } else {
         setError(data.error || "That sign-in didn't go through — check the number and try again.");
@@ -54,8 +57,8 @@ function AuthScreen({ onLogin }) {
   return (
     <div className="auth-container">
       <div className="auth-card">
-        <h2>Welcome to SipSync</h2>
-        <p className="subtitle">Find your perfect wine pairing</p>
+        <h2>{title || 'Welcome to SipSync'}</h2>
+        <p className="subtitle">{subtitle || 'Find your perfect wine pairing'}</p>
 
         {error && <div className="error-message">{error}</div>}
 

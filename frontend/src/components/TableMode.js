@@ -6,6 +6,7 @@ import { useEventTracker } from '../hooks/useEventTracker';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
 import { shareContent } from '../utils/share';
 import { handleSessionExpired } from '../utils/sessionExpiry';
+import { addGuestSave } from '../utils/guestStore';
 
 // Table Mode (Phase 2, re-scoped to REST polling per the Dec 2 audit):
 // a host opens a table at a restaurant, tablemates join by link/code
@@ -627,7 +628,26 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
 
   const handleSavePick = async () => {
     const pick = session?.pick;
-    if (!pick || !user?.userId || savingPick) return;
+    if (!pick || savingPick) return;
+    if (!user?.userId) {
+      // Soft gate: a guest at the table keeps the pick on this phone; it
+      // moves into their account if they link a number later.
+      addGuestSave({
+        restaurantId: session.restaurantId,
+        wineId: pick.wineId,
+        wineName: pick.displayName,
+        restaurantName: session.restaurantName,
+        wineType: pick.type || '',
+        acidity: pick.acidity || '',
+        tannins: pick.tannins || '',
+        bodyWeight: pick.bodyWeight || '',
+        sweetnessLevel: pick.sweetnessLevel || '',
+        price: pick.price || 0,
+        region: pick.region || '',
+      });
+      setSavedPick(true);
+      return;
+    }
     setSavingPick(true);
     try {
       const response = await fetch(`${API_URL}/pairings/save-pairing`, {
@@ -877,7 +897,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
                 Show the server
               </button>
               <button type="button" className="tm-secondary" onClick={handleSavePick} disabled={savingPick || savedPick}>
-                {savedPick ? 'Saved ✓' : savingPick ? 'Saving…' : 'Save this pick'}
+                {savedPick ? (user?.userId ? 'Saved ✓' : 'Saved on this phone ✓') : savingPick ? 'Saving…' : 'Save this pick'}
               </button>
               <button type="button" className="tm-secondary" onClick={sharePick}>
                 Send this pick
