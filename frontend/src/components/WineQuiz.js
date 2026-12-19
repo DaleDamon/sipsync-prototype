@@ -29,9 +29,12 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
   // Batch 1 item 5: report how many answers exist so App can guard
   // top-nav taps with the same discard confirmation as the ✕ below.
   const answeredCount = order.filter(q => answers[q] !== undefined).length;
+  // Once the result is shown the answers are already scored (and saved
+  // for signed-in users), so there is nothing left to discard: report 0
+  // so leaving the results screen never asks "Discard your answers?".
   useEffect(() => {
-    if (onProgressChange) onProgressChange(answeredCount);
-  }, [answeredCount, onProgressChange]);
+    if (onProgressChange) onProgressChange(showResults ? 0 : answeredCount);
+  }, [answeredCount, showResults, onProgressChange]);
 
   const questions = [
     {
