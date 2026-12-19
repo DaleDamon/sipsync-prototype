@@ -6,7 +6,7 @@ import { useEventTracker } from '../hooks/useEventTracker';
 import { shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
-import { QUIZ_PROFILES } from '../utils/quizProfiles';
+import { QUIZ_PROFILES, currentProfileName } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { wineIdentityKey, normalizeIdentityText } from '../utils/wineIdentity';
 import {
@@ -416,7 +416,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       ]);
 
       if (userResponse.ok) {
-        if (userData.quizProfile) setQuizProfile(userData.quizProfile);
+        if (userData.quizProfile) setQuizProfile(currentProfileName(userData.quizProfile));
         if (userData.savedPreferences?.length > 0) setSavedPreferences(userData.savedPreferences[0]);
         if (userData.customProfiles) setCustomProfiles(userData.customProfiles);
       }

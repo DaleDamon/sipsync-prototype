@@ -36,6 +36,16 @@
   text-align: center;
 }
 
+.profile-card .profile-style {
+  margin: -8px 0 15px 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted, #8a6d6d);
+}
+
 .profile-description {
   font-size: 16px;
   color: var(--text-muted);

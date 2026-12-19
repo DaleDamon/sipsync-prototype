@@ -142,7 +142,7 @@ function scoreWine(prefs, wine) {
 const PROFILES = [
   {
     id: 'full-bodied-red-enthusiast',
-    label: 'Full-Bodied Red Enthusiast',
+    label: 'Tannin Titan',
     prefs: {
       wineType: 'red', acidity: 'medium', tannins: 'high', bodyWeight: 'full',
       flavorNotes: ['oak', 'cherry'], sweetness: 'dry',
@@ -151,7 +151,7 @@ const PROFILES = [
   },
   {
     id: 'medium-bodied-red-aficionado',
-    label: 'Medium-Bodied Red Aficionado',
+    label: 'Mellow Merlot',
     prefs: {
       wineType: 'red', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium',
       flavorNotes: ['cherry', 'berry', 'vanilla'], sweetness: 'dry',
@@ -160,7 +160,7 @@ const PROFILES = [
   },
   {
     id: 'spiced-red-connoisseur',
-    label: 'Spiced Red Connoisseur',
+    label: 'Spice and Sizzle',
     prefs: {
       wineType: 'red', acidity: 'medium', tannins: 'medium', bodyWeight: 'full',
       flavorNotes: ['spice', 'cherry'], sweetness: 'dry',
@@ -169,7 +169,7 @@ const PROFILES = [
   },
   {
     id: 'light-bodied-red-devotee',
-    label: 'Light-Bodied Red Devotee',
+    label: 'Beaujolais Breeze',
     prefs: {
       wineType: 'red', acidity: 'medium', tannins: 'low', bodyWeight: 'light',
       flavorNotes: ['berry', 'earthy'], sweetness: 'dry',
@@ -178,7 +178,7 @@ const PROFILES = [
   },
   {
     id: 'crisp-&-acidic-white-enthusiast',
-    label: 'Crisp & Acidic White Enthusiast',
+    label: 'Zest Blanc',
     prefs: {
       wineType: 'white', acidity: 'high', tannins: 'low', bodyWeight: 'light',
       flavorNotes: ['citrus', 'floral'], sweetness: 'dry',
@@ -187,7 +187,7 @@ const PROFILES = [
   },
   {
     id: 'full-bodied-white-aficionado',
-    label: 'Full-Bodied White Aficionado',
+    label: 'Oak & Butter',
     prefs: {
       wineType: 'white', acidity: 'medium', tannins: 'low', bodyWeight: 'full',
       flavorNotes: ['oak', 'vanilla', 'butter'], sweetness: 'dry',
@@ -196,7 +196,7 @@ const PROFILES = [
   },
   {
     id: 'aromatic-white-connoisseur',
-    label: 'Aromatic White Connoisseur',
+    label: 'Riesling Rhapsody',
     prefs: {
       wineType: 'white', acidity: 'medium', tannins: 'low', bodyWeight: 'light',
       flavorNotes: ['floral', 'citrus'], sweetness: 'dry',
@@ -205,7 +205,7 @@ const PROFILES = [
   },
   {
     id: 'fruit-forward-white-devotee',
-    label: 'Fruit-Forward White Devotee',
+    label: 'Chenin Charmer',
     prefs: {
       wineType: 'white', acidity: 'medium', tannins: 'low', bodyWeight: 'medium',
       flavorNotes: ['citrus'], sweetness: 'dry',
@@ -214,7 +214,7 @@ const PROFILES = [
   },
   {
     id: 'sparkling-wine-enthusiast',
-    label: 'Sparkling Wine Enthusiast',
+    label: 'Brut Force',
     prefs: {
       wineType: 'sparkling', acidity: 'high', tannins: 'low', bodyWeight: 'light',
       flavorNotes: ['citrus', 'floral'], sweetness: 'dry',
@@ -223,7 +223,7 @@ const PROFILES = [
   },
   {
     id: 'dessert-wine-aficionado',
-    label: 'Dessert Wine Aficionado',
+    label: 'Sweet Finish',
     prefs: {
       wineType: 'dessert', acidity: 'low', tannins: 'low', bodyWeight: 'medium',
       flavorNotes: ['berry', 'vanilla'], sweetness: 'sweet',

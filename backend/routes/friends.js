@@ -5,6 +5,7 @@ const { db } = require('../firebase');
 const { FieldValue } = require('firebase-admin/firestore');
 const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
+const { currentProfileName } = require('../utils/quizData');
 
 // Friends / invites (Phase 2). Invite-link connections with mutual
 // accept; sharing is OFF by default and global (one friendSharing flag
@@ -50,7 +51,7 @@ function tasteFields(data) {
   const prefs = data && Array.isArray(data.savedPreferences) ? data.savedPreferences[0] : null;
   return {
     wineType: (prefs && prefs.wineType) || null,
-    profileLabel: (data && data.quizProfile) || null,
+    profileLabel: (data && currentProfileName(data.quizProfile)) || null,
   };
 }
 

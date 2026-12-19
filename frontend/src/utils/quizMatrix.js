@@ -3,52 +3,52 @@
 export const QUIZ_PROFILES = [
   {
     "id": "full-bodied-red-enthusiast",
-    "name": "Full-Bodied Red Enthusiast",
+    "name": "Tannin Titan",
     "wineType": "red"
   },
   {
     "id": "medium-bodied-red-aficionado",
-    "name": "Medium-Bodied Red Aficionado",
+    "name": "Mellow Merlot",
     "wineType": "red"
   },
   {
     "id": "spiced-red-connoisseur",
-    "name": "Spiced Red Connoisseur",
+    "name": "Spice and Sizzle",
     "wineType": "red"
   },
   {
     "id": "light-bodied-red-devotee",
-    "name": "Light-Bodied Red Devotee",
+    "name": "Beaujolais Breeze",
     "wineType": "red"
   },
   {
     "id": "crisp-acidic-white-enthusiast",
-    "name": "Crisp & Acidic White Enthusiast",
+    "name": "Zest Blanc",
     "wineType": "white"
   },
   {
     "id": "full-bodied-white-aficionado",
-    "name": "Full-Bodied White Aficionado",
+    "name": "Oak & Butter",
     "wineType": "white"
   },
   {
     "id": "aromatic-white-connoisseur",
-    "name": "Aromatic White Connoisseur",
+    "name": "Riesling Rhapsody",
     "wineType": "white"
   },
   {
     "id": "fruit-forward-white-devotee",
-    "name": "Fruit-Forward White Devotee",
+    "name": "Chenin Charmer",
     "wineType": "white"
   },
   {
     "id": "sparkling-wine-enthusiast",
-    "name": "Sparkling Wine Enthusiast",
+    "name": "Brut Force",
     "wineType": "sparkling"
   },
   {
     "id": "dessert-wine-aficionado",
-    "name": "Dessert Wine Aficionado",
+    "name": "Sweet Finish",
     "wineType": "dessert"
   }
 ];
