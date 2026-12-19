@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
+import { getGuestSaves, addGuestSave, getGuestQuiz } from '../utils/guestStore';
 import ServerCard from './ServerCard';
 import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
@@ -12,7 +13,10 @@ import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizPr
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } from '../utils/geo';
 
-function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinCode, onTableJoinHandled }) {
+// onRequestSignIn(context): soft gate — a guest reached for something that
+// needs an account (keeping a wine, hosting a table…); App shows the
+// in-context sign-in screen.
+function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(null);
 
@@ -419,7 +423,28 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
   };
 
   const loadUserPreferences = async () => {
-    if (!user || !user.userId) return;
+    if (!user || !user.userId) {
+      // Soft gate: a guest's quiz result and saved wines live on this
+      // device. The quiz profile is applied straight away — no extra
+      // "apply" step — so matches reflect it from the first restaurant.
+      const guestQuiz = getGuestQuiz();
+      const budget = loadBudget();
+      if (guestQuiz && guestQuiz.result && guestQuiz.result.preferences) {
+        const quizPrefs = { ...defaultPreferences, ...guestQuiz.result.preferences };
+        setPreferences(budget ? { ...quizPrefs, priceRange: budget } : quizPrefs);
+        setQuizProfile(guestQuiz.result.profile || null);
+        setActiveProfileName(guestQuiz.result.profile || null);
+        setHasQuiz(true);
+        setShowQuizBanner(false);
+      } else {
+        setPreferences(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences);
+        setHasQuiz(false);
+        setShowQuizBanner(!localStorage.getItem('sipsync_banner_dismissed_guest'));
+      }
+      setSavedWineIds(new Set(getGuestSaves().map((g) => g.wineId)));
+      setPrefsLoaded(true);
+      return;
+    }
 
     try {
       const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
@@ -562,7 +587,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
 
   const savePreferences = async () => {
     if (!user || !user.userId) {
-      setError('Must be logged in to save preferences');
+      if (onRequestSignIn) onRequestSignIn('preferences');
       return;
     }
 
@@ -895,13 +920,30 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
   }, [selectedRestaurant, preferences, trackEvent, user?.userId]);
 
   const savePairing = async (wine, restaurantIdOverride = null, restaurantNameOverride = null) => {
-    if (!user || !user.userId) {
-      setError('Must be logged in to save pairings');
-      return;
-    }
-
     const effectiveRestaurantId = restaurantIdOverride || selectedRestaurant;
     const effectiveRestaurantName = restaurantNameOverride || restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '';
+
+    if (!user || !user.userId) {
+      // Soft gate: a guest's save stays on this phone (no account needed
+      // to try it) and moves into their account when they link a number.
+      const alreadySaved = addGuestSave({
+        restaurantId: effectiveRestaurantId,
+        wineId: wine.wineId,
+        ...(typeof wine.matchScore === 'number' ? { matchScore: wine.matchScore } : {}),
+        wineName: getWineDisplayName(wine),
+        restaurantName: effectiveRestaurantName,
+        wineType: wine.type || '',
+        acidity: wine.acidity || '',
+        tannins: wine.tannins || '',
+        bodyWeight: wine.bodyWeight || '',
+        sweetnessLevel: wine.sweetnessLevel || '',
+        price: wine.price || 0,
+        region: wine.region || '',
+      });
+      setSavedWineIds(prev => new Set([...prev, wine.wineId]));
+      setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved, guest: true, guestCount: getGuestSaves().length });
+      return;
+    }
 
     try {
       const response = await fetch(`${API_URL}/pairings/save-pairing`, {
@@ -1078,6 +1120,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
   );
 
   const toggleFlag = (wine) => {
+    // Reports are tied to an account so they can be followed up.
+    if (!user || !user.userId) {
+      if (onRequestSignIn) onRequestSignIn('report');
+      return;
+    }
     setFlaggingWineId(flaggingWineId === wine.wineId ? null : wine.wineId);
     setFlagType('');
     setFlagNote('');
@@ -1086,6 +1133,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
   const answerServed = (helpful) => {
     if (!servedWine) return;
     trackEvent('server_card_helpful', { helpful, wineName: servedWine.wineName });
+    // Soft gate: "Yes, I got it" is the strongest moment to offer keeping
+    // the wine — a guest's yes saves it on this phone and shows the
+    // link-your-number option in the confirmation.
+    if (helpful && (!user || !user.userId)) {
+      const wine = [...matches, ...moreMatches].find(w => w.wineId === servedWine.wineId);
+      if (wine) savePairing(wine);
+    }
     setServedWine(null);
   };
 
@@ -1358,16 +1412,41 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
           <div className="confirmation-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content">
               <div className="modal-icon">🍷</div>
-              <h3>{confirmationModal.alreadySaved ? 'Already Saved' : 'Wine Saved!'}</h3>
+              <h3>
+                {confirmationModal.guest
+                  ? (confirmationModal.alreadySaved ? 'Already saved on this phone' : 'Saved on this phone')
+                  : (confirmationModal.alreadySaved ? 'Already Saved' : 'Wine Saved!')}
+              </h3>
               <p className="selected-wine">{confirmationModal.wineName}</p>
-              <p className="modal-message">
-                {confirmationModal.alreadySaved
-                  ? "This wine is already in your saved pairings — you'll find it in your Profile."
-                  : "Once you've tried it, head to your Profile to give it a rating."}
-              </p>
-              <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
-                Got it!
-              </button>
+              {confirmationModal.guest ? (
+                <>
+                  <p className="modal-message">
+                    {confirmationModal.guestCount > 1
+                      ? `You have ${confirmationModal.guestCount} wines saved on this phone. Link your number so you don't lose them — they'll be there next time, on any phone.`
+                      : "Link your number so you don't lose it — it'll be there next time, on any phone."}
+                  </p>
+                  <button
+                    className="modal-close-btn"
+                    onClick={() => { setConfirmationModal(null); if (onRequestSignIn) onRequestSignIn('save'); }}
+                  >
+                    Link my number
+                  </button>
+                  <button className="modal-secondary-btn" onClick={() => setConfirmationModal(null)}>
+                    Not now
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="modal-message">
+                    {confirmationModal.alreadySaved
+                      ? "This wine is already in your saved pairings — you'll find it in your Profile."
+                      : "Once you've tried it, head to your Profile to give it a rating."}
+                  </p>
+                  <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
+                    Got it!
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1428,7 +1507,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
                 className="banner-close-btn"
                 onClick={() => {
                   setShowQuizBanner(false);
-                  localStorage.setItem(`sipsync_banner_dismissed_${user.userId}`, '1');
+                  localStorage.setItem(`sipsync_banner_dismissed_${user?.userId || 'guest'}`, '1');
                 }}
                 aria-label="Close banner"
               >
@@ -1557,7 +1636,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
           <button
             type="button"
             className="table-entry-btn"
-            onClick={() => setTableState({ kind: 'create' })}
+            onClick={() => {
+              // Hosting lives under an account; joining stays free.
+              if (!user || !user.userId) {
+                if (onRequestSignIn) onRequestSignIn('table');
+                return;
+              }
+              setTableState({ kind: 'create' });
+            }}
           >
             🍷 Ordering for the table?
           </button>
@@ -1820,7 +1906,16 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, tableJoinC
             Reset All
           </button>
 
-          <button className="save-btn" onClick={() => setShowSaveModal(true)}>
+          <button
+            className="save-btn"
+            onClick={() => {
+              if (!user || !user.userId) {
+                if (onRequestSignIn) onRequestSignIn('preferences');
+                return;
+              }
+              setShowSaveModal(true);
+            }}
+          >
             Save as Custom Profile
           </button>
 

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './App.css';
 import AuthScreen from './components/AuthScreen';
-import SharedRestaurantView from './components/SharedRestaurantView';
 import PairingDiscovery from './components/PairingDiscovery';
 import RestaurantMap from './components/RestaurantMap';
 import UserProfile from './components/UserProfile';
@@ -14,6 +13,38 @@ import { API_URL } from './config';
 import { logSession } from './hooks/useEventTracker';
 import { handleSessionExpired } from './utils/sessionExpiry';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
+import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
+
+// Soft gate: signed-out visitors browse freely, and the phone number is
+// asked for only when they reach for something that has to remember them.
+// Each prompt says why, in context, instead of a wall at the front door.
+const SIGN_IN_CONTEXTS = {
+  save: {
+    title: 'Keep this wine',
+    subtitle: "It's saved on this phone for now. Link your number so it's still here next time, on any phone.",
+  },
+  quiz: {
+    title: 'Keep your wine style',
+    subtitle: 'Link your number so your profile is still here next time, on any phone.',
+  },
+  profile: {
+    title: 'Your profile',
+    subtitle: 'Link your number to keep your wine style, saved wines and history on any phone.',
+  },
+  table: {
+    title: 'Host a table',
+    subtitle: 'The table lives under the host\'s account. Guests you invite can join without one.',
+  },
+  preferences: {
+    title: 'Save your settings',
+    subtitle: 'Link your number to keep custom profiles across visits.',
+  },
+  report: {
+    title: 'Report an issue',
+    subtitle: 'Link your number so we can follow up on this wine.',
+  },
+  signin: {},
+};
 
 // URL routing: the app is served for every path (Render rewrite), and the
 // address names the screen it should open. Admin stays out of these public
@@ -111,10 +142,13 @@ function App() {
   // Phase 1 item 5 (thin H9 slice): shared-link state for signed-out
   // visitors. Only ever set from a /restaurant/<id> or /quiz address —
   // a cold visit to / leaves all of these unset and hits the phone gate.
-  const [anonRestaurantId, setAnonRestaurantId] = useState(null);
   const [anonQuizOpen, setAnonQuizOpen] = useState(false);
-  const [showAnonAuth, setShowAnonAuth] = useState(false);
-  const [pendingQuizAnswers, setPendingQuizAnswers] = useState(null);
+  // Soft gate: the in-context sign-in screen, { context, title, subtitle },
+  // or null while the guest is browsing.
+  const [signInPrompt, setSignInPrompt] = useState(null);
+  // A guest who took the quiz signs in with a profile on the way: the
+  // "Discover Your Wine Profile" modal must not ask them again.
+  const quizPromptSuppressedRef = useRef(false);
   // Dark mode: 'system' | 'light' | 'dark' (Profile > Appearance).
   const [themePref, setThemePref] = useState(getThemePreference);
 
@@ -191,23 +225,32 @@ function App() {
         setCurrentScreen(destination?.screen || 'discovery');
       }
     } else {
-      // Signed-out visitor: remember where the link was headed so the
-      // sign-in below can land them there instead of plain Find Wines.
+      // Soft gate: a signed-out visitor opens the app itself — Find
+      // Wines, the map, the quiz, Show the Server — with no phone gate.
+      // Only destinations that still need an account after sign-in (a
+      // friend invite, Profile) are remembered across it.
       const destination = destinationForPath(window.location.pathname);
-      setPendingDestination(destination);
-      if (destination) {
+      if (destination?.inviteToken || destination?.screen === 'profile') {
+        setPendingDestination(destination);
         try { sessionStorage.setItem(PENDING_DESTINATION_KEY, JSON.stringify(destination)); } catch (e) { /* ignore */ }
       }
-      // Phase 1 item 5 (thin H9 slice): a shared-link destination opens
-      // that one destination without the phone gate — the linked
-      // restaurant's list, or the quiz. Nothing else changes: the full
-      // directory and map stay behind sign-in.
       if (destination?.restaurantId) {
-        setAnonRestaurantId(destination.restaurantId);
+        setPreSelectedRestaurant(destination.restaurantId);
+        setCurrentScreen('discovery');
+        window.history.replaceState({}, document.title, '/find');
       } else if (destination?.quiz) {
         setAnonQuizOpen(true);
+        setCurrentScreen('discovery');
       } else if (destination?.inviteToken) {
         setAnonInviteToken(destination.inviteToken);
+        setCurrentScreen('discovery');
+      } else if (destination?.tableCode) {
+        // Joining a table is free: guests take a seat without an account.
+        setPendingTableCode(destination.tableCode);
+        setCurrentScreen('discovery');
+      } else {
+        // Profile, for a guest, is the in-context sign-in screen.
+        setCurrentScreen(destination?.screen || 'discovery');
       }
     }
   }, []);
@@ -215,25 +258,25 @@ function App() {
   // Keep the address in step with the screen as the user taps around, so
   // a refresh or a bookmark restores the screen they were on.
   useEffect(() => {
-    if (!user) return;
+    // 'auth' is only the pre-mount placeholder now that guests browse too.
+    if (currentScreen === 'auth') return;
     if (!addressSyncReady.current) {
       addressSyncReady.current = true;
       return;
     }
-    if (showQuiz) return;
+    if (showQuiz || anonQuizOpen) return;
     const target = pathForScreen(currentScreen);
     if (target && window.location.pathname !== target) {
       window.history.pushState({}, document.title, target);
     }
-  }, [currentScreen, user, showQuiz]);
+  }, [currentScreen, user, showQuiz, anonQuizOpen]);
 
   // Browser Back/Forward: reopen the screen the address names.
   useEffect(() => {
     const handlePopState = () => {
-      if (!user) return;
       // Same discard protection as the top nav: with quiz answers in
       // progress, stay put and restore the quiz's address.
-      if (showQuiz && quizAnswerCount > 0) {
+      if ((showQuiz || anonQuizOpen) && quizAnswerCount > 0) {
         const current = pathForScreen(currentScreen);
         if (current && window.location.pathname !== current) {
           window.history.replaceState({}, document.title, current);
@@ -242,6 +285,8 @@ function App() {
       }
       const destination = destinationForPath(window.location.pathname);
       setShowQuiz(false);
+      setAnonQuizOpen(false);
+      setSignInPrompt(null);
       if (destination?.tableCode) {
         tableDestinationRef.current = true;
         setPendingTableCode(destination.tableCode);
@@ -259,7 +304,7 @@ function App() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [user, showQuiz, quizAnswerCount, currentScreen]);
+  }, [user, showQuiz, anonQuizOpen, quizAnswerCount, currentScreen]);
 
   // Check if user has saved preferences
   const checkUserPreferences = async (userId) => {
@@ -282,7 +327,7 @@ function App() {
           // from re-popping on every launch. Phase 2: a table-join
           // destination also suppresses it — a guest who signed in to
           // join a table goes to the table, not into a quiz ambush.
-          if (!tableDestinationRef.current
+          if (!tableDestinationRef.current && !quizPromptSuppressedRef.current
             && localStorage.getItem(`sipsync_quiz_prompt_skipped_${userId}`) !== 'true') {
             setShowQuizPrompt(true);
           }
@@ -309,6 +354,10 @@ function App() {
     // signing in and that mount's state went with the page.
     const destination = pendingDestination || readStoredDestination();
     try { sessionStorage.removeItem(PENDING_DESTINATION_KEY); } catch (e) { /* ignore */ }
+    // Soft gate: a guest who took the quiz brings the profile along, so
+    // the "Discover Your Wine Profile" modal is not shown to them.
+    if (getGuestQuiz()) quizPromptSuppressedRef.current = true;
+    const promptContext = signInPrompt?.context || null;
     // A table join or a friend invite suppresses the quiz prompt —
     // set the flag before the preferences check below can raise it.
     if (destination?.tableCode || destination?.inviteToken) {
@@ -331,39 +380,28 @@ function App() {
       // Same cleanup as a signed-in restaurant link: the address does
       // not keep the restaurant path once it has been applied.
       window.history.replaceState({}, document.title, '/');
-    } else {
+    } else if (promptContext === 'profile' || destination?.screen === 'profile') {
+      setCurrentScreen('profile');
+    } else if (currentScreen === 'auth' || currentScreen === 'profile') {
       setCurrentScreen(destination?.screen || 'discovery');
     }
+    // Otherwise the guest signed in from a prompt in the middle of
+    // something: they stay on the screen they were on.
     setPendingDestination(null);
 
-    // Phase 1 item 5: if this sign-in came from the shared-link slice,
-    // finish what the visitor started. Quiz answers taken while signed
-    // out are submitted now so the profile actually saves, and a shared
-    // restaurant they were viewing stays selected.
-    if (pendingQuizAnswers) {
-      const answersToSave = pendingQuizAnswers;
-      setPendingQuizAnswers(null);
-      fetch(`${API_URL}/auth/quiz/submit`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${userData.token}`
-        },
-        body: JSON.stringify({ userId: userData.userId, answers: answersToSave })
-      })
-        .then((res) => {
-          if (res.ok) setUserHasPreferences(true);
-        })
-        .catch(() => {});
-    }
-    if (anonRestaurantId && !destination?.restaurantId) {
-      setPreSelectedRestaurant(anonRestaurantId);
-      setCurrentScreen('discovery');
-    }
-    setAnonRestaurantId(null);
+    // Soft gate: everything the visitor did as a guest — wines saved on
+    // this phone, a quiz taken — moves into the account now. Nothing is
+    // lost, so there is no reason to put off linking a number.
+    migrateGuestData({ userId: userData.userId, token: userData.token })
+      .then((moved) => { if (moved.quizMoved) setUserHasPreferences(true); })
+      .catch(() => {});
     setAnonQuizOpen(false);
-    setShowAnonAuth(false);
+    setSignInPrompt(null);
   };
+
+  const requestSignIn = useCallback((context) => {
+    setSignInPrompt({ context, ...(SIGN_IN_CONTEXTS[context] || {}) });
+  }, []);
 
   const handleQuizPromptAccept = () => {
     setShowQuizPrompt(false);
@@ -381,7 +419,7 @@ function App() {
   // Batch 1 item 5: while a quiz has answers, a top-nav tap asks before
   // discarding them — the same protection as the quiz's own ✕.
   const guardNav = (action) => {
-    if (showQuiz && quizAnswerCount > 0) {
+    if ((showQuiz || anonQuizOpen) && quizAnswerCount > 0) {
       setPendingNav(() => action);
     } else {
       action();
@@ -425,7 +463,8 @@ function App() {
     localStorage.removeItem('sipsyncUserId');
     localStorage.removeItem('sipsyncUserName');
     localStorage.removeItem('sipsyncIsPortalAdmin');
-    setCurrentScreen('auth');
+    // Soft gate: signing out returns to browsing as a guest.
+    setCurrentScreen('discovery');
   };
 
   const handleMapRestaurantSelect = (restaurantId) => {
@@ -439,43 +478,59 @@ function App() {
         <div className="logo-container">
           <img src="/SipSync Logo.png" alt="SipSync" className="logo-image" />
         </div>
-        {user && (
-          <div className="nav-menu">
-            <button
-              className={`nav-btn ${!showQuiz && currentScreen === 'discovery' ? 'active' : ''}`}
-              onClick={() => guardNav(() => {
-                setShowQuiz(false);
-                setCurrentScreen('discovery');
-                setPreSelectedRestaurant(null);
-              })}
-            >
-              Find Wines
-            </button>
-            <button
-              className={`nav-btn ${!showQuiz && currentScreen === 'map' ? 'active' : ''}`}
-              onClick={() => guardNav(() => { setShowQuiz(false); setCurrentScreen('map'); })}
-            >
-              Map
-            </button>
+        <div className="nav-menu">
+          <button
+            className={`nav-btn ${!showQuiz && !anonQuizOpen && !signInPrompt && currentScreen === 'discovery' ? 'active' : ''}`}
+            onClick={() => guardNav(() => {
+              setShowQuiz(false);
+              setAnonQuizOpen(false);
+              setSignInPrompt(null);
+              setCurrentScreen('discovery');
+              setPreSelectedRestaurant(null);
+            })}
+          >
+            Find Wines
+          </button>
+          <button
+            className={`nav-btn ${!showQuiz && !anonQuizOpen && !signInPrompt && currentScreen === 'map' ? 'active' : ''}`}
+            onClick={() => guardNav(() => {
+              setShowQuiz(false);
+              setAnonQuizOpen(false);
+              setSignInPrompt(null);
+              setCurrentScreen('map');
+            })}
+          >
+            Map
+          </button>
+          {user && (
             <button
               className={`nav-btn ${!showQuiz && currentScreen === 'profile' ? 'active' : ''}`}
               onClick={() => guardNav(() => { setShowQuiz(false); setCurrentScreen('profile'); })}
             >
               Profile
             </button>
-            {user?.isPortalAdmin && (
-              <button
-                className={`nav-btn ${!showQuiz && currentScreen === 'admin' ? 'active' : ''}`}
-                onClick={() => { setShowQuiz(false); setCurrentScreen('admin'); }}
-              >
-                Admin
-              </button>
-            )}
+          )}
+          {user?.isPortalAdmin && (
+            <button
+              className={`nav-btn ${!showQuiz && currentScreen === 'admin' ? 'active' : ''}`}
+              onClick={() => { setShowQuiz(false); setCurrentScreen('admin'); }}
+            >
+              Admin
+            </button>
+          )}
+          {user ? (
             <button className="nav-btn logout" onClick={handleLogout}>
               Logout
             </button>
-          </div>
-        )}
+          ) : (
+            <button
+              className={`nav-btn ${signInPrompt ? 'active' : ''}`}
+              onClick={() => guardNav(() => { setAnonQuizOpen(false); requestSignIn('signin'); })}
+            >
+              Sign in
+            </button>
+          )}
+        </div>
       </nav>
 
       <main className="main-content">
@@ -500,35 +555,54 @@ function App() {
           </div>
         )}
         {!user ? (
-          showAnonAuth ? (
+          signInPrompt || currentScreen === 'profile' ? (
             <div>
-              <button className="anon-back-btn" onClick={() => setShowAnonAuth(false)}>
+              <button
+                className="anon-back-btn"
+                onClick={() => {
+                  setSignInPrompt(null);
+                  if (currentScreen === 'profile') setCurrentScreen('discovery');
+                }}
+              >
                 ← Back
               </button>
-              <AuthScreen onLogin={handleLogin} />
+              <AuthScreen
+                onLogin={handleLogin}
+                title={(signInPrompt || SIGN_IN_CONTEXTS.profile).title}
+                subtitle={(signInPrompt || SIGN_IN_CONTEXTS.profile).subtitle}
+              />
             </div>
           ) : anonQuizOpen ? (
             <WineQuiz
               user={null}
               anonymous
-              onAnonymousResult={(answers) => setPendingQuizAnswers(answers)}
-              onSaveProfileRequest={() => setShowAnonAuth(true)}
-              onComplete={() => setAnonQuizOpen(false)}
+              onAnonymousResult={(answers, scoreData) => setGuestQuiz(answers, scoreData)}
+              onSaveProfileRequest={() => requestSignIn('quiz')}
+              onComplete={() => { setAnonQuizOpen(false); setQuizAnswerCount(0); setCurrentScreen('discovery'); }}
               onProgressChange={handleQuizProgress}
-            />
-          ) : anonRestaurantId ? (
-            <SharedRestaurantView
-              restaurantId={anonRestaurantId}
-              onTakeQuiz={() => setAnonQuizOpen(true)}
-              onSignIn={() => setShowAnonAuth(true)}
             />
           ) : anonInviteToken ? (
             <InviteLanding
               token={anonInviteToken}
-              onSignIn={() => setShowAnonAuth(true)}
+              onSignIn={() => requestSignIn('signin')}
             />
-          ) : (
-            <AuthScreen onLogin={handleLogin} />
+          ) : currentScreen === 'map' ? (
+            <RestaurantMap onRestaurantSelect={handleMapRestaurantSelect} />
+          ) : currentScreen === 'about' ? (
+            <AboutPage onBack={() => setCurrentScreen('discovery')} />
+          ) : currentScreen === 'privacy' ? (
+            <PrivacyPage onBack={() => setCurrentScreen('discovery')} />
+          ) : currentScreen === 'terms' ? (
+            <TermsPage onBack={() => setCurrentScreen('discovery')} />
+          ) : currentScreen === 'auth' ? null : (
+            <PairingDiscovery
+              user={null}
+              preSelectedRestaurant={preSelectedRestaurant}
+              onStartQuiz={() => setAnonQuizOpen(true)}
+              onRequestSignIn={requestSignIn}
+              tableJoinCode={pendingTableCode}
+              onTableJoinHandled={() => setPendingTableCode(null)}
+            />
           )
         ) : showQuiz ? (
           <WineQuiz user={user} onComplete={handleQuizComplete} onProgressChange={handleQuizProgress} />
@@ -537,6 +611,7 @@ function App() {
             user={user}
             preSelectedRestaurant={preSelectedRestaurant}
             onStartQuiz={() => setShowQuiz(true)}
+            onRequestSignIn={requestSignIn}
             tableJoinCode={pendingTableCode}
             onTableJoinHandled={() => setPendingTableCode(null)}
           />
@@ -565,15 +640,15 @@ function App() {
         ) : null}
       </main>
 
-      {user && (
-        <footer className="app-footer">
-          <button className="footer-link" onClick={() => { setShowQuiz(false); setCurrentScreen('about'); }}>About</button>
-          <span className="footer-sep">·</span>
-          <button className="footer-link" onClick={() => { setShowQuiz(false); setCurrentScreen('privacy'); }}>Privacy</button>
-          <span className="footer-sep">·</span>
-          <button className="footer-link" onClick={() => { setShowQuiz(false); setCurrentScreen('terms'); }}>Terms</button>
-        </footer>
-      )}
+      {/* Soft gate: the footer (About, Privacy, Terms) is for guests too —
+          the wine-list disclaimer lives behind About instead of in a form. */}
+      <footer className="app-footer">
+        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('about'); }}>About</button>
+        <span className="footer-sep">·</span>
+        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('privacy'); }}>Privacy</button>
+        <span className="footer-sep">·</span>
+        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('terms'); }}>Terms</button>
+      </footer>
 
       {showQuizPrompt && user && (
         <div className="modal-overlay">

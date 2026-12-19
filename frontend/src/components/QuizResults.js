@@ -115,8 +115,14 @@ function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProf
         <div className="results-actions">
           {anonymous ? (
             <>
-              <button className="action-button primary" onClick={onSaveProfile}>
-                Save My Profile — Sign In
+              {/* Soft gate: the result is usable right away as a guest —
+                  it's kept on this phone and applied to matches. Linking a
+                  number is the optional, skippable way to keep it. */}
+              <button className="action-button primary" onClick={handleNavigateToPairing}>
+                Start Discovering Wines Now
+              </button>
+              <button className="action-button secondary" onClick={onSaveProfile}>
+                Keep My Profile on Any Phone
               </button>
               <button className="action-button secondary" onClick={handleShare}>
                 Share My Profile
