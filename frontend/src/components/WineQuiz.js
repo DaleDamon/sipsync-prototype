@@ -233,6 +233,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
         if (scoreResponse.ok) {
           setQuizResult(scoreData);
           setShowResults(true);
+          trackEvent('quiz_completed', { profile: scoreData.profile });
           if (onAnonymousResult) onAnonymousResult(finalAnswers, scoreData);
         } else {
           console.error('Quiz scoring failed:', scoreData.error);

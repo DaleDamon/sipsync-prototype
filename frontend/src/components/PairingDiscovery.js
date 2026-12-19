@@ -940,6 +940,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         price: wine.price || 0,
         region: wine.region || '',
       });
+      if (!alreadySaved) trackEvent('guest_wine_saved', { restaurantId: effectiveRestaurantId });
       setSavedWineIds(prev => new Set([...prev, wine.wineId]));
       setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved, guest: true, guestCount: getGuestSaves().length });
       return;
