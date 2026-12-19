@@ -29,7 +29,7 @@ const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, keyByPhone:
 
 // Quiz profiles and scoring matrix live in utils/quizData.js (shared
 // with the frontend's adaptive quiz through a generated copy).
-const { scoreQuizAnswers, validateQuizAnswers } = require('../utils/quizData');
+const { scoreQuizAnswers, validateQuizAnswers, currentProfileName } = require('../utils/quizData');
 
 const quizScoreLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 
@@ -216,9 +216,11 @@ router.get('/user/:userId', userAuth, async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    const data = userDoc.data();
     res.json({
       userId,
-      ...userDoc.data(),
+      ...data,
+      ...(data.quizProfile ? { quizProfile: currentProfileName(data.quizProfile) } : {}),
     });
   } catch (error) {
     console.error('Error getting user:', error);

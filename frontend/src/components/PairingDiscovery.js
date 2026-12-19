@@ -9,7 +9,7 @@ import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
-import { QUIZ_PROFILES, getProfileById, getProfileByName } from '../utils/quizProfiles';
+import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } from '../utils/geo';
 
@@ -432,8 +432,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       if (guestQuiz && guestQuiz.result && guestQuiz.result.preferences) {
         const quizPrefs = { ...defaultPreferences, ...guestQuiz.result.preferences };
         setPreferences(budget ? { ...quizPrefs, priceRange: budget } : quizPrefs);
-        setQuizProfile(guestQuiz.result.profile || null);
-        setActiveProfileName(guestQuiz.result.profile || null);
+        setQuizProfile(currentProfileName(guestQuiz.result.profile) || null);
+        setActiveProfileName(currentProfileName(guestQuiz.result.profile) || null);
         setHasQuiz(true);
         setShowQuizBanner(false);
       } else {
@@ -460,7 +460,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       const wasDismissed = !!localStorage.getItem(dismissedKey);
 
       if (data.quizProfile) {
-        setQuizProfile(data.quizProfile);
+        setQuizProfile(currentProfileName(data.quizProfile));
         setHasQuiz(true);
         setShowQuizBanner(!wasDismissed);
       } else {

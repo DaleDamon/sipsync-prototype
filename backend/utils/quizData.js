@@ -10,7 +10,8 @@
 const profiles = [
   {
     id: 'full-bodied-red-enthusiast',
-    name: 'Full-Bodied Red Enthusiast',
+    name: 'Tannin Titan',
+    style: 'Full-bodied red',
     wineType: 'red',
     dimensions: { acidity: 45, tannins: 90, body: 90, sweetness: 15, intensity: 75 },
     characteristics: {
@@ -23,7 +24,8 @@ const profiles = [
   },
   {
     id: 'medium-bodied-red-aficionado',
-    name: 'Medium-Bodied Red Aficionado',
+    name: 'Mellow Merlot',
+    style: 'Medium-bodied red',
     wineType: 'red',
     dimensions: { acidity: 60, tannins: 30, body: 45, sweetness: 30, intensity: 60 },
     characteristics: {
@@ -36,7 +38,8 @@ const profiles = [
   },
   {
     id: 'spiced-red-connoisseur',
-    name: 'Spiced Red Connoisseur',
+    name: 'Spice and Sizzle',
+    style: 'Spiced red',
     wineType: 'red',
     dimensions: { acidity: 45, tannins: 75, body: 90, sweetness: 15, intensity: 75 },
     characteristics: {
@@ -49,7 +52,8 @@ const profiles = [
   },
   {
     id: 'light-bodied-red-devotee',
-    name: 'Light-Bodied Red Devotee',
+    name: 'Beaujolais Breeze',
+    style: 'Light-bodied red',
     wineType: 'red',
     dimensions: { acidity: 60, tannins: 30, body: 30, sweetness: 15, intensity: 45 },
     characteristics: {
@@ -62,7 +66,8 @@ const profiles = [
   },
   {
     id: 'crisp-acidic-white-enthusiast',
-    name: 'Crisp & Acidic White Enthusiast',
+    name: 'Zest Blanc',
+    style: 'Crisp & acidic white',
     wineType: 'white',
     dimensions: { acidity: 90, tannins: 15, body: 30, sweetness: 15, intensity: 75 },
     characteristics: {
@@ -75,7 +80,8 @@ const profiles = [
   },
   {
     id: 'full-bodied-white-aficionado',
-    name: 'Full-Bodied White Aficionado',
+    name: 'Oak & Butter',
+    style: 'Full-bodied white',
     wineType: 'white',
     dimensions: { acidity: 45, tannins: 15, body: 90, sweetness: 15, intensity: 75 },
     characteristics: {
@@ -88,7 +94,8 @@ const profiles = [
   },
   {
     id: 'aromatic-white-connoisseur',
-    name: 'Aromatic White Connoisseur',
+    name: 'Riesling Rhapsody',
+    style: 'Aromatic white',
     wineType: 'white',
     dimensions: { acidity: 60, tannins: 15, body: 45, sweetness: 60, intensity: 60 },
     characteristics: {
@@ -101,7 +108,8 @@ const profiles = [
   },
   {
     id: 'fruit-forward-white-devotee',
-    name: 'Fruit-Forward White Devotee',
+    name: 'Chenin Charmer',
+    style: 'Fruit-forward white',
     wineType: 'white',
     dimensions: { acidity: 45, tannins: 15, body: 45, sweetness: 15, intensity: 45 },
     characteristics: {
@@ -114,7 +122,8 @@ const profiles = [
   },
   {
     id: 'sparkling-wine-enthusiast',
-    name: 'Sparkling Wine Enthusiast',
+    name: 'Brut Force',
+    style: 'Sparkling',
     wineType: 'sparkling',
     dimensions: { acidity: 75, tannins: 15, body: 30, sweetness: 15, intensity: 45 },
     characteristics: {
@@ -127,7 +136,8 @@ const profiles = [
   },
   {
     id: 'dessert-wine-aficionado',
-    name: 'Dessert Wine Aficionado',
+    name: 'Sweet Finish',
+    style: 'Dessert wine',
     wineType: 'dessert',
     dimensions: { acidity: 30, tannins: 30, body: 60, sweetness: 90, intensity: 75 },
     characteristics: {
@@ -298,4 +308,22 @@ function scoreQuizAnswers(answers) {
   return profiles.find(p => p.id === winningProfileId);
 }
 
-module.exports = { profiles, scoringMatrix, scoreQuizAnswers, validateQuizAnswers, WINE_TYPE_Q };
+// Renamed 2026-12-19 (wine-word names, e.g. "Tannin Titan"). Accounts and
+// quiz history saved before then still hold the old names; map them on
+// the way out so every screen shows the current one. Profile ids did
+// not change.
+const LEGACY_PROFILE_NAMES = {
+  'Full-Bodied Red Enthusiast': 'Tannin Titan',
+  'Medium-Bodied Red Aficionado': 'Mellow Merlot',
+  'Spiced Red Connoisseur': 'Spice and Sizzle',
+  'Light-Bodied Red Devotee': 'Beaujolais Breeze',
+  'Crisp & Acidic White Enthusiast': 'Zest Blanc',
+  'Full-Bodied White Aficionado': 'Oak & Butter',
+  'Aromatic White Connoisseur': 'Riesling Rhapsody',
+  'Fruit-Forward White Devotee': 'Chenin Charmer',
+  'Sparkling Wine Enthusiast': 'Brut Force',
+  'Dessert Wine Aficionado': 'Sweet Finish',
+};
+const currentProfileName = (name) => (name && LEGACY_PROFILE_NAMES[name]) || name;
+
+module.exports = { currentProfileName, LEGACY_PROFILE_NAMES, profiles, scoringMatrix, scoreQuizAnswers, validateQuizAnswers, WINE_TYPE_Q };

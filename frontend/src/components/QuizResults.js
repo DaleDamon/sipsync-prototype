@@ -2,8 +2,12 @@ import React, { useState } from 'react';
 import '../styles/QuizResults.css';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { shareContent } from '../utils/share';
+import { getProfileById, currentProfileName } from '../utils/quizProfiles';
 
 function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProfile }) {
+  // Fun headline name plus the plain wine style underneath (2026-12-19).
+  const profileName = currentProfileName(result?.profile);
+  const profileStyle = getProfileById(result?.profileId)?.style || '';
   const { trackEvent } = useEventTracker(user?.userId);
   const [shareNote, setShareNote] = useState('');
 
@@ -17,7 +21,7 @@ function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProf
   const handleShare = async () => {
     const outcome = await shareContent({
       title: 'SipSync',
-      text: `My SipSync wine profile: ${result?.profile} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
+      text: `My SipSync wine profile: ${profileName}${profileStyle ? ` (${profileStyle.toLowerCase()})` : ''} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
       url: 'https://sipsync.tech/quiz',
     });
     if (outcome === 'shared' || outcome === 'copied') {
@@ -91,7 +95,8 @@ function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProf
         <h2>🎉 Your Wine Profile</h2>
 
         <div className="profile-card">
-          <h3>{result?.profile}</h3>
+          <h3>{profileName}</h3>
+          {profileStyle && <p className="profile-style">{profileStyle}</p>}
           <p className="profile-description">{profileInfo.description}</p>
 
           <div className="characteristics-grid">
