@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
-const { wineIdentityKey } = require('../utils/wineIdentity');
+const { wineIdentityKey, normalizeIdentityText } = require('../utils/wineIdentity');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
 
