@@ -121,9 +121,15 @@ Acidity calibration — use these as probabilistic defaults, adjusted by produce
 
 Return ONLY the JSON array, no other text.`;
 
-const VISION_PROMPT = `You are an expert sommelier analyzing a restaurant wine menu image. Extract every wine from this menu and provide structured data for each.
+const VISION_PROMPT = `You are transcribing a restaurant wine menu page into structured data. Accuracy matters more than completeness: a missing wine can be added later, but an invented one misleads guests at the table.
 
-Your primary goal is to extract EVERY wine entry visible on the menu, regardless of whether it has a glass price or only a bottle price. Do not skip wines just because they have a single price.
+TRANSCRIBE ONLY — these rules override everything below:
+- Every wine you return must be printed on THIS page. Never add a wine, producer, vintage or price that you cannot see, however likely it seems for this kind of restaurant.
+- Copy producer names, wine names, vintages and prices exactly as printed (fix only capitalization). Do not "correct" a price or swap in a producer you think is more typical.
+- If part of the page is blurry, cut off, too small or otherwise unreadable, return only the rows you can actually read and skip the rest. Never fill a gap with plausible wines. Returning fewer rows, or [] for a page you cannot read, is the correct answer.
+- Your wine knowledge may ONLY fill descriptive fields for wines that are printed here (grapes in parentheses, region formatting, type, and the sensory estimates). It must never create rows or change what the page says.
+
+Extract every wine entry you can read on the menu, whether it has a glass price or only a bottle price. Do not skip a readable wine just because it has a single price.
 
 Only extract from clearly visible, current menu content. Do not extract from:
 - Text covered by black bars, dark overlays, or visual masks
@@ -155,6 +161,7 @@ Some menus use inline format instead: "13 • 52", "Glass $14 / Bottle $52", "12
 CRITICAL — BTG-only sections: If the section is clearly labeled "By the Glass", "Wine by the Glass", "BTG", or similar, AND each wine shows only ONE price with no second number anywhere on the line, that single price is the GLASS price. Set glassPrice to that price and set price to null. Do NOT put the glass price in the price field. Apply this rule to EVERY wine in the section — do not revert to treating wines as bottle-only midway through. If you can see the section header and some wines have been assigned glass prices, continue assigning glass prices to the remaining wines in that same section.
 IMPORTANT: A section labeled "Wine By The Glass" that shows a "glass / bottle" column header or two numbers per wine is NOT a BTG-only section — it is a dual-price section. Extract both the glass price (first number) and the bottle price (second number) for every wine that shows two numbers.
 If a wine has only one price and no glass indicator anywhere on the page, set glassPrice: null.
+BOTTLE SIZES: When a wine shows prices for several bottle sizes (e.g., 375ml half bottle, 750ml, 1.5L magnum), price is the standard 750ml bottle price. If the 750ml size is not offered, use the size that is listed and add it to the end of varietal (e.g., "Brut Réserve (Chardonnay/Pinot Noir) 1.5L") so it is never mistaken for a standard bottle.
 
 Also estimate the sensory profile:
 - acidity: "low", "medium", or "high"
@@ -180,6 +187,8 @@ Additional extraction rules:
 - Watch for the region/producer delimiter — don't confuse wine line names with regions
 - Normalize Italian region names: TOSCANA → Tuscany, PIEMONTE → Piedmont, SICILIA → Sicily, etc.
 - For perceived sweetness: fruit-forward whites and value Italian reds often warrant "medium" rather than "dry"
+
+Before you answer, check each row against the page: if you cannot point to where its producer and price are printed, remove it.
 
 Return ONLY a JSON array of wine objects, no other text.`;
 
@@ -244,6 +253,7 @@ async function detectPricingStructure(image) {
     const msg = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 150,
+      temperature: 0,
       messages: [{
         role: 'user',
         content: [
@@ -318,6 +328,12 @@ async function parseImageBatch(imageGroup, label, structureContext = '', stats =
   const stream = await anthropic.messages.stream({
     model: 'claude-sonnet-4-6',
     max_tokens: 32000,
+    // Transcription needs no creativity. The default (1.0) allows wide
+    // run-to-run variation, and the same PDFs parsed cleanly one run and
+    // came back with invented rows the next (Dec 19-20 refresh runs).
+    // 0 narrows that spread; it does not make runs identical, so outputs
+    // still need checking against the source.
+    temperature: 0,
     messages: [{ role: 'user', content }]
   });
 
