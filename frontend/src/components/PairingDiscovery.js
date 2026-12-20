@@ -1507,7 +1507,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
           <div className="banner-content">
             <div className="banner-text">
               <h3>🎯 Discover Your Wine Profile</h3>
-              <p>Answer up to 12 quick questions to get personalized wine recommendations based on your taste preferences.</p>
+              <p>Answer a few quick questions to get personalized wine recommendations based on your taste preferences.</p>
             </div>
             <div className="banner-actions">
               <button className="quiz-prompt-btn" onClick={onStartQuiz}>
