@@ -19,6 +19,9 @@ import { QUIZ_PROFILES, SCORING_MATRIX } from './quizMatrix';
 
 export const WINE_TYPE_Q = 15;
 export const MAX_QUESTIONS = 12;
+// If the top two are still level on points at the cap, ask up to this
+// many tiebreaker questions rather than let the list order decide.
+export const TIEBREAK_EXTRA = 2;
 
 const TYPE_BY_ANSWER = { 0: 'red', 1: 'white', 2: 'sparkling', 3: 'dessert' };
 const IDS = QUIZ_PROFILES.map(p => p.id);
@@ -90,8 +93,29 @@ export function nextStep(answers) {
   if (cands.length === 1) return { done: true, profileId: cands[0], asked };
   const C = contenders(t, remaining, cands);
   if (C.length === 1) return { done: true, profileId: C[0], asked };
-  if (asked >= MAX_QUESTIONS || remaining.length === 0) {
+  if (remaining.length === 0) {
     return { done: true, profileId: leader(t, cands), asked };
+  }
+  if (asked >= MAX_QUESTIONS) {
+    // Tiebreaker (2026-12-20): most points ties at the cap were settled
+    // by list order alone (so Tannin Titan won every exact red tie). When
+    // the leaders are level, ask the question that best separates just
+    // them, up to TIEBREAK_EXTRA times. Ties that survive are shown to the
+    // guest as a split on the result card, not as a win.
+    const top = Math.max(...cands.map(id => t.s[id]));
+    const tied = cands.filter(id => t.s[id] === top);
+    const separating = remaining.filter(q => tied.some(id => maxGain[q][id] > 0));
+    if (tied.length < 2 || asked >= MAX_QUESTIONS + TIEBREAK_EXTRA || separating.length === 0) {
+      return { done: true, profileId: leader(t, cands), asked };
+    }
+    let next = separating[0], bestValue = -1;
+    for (const q of separating) {
+      const gains = tied.map(id => maxGain[q][id]);
+      // Prefer questions that give the tied profiles different amounts.
+      const value = Math.max(...gains) - Math.min(...gains) + gains.reduce((a, b) => a + b, 0) / 10;
+      if (value > bestValue) { bestValue = value; next = q; }
+    }
+    return { done: false, next, asked, maxLeft: MAX_QUESTIONS + TIEBREAK_EXTRA - asked, tiebreaker: true };
   }
 
   let next = remaining[0], bestValue = -1;
@@ -132,6 +156,9 @@ export function rankProfiles(answers, winnerId, limit = 3) {
     points: t.s[id],
     pct: top > 0 ? Math.round((100 * t.s[id]) / top) : 0,
     closeSecond: i === 1 && top - t.s[id] <= 2,
+    // Level with the winner on points, 3-point and 2-point answers: the
+    // server's choice between them came down to list order.
+    exactTie: i > 0 && t.s[id] === t.s[order[0]] && t.strong[id] === t.strong[order[0]] && t.mid[id] === t.mid[order[0]],
   }));
 }
 

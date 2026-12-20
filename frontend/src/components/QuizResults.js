@@ -18,6 +18,8 @@ function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, o
   const ranking = answers && result?.profileId ? rankProfiles(answers, result.profileId) : [];
   const cousins = ranking.length === 1 ? closestProfiles(result.profileId) : [];
   const runnerUp = ranking[1];
+  // An exact tie the tiebreaker couldn't settle: show it as a split.
+  const split = runnerUp?.exactTie ? runnerUp : null;
   const nameOf = (id) => getProfileById(id)?.name || '';
   const styleOf = (id) => getProfileById(id)?.style || '';
 
@@ -36,7 +38,7 @@ function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, o
   const handleShare = async () => {
     const outcome = await shareContent({
       title: 'SipSync',
-      text: `My SipSync wine profile: ${profileName}${profileStyle ? ` (${profileStyle.toLowerCase()})` : ''}${runnerUp?.closeSecond ? `, with ${nameOf(runnerUp.id)} close behind` : ''} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
+      text: `My SipSync wine profile: ${profileName}${profileStyle ? ` (${profileStyle.toLowerCase()})` : ''}${split ? `, right alongside ${nameOf(split.id)}` : runnerUp?.closeSecond ? `, with ${nameOf(runnerUp.id)} close behind` : ''} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
       url: 'https://sipsync.tech/quiz',
     });
     if (outcome === 'shared' || outcome === 'copied') {
@@ -117,9 +119,15 @@ function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, o
           {ranking.length > 1 && (
             <div className="top-profiles">
               <h4>Your Top {ranking.length}</h4>
+              {split && (
+                <p className="top-profiles-split">
+                  You're right between {nameOf(ranking[0].id)} and {nameOf(split.id)}: your answers fit both equally. Try both.
+                </p>
+              )}
               {ranking.map((r, i) => {
-                const label = i === 0 ? 'Your match'
-                  : r.pct >= 100 ? 'Tied on points'
+                const label = i === 0 ? (split ? 'Equal match' : 'Your match')
+                  : r.exactTie ? 'Equal match'
+                  : r.pct >= 100 ? 'Close second · same points'
                   : r.closeSecond ? `Close second · ${r.pct}%`
                   : `${r.pct}%`;
                 const row = (

@@ -14,6 +14,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [maxLeftByStep, setMaxLeftByStep] = useState([MAX_QUESTIONS]);
+  const [tiebreakSteps, setTiebreakSteps] = useState([]);
   const [showResults, setShowResults] = useState(false);
   const [quizResult, setQuizResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -234,6 +235,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
     } else {
       setOrder([...newOrder, result.next]);
       setMaxLeftByStep([...newMaxLeft, result.maxLeft]);
+      setTiebreakSteps([...tiebreakSteps.filter(st => st <= step), ...(result.tiebreaker ? [step + 1] : [])]);
       setStep(step + 1);
     }
   };
@@ -317,6 +319,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
           setStep(0);
           setAnswers([]);
           setMaxLeftByStep([MAX_QUESTIONS]);
+          setTiebreakSteps([]);
           setShowResults(false);
           setQuizResult(null);
         }}
@@ -329,7 +332,9 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
   // steadily and jumps to the end when the quiz knows enough early.
   const maxLeft = maxLeftByStep[step] || 1;
   const progressPercentage = ((step + 1) / (step + maxLeft)) * 100;
-  const moreText = maxLeft - 1 <= 0 ? 'last question' : `up to ${maxLeft - 1} more`;
+  const moreText = tiebreakSteps.includes(step)
+    ? 'tiebreaker'
+    : (maxLeft - 1 <= 0 ? 'last question' : `up to ${maxLeft - 1} more`);
   const isLastShown = step === order.length - 1;
 
   return (
@@ -343,7 +348,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
           ✕
         </button>
         <h2>Discover Your Wine Profile</h2>
-        <p>Up to {MAX_QUESTIONS} quick questions. We stop as soon as we know your style.</p>
+        <p>Usually {MAX_QUESTIONS} quick questions or fewer. We stop as soon as we know your style.</p>
       </div>
 
       {confirmExit && (
