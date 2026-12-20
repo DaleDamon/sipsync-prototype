@@ -328,10 +328,11 @@ async function parseImageBatch(imageGroup, label, structureContext = '', stats =
   const stream = await anthropic.messages.stream({
     model: 'claude-sonnet-4-6',
     max_tokens: 32000,
-    // Transcription needs no creativity. The default (1.0) let the same
-    // PDF parse cleanly one run and come back with invented rows the next
-    // (Dec 19-20 refresh runs). 0 narrows that spread; it does not make
-    // runs identical, so outputs still need checking against the source.
+    // Transcription needs no creativity. The default (1.0) allows wide
+    // run-to-run variation, and the same PDFs parsed cleanly one run and
+    // came back with invented rows the next (Dec 19-20 refresh runs).
+    // 0 narrows that spread; it does not make runs identical, so outputs
+    // still need checking against the source.
     temperature: 0,
     messages: [{ role: 'user', content }]
   });
