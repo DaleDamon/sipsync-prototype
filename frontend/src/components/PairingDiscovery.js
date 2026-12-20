@@ -16,7 +16,7 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // onRequestSignIn(context): soft gate — a guest reached for something that
 // needs an account (keeping a wine, hosting a table…); App shows the
 // in-context sign-in screen.
-function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled }) {
+function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(null);
 
@@ -523,6 +523,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       setShowQuizBanner(false);
     }
   };
+
+  // A runner-up tapped on the quiz result: apply it once the user's own
+  // preferences have loaded, so the load doesn't overwrite it.
+  useEffect(() => {
+    if (!prefsLoaded || !initialProfileId) return;
+    applyProfileById(initialProfileId);
+    if (onInitialProfileHandled) onInitialProfileHandled();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefsLoaded, initialProfileId]);
 
   // The user's active saved profile (the quizProfile name), resolved the
   // same way applyQuizProfile resolves it: catalog first, then custom.

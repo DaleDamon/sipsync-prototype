@@ -145,6 +145,7 @@ function App() {
   const [anonQuizOpen, setAnonQuizOpen] = useState(false);
   // Soft gate: the in-context sign-in screen, { context, title, subtitle },
   // or null while the guest is browsing.
+  const [pendingProfileId, setPendingProfileId] = useState(null);
   const [signInPrompt, setSignInPrompt] = useState(null);
   // A guest who took the quiz signs in with a profile on the way: the
   // "Discover Your Wine Profile" modal must not ask them again.
@@ -435,7 +436,15 @@ function App() {
     if (action) action();
   };
 
-  const handleQuizComplete = () => {
+  // A runner-up tapped on the quiz result opens Find Wines with that
+  // profile applied. (The exit button passes a click event, so only a
+  // real profileId string counts.)
+  const takeProfileChoice = (opts) => {
+    if (typeof opts?.profileId === 'string') setPendingProfileId(opts.profileId);
+  };
+
+  const handleQuizComplete = (opts) => {
+    takeProfileChoice(opts);
     setShowQuiz(false);
     setQuizAnswerCount(0);
     setPendingNav(null);
@@ -580,7 +589,7 @@ function App() {
               anonymous
               onAnonymousResult={(answers, scoreData) => setGuestQuiz(answers, scoreData)}
               onSaveProfileRequest={() => requestSignIn('quiz')}
-              onComplete={() => { setAnonQuizOpen(false); setQuizAnswerCount(0); setCurrentScreen('discovery'); }}
+              onComplete={(opts) => { takeProfileChoice(opts); setAnonQuizOpen(false); setQuizAnswerCount(0); setCurrentScreen('discovery'); }}
               onProgressChange={handleQuizProgress}
             />
           ) : anonInviteToken ? (
@@ -604,6 +613,8 @@ function App() {
               onRequestSignIn={requestSignIn}
               tableJoinCode={pendingTableCode}
               onTableJoinHandled={() => setPendingTableCode(null)}
+              initialProfileId={pendingProfileId}
+              onInitialProfileHandled={() => setPendingProfileId(null)}
             />
           )
         ) : showQuiz ? (
@@ -616,6 +627,8 @@ function App() {
             onRequestSignIn={requestSignIn}
             tableJoinCode={pendingTableCode}
             onTableJoinHandled={() => setPendingTableCode(null)}
+            initialProfileId={pendingProfileId}
+            onInitialProfileHandled={() => setPendingProfileId(null)}
           />
         ) : currentScreen === 'map' ? (
           <RestaurantMap onRestaurantSelect={handleMapRestaurantSelect} />

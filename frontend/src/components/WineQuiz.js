@@ -306,6 +306,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
     return (
       <QuizResults
         result={quizResult}
+        answers={answers}
         user={user}
         anonymous={anonymous}
         onSaveProfile={onSaveProfileRequest}
