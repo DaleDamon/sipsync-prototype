@@ -108,3 +108,45 @@ export function nextStep(answers) {
 export function toSubmission(answers) {
   return Array.from({ length: SCORING_MATRIX.length }, (_, q) => (isAnswered(answers[q]) ? answers[q] : null));
 }
+
+// Result-card "Your top 3" (2026-12-20). Ranks the profiles that were in
+// the running (the stated wine type's, or all ten for "Not sure") by the
+// points the asked questions gave them, with the server's tie-break.
+// `pct` is each profile's points as a share of the winner's. Runner-ups
+// are scored only on the questions actually asked, because the quiz
+// stops once the winner can't be caught, so this reads as "how close
+// they got", not a full score. `winnerId` (the server's answer) is kept
+// first even if a stale client copy ever disagreed.
+export function rankProfiles(answers, winnerId, limit = 3) {
+  const cands = candidatesFor(answers);
+  const t = tally(answers);
+  const better = (a, b) => (t.s[a] - t.s[b]) || (t.strong[a] - t.strong[b]) || (t.mid[a] - t.mid[b]) || (IDS.indexOf(b) - IDS.indexOf(a));
+  const order = [...cands].sort((a, b) => better(b, a));
+  if (winnerId && order.includes(winnerId)) {
+    order.splice(order.indexOf(winnerId), 1);
+    order.unshift(winnerId);
+  }
+  const top = t.s[order[0]] || 0;
+  return order.slice(0, limit).map((id, i) => ({
+    id,
+    points: t.s[id],
+    pct: top > 0 ? Math.round((100 * t.s[id]) / top) : 0,
+    closeSecond: i === 1 && top - t.s[id] <= 2,
+  }));
+}
+
+// For one-tap results (Sparkling, Dessert) there is nothing to rank, so
+// the card shows the profiles closest in taste instead: smallest
+// distance across acidity, tannins, body and sweetness (0-100 scales).
+export function closestProfiles(profileId, limit = 2) {
+  const dims = p => p.dimensions || {};
+  const me = QUIZ_PROFILES.find(p => p.id === profileId);
+  if (!me) return [];
+  const keys = ['acidity', 'tannins', 'body', 'sweetness'];
+  return QUIZ_PROFILES
+    .filter(p => p.id !== profileId)
+    .map(p => ({ id: p.id, d: Math.sqrt(keys.reduce((sum, k) => sum + ((dims(p)[k] || 0) - (dims(me)[k] || 0)) ** 2, 0)) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, limit)
+    .map(({ id }) => ({ id }));
+}

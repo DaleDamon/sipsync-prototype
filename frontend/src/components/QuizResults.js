@@ -3,13 +3,28 @@ import '../styles/QuizResults.css';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { shareContent } from '../utils/share';
 import { getProfileById, currentProfileName } from '../utils/quizProfiles';
+import { rankProfiles, closestProfiles } from '../utils/adaptiveQuiz';
 
-function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProfile }) {
+function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, onSaveProfile }) {
   // Fun headline name plus the plain wine style underneath (2026-12-19).
   const profileName = currentProfileName(result?.profile);
   const profileStyle = getProfileById(result?.profileId)?.style || '';
   const { trackEvent } = useEventTracker(user?.userId);
   const [shareNote, setShareNote] = useState('');
+
+  // "Your top 3" strip (2026-12-20). Ranked from the answers given, among
+  // the profiles that were in the running. A one-tap result (Sparkling,
+  // Dessert) has nothing to rank, so it shows the closest styles instead.
+  const ranking = answers && result?.profileId ? rankProfiles(answers, result.profileId) : [];
+  const cousins = ranking.length === 1 ? closestProfiles(result.profileId) : [];
+  const runnerUp = ranking[1];
+  const nameOf = (id) => getProfileById(id)?.name || '';
+  const styleOf = (id) => getProfileById(id)?.style || '';
+
+  const tryProfile = (profileId, source) => {
+    trackEvent('quiz_runner_up_opened', { profileId, source });
+    onComplete({ profileId });
+  };
 
   const handleNavigateToPairing = () => {
     onComplete();
@@ -21,7 +36,7 @@ function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProf
   const handleShare = async () => {
     const outcome = await shareContent({
       title: 'SipSync',
-      text: `My SipSync wine profile: ${profileName}${profileStyle ? ` (${profileStyle.toLowerCase()})` : ''} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
+      text: `My SipSync wine profile: ${profileName}${profileStyle ? ` (${profileStyle.toLowerCase()})` : ''}${runnerUp?.closeSecond ? `, with ${nameOf(runnerUp.id)} close behind` : ''} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
       url: 'https://sipsync.tech/quiz',
     });
     if (outcome === 'shared' || outcome === 'copied') {
@@ -98,6 +113,55 @@ function QuizResults({ result, user, onComplete, onRetake, anonymous, onSaveProf
           <h3>{profileName}</h3>
           {profileStyle && <p className="profile-style">{profileStyle}</p>}
           <p className="profile-description">{profileInfo.description}</p>
+
+          {ranking.length > 1 && (
+            <div className="top-profiles">
+              <h4>Your Top {ranking.length}</h4>
+              {ranking.map((r, i) => {
+                const label = i === 0 ? 'Your match'
+                  : r.pct >= 100 ? 'Tied on points'
+                  : r.closeSecond ? `Close second · ${r.pct}%`
+                  : `${r.pct}%`;
+                const row = (
+                  <>
+                    <span className="top-profile-line">
+                      <span className="top-profile-name"><span className="top-profile-rank">{i + 1}</span>{nameOf(r.id)}</span>
+                      <span className="top-profile-note">{label}</span>
+                    </span>
+                    <span className="top-profile-track" aria-hidden="true">
+                      <span className={`top-profile-bar rank-${i + 1}`} style={{ width: `${Math.max(r.pct, 4)}%` }} />
+                    </span>
+                  </>
+                );
+                return i === 0 ? (
+                  <div key={r.id} className="top-profile">{row}</div>
+                ) : (
+                  <button key={r.id} type="button" className="top-profile top-profile-tap"
+                    onClick={() => tryProfile(r.id, 'top3')}
+                    aria-label={`${nameOf(r.id)}, ${label}. See wines in this style`}>
+                    {row}
+                  </button>
+                );
+              })}
+              <p className="top-profiles-hint">Tap a runner-up to see wines in that style</p>
+            </div>
+          )}
+
+          {cousins.length > 0 && (
+            <div className="top-profiles">
+              <h4>Similar Styles</h4>
+              {cousins.map(c => (
+                <button key={c.id} type="button" className="top-profile top-profile-tap cousin"
+                  onClick={() => tryProfile(c.id, 'similar')}>
+                  <span className="top-profile-line">
+                    <span className="top-profile-name">{nameOf(c.id)}</span>
+                    <span className="top-profile-note">{styleOf(c.id)}</span>
+                  </span>
+                </button>
+              ))}
+              <p className="top-profiles-hint">Close in acidity, body and sweetness. Tap to see those wines</p>
+            </div>
+          )}
 
           <div className="characteristics-grid">
             <h4>Your Wine Preferences</h4>

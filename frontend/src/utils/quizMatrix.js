@@ -4,52 +4,122 @@ export const QUIZ_PROFILES = [
   {
     "id": "full-bodied-red-enthusiast",
     "name": "Tannin Titan",
-    "wineType": "red"
+    "wineType": "red",
+    "dimensions": {
+      "acidity": 45,
+      "tannins": 90,
+      "body": 90,
+      "sweetness": 15,
+      "intensity": 75
+    }
   },
   {
     "id": "medium-bodied-red-aficionado",
     "name": "Mellow Merlot",
-    "wineType": "red"
+    "wineType": "red",
+    "dimensions": {
+      "acidity": 60,
+      "tannins": 30,
+      "body": 45,
+      "sweetness": 30,
+      "intensity": 60
+    }
   },
   {
     "id": "spiced-red-connoisseur",
     "name": "Spice and Sizzle",
-    "wineType": "red"
+    "wineType": "red",
+    "dimensions": {
+      "acidity": 45,
+      "tannins": 75,
+      "body": 90,
+      "sweetness": 15,
+      "intensity": 75
+    }
   },
   {
     "id": "light-bodied-red-devotee",
     "name": "Beaujolais Breeze",
-    "wineType": "red"
+    "wineType": "red",
+    "dimensions": {
+      "acidity": 60,
+      "tannins": 30,
+      "body": 30,
+      "sweetness": 15,
+      "intensity": 45
+    }
   },
   {
     "id": "crisp-acidic-white-enthusiast",
     "name": "Zest Blanc",
-    "wineType": "white"
+    "wineType": "white",
+    "dimensions": {
+      "acidity": 90,
+      "tannins": 15,
+      "body": 30,
+      "sweetness": 15,
+      "intensity": 75
+    }
   },
   {
     "id": "full-bodied-white-aficionado",
     "name": "Oak & Butter",
-    "wineType": "white"
+    "wineType": "white",
+    "dimensions": {
+      "acidity": 45,
+      "tannins": 15,
+      "body": 90,
+      "sweetness": 15,
+      "intensity": 75
+    }
   },
   {
     "id": "aromatic-white-connoisseur",
     "name": "Riesling Rhapsody",
-    "wineType": "white"
+    "wineType": "white",
+    "dimensions": {
+      "acidity": 60,
+      "tannins": 15,
+      "body": 45,
+      "sweetness": 60,
+      "intensity": 60
+    }
   },
   {
     "id": "fruit-forward-white-devotee",
     "name": "Chenin Charmer",
-    "wineType": "white"
+    "wineType": "white",
+    "dimensions": {
+      "acidity": 45,
+      "tannins": 15,
+      "body": 45,
+      "sweetness": 15,
+      "intensity": 45
+    }
   },
   {
     "id": "sparkling-wine-enthusiast",
     "name": "Brut Force",
-    "wineType": "sparkling"
+    "wineType": "sparkling",
+    "dimensions": {
+      "acidity": 75,
+      "tannins": 15,
+      "body": 30,
+      "sweetness": 15,
+      "intensity": 45
+    }
   },
   {
     "id": "dessert-wine-aficionado",
     "name": "Sweet Finish",
-    "wineType": "dessert"
+    "wineType": "dessert",
+    "dimensions": {
+      "acidity": 30,
+      "tannins": 30,
+      "body": 60,
+      "sweetness": 90,
+      "intensity": 75
+    }
   }
 ];
 
