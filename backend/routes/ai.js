@@ -420,7 +420,109 @@ function deduplicateWines(wines) {
   if (deduped.length < wines.length) {
     console.log(`[AI] Deduplication: merged ${wines.length - deduped.length} duplicate wine entry(s) → ${deduped.length} unique wines`);
   }
-  return deduped;
+  return mergeSplitPriceRows(deduped);
+}
+
+// --- Split-row merge ---------------------------------------------------
+// Dale's rule: a wine poured by the glass AND sold by the bottle is ONE
+// row carrying both prices — never two rows. The exact-key dedupe above
+// misses pairs whose two listings differ slightly in print (the BTG page
+// and the bottle page are parsed in separate calls): a producer typo
+// ("Veuve Cliquot" vs "Veuve Clicquot"), a fuller name on one page
+// ("Martis" vs "Martis Cabernet"), or "nv" on one page and a blank year
+// on the other. This second pass merges ONLY complementary pairs — one
+// glass-only row and one bottle-only row — whose producer and varietal
+// cores near-match and whose vintages are compatible. Two rows that both
+// carry a bottle price (different formats, different vintages, different
+// wines) are never merged, and an ambiguous glass row with more than one
+// candidate bottle row is left split rather than guessed.
+function identityTokens(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function identitySquash(value) {
+  return normalizeIdentityText(value);
+}
+
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return row[b.length];
+}
+
+function producerNearMatch(a, b) {
+  const ta = identityTokens(a);
+  const tb = identityTokens(b);
+  if (!ta.length || !tb.length) return false;
+  const setA = new Set(ta);
+  const setB = new Set(tb);
+  if (ta.every(t => setB.has(t)) || tb.every(t => setA.has(t))) return true;
+  const sa = identitySquash(a);
+  const sb = identitySquash(b);
+  return sa.length >= 6 && sb.length >= 6 && editDistance(sa, sb) <= 1;
+}
+
+function varietalCore(value) {
+  return identitySquash(String(value || '').split('(')[0]);
+}
+
+function varietalNearMatch(a, b) {
+  const ca = varietalCore(a);
+  const cb = varietalCore(b);
+  if (!ca || !cb) return false;
+  if (ca === cb) return true;
+  return ca.length >= 6 && cb.length >= 6 && editDistance(ca, cb) <= 1;
+}
+
+function isNonVintage(year) {
+  const y = identitySquash(year);
+  return y === '' || y === 'nv';
+}
+
+function mergeSplitPriceRows(wines) {
+  const glassOnly = wines.filter(w => !(parseFloat(w.price) > 0) && parseFloat(w.glassPrice) > 0);
+  if (!glassOnly.length) return wines;
+  const removed = new Set();
+  let merges = 0;
+
+  for (const glassRow of glassOnly) {
+    const candidates = wines.filter(w => {
+      if (w === glassRow || removed.has(w)) return false;
+      if (!(parseFloat(w.price) > 0) || parseFloat(w.glassPrice) > 0) return false;
+      const yearA = identitySquash(glassRow.year);
+      const yearB = identitySquash(w.year);
+      if (yearA !== yearB && !isNonVintage(glassRow.year) && !isNonVintage(w.year)) return false;
+      return producerNearMatch(glassRow.producer, w.producer)
+        && varietalNearMatch(glassRow.varietal, w.varietal);
+    });
+    if (candidates.length !== 1) continue;
+    const bottleRow = candidates[0];
+    bottleRow.glassPrice = glassRow.glassPrice;
+    if (isNonVintage(bottleRow.year) && !isNonVintage(glassRow.year)) {
+      bottleRow.year = glassRow.year;
+    }
+    removed.add(glassRow);
+    merges++;
+    console.log(`[AI] Split-row merge: "${glassRow.producer}" glass $${glassRow.glassPrice} merged into bottle row "${bottleRow.producer}" $${bottleRow.price}`);
+  }
+
+  if (!merges) return wines;
+  console.log(`[AI] Split-row merge: combined ${merges} glass/bottle pair(s)`);
+  return wines.filter(w => !removed.has(w));
 }
 
 // Save base64 images to Firebase Storage; returns array of GCS paths
