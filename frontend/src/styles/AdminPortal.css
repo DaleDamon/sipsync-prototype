@@ -518,3 +518,32 @@
   margin-bottom: 16px;
   font-size: 14px;
 }
+
+/* Raw parse JSON download (review screen) */
+.parse-download-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.parse-download-btn {
+  background: #5b1a1a;
+  color: #fff;
+  border: none;
+  padding: 9px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.parse-download-btn:hover {
+  background: #7a2222;
+}
+
+.parse-download-note {
+  font-size: 13px;
+  color: #666;
+}

@@ -163,7 +163,12 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
     // Small delay so user sees success message
     await new Promise(resolve => setTimeout(resolve, 800));
 
-    onWinesParsed(data.wines, null, data.accounting);
+    onWinesParsed(data.wines, null, data.accounting, {
+      path: 'parse-csv',
+      method: 'csv',
+      sourceFiles: file ? [file.name] : [],
+      backend: { count: data.count ?? null, model: data.model || null },
+    });
   };
 
   const processImages = async () => {
@@ -195,7 +200,12 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
 
     await new Promise(resolve => setTimeout(resolve, 800));
 
-    onWinesParsed(data.wines, data.storedPaths, data.accounting);
+    onWinesParsed(data.wines, data.storedPaths, data.accounting, {
+      path: 'parse-menu',
+      method: uploadMethod, // 'pdf' or 'photo'
+      sourceFiles: images.map(img => img.name),
+      backend: { count: data.count ?? null, model: data.model || null, pagesProcessed: data.pagesProcessed ?? null },
+    });
   };
 
   const canProcess = () => {
