@@ -10,6 +10,7 @@ import RestaurantForm from './RestaurantForm';
 import SearchableSelect from './SearchableSelect';
 import AdminAnalytics from './AdminAnalytics';
 import { wineIdentityKey } from '../utils/wineIdentity';
+import { createParseSnapshot, downloadParseSnapshot } from '../utils/parseExport';
 
 function AdminPortal() {
   const [adminUser, setAdminUser] = useState(null);
@@ -22,6 +23,9 @@ function AdminPortal() {
   const [uploadHistory, setUploadHistory] = useState([]);
   const [parsedWines, setParsedWines] = useState(null);
   const [parseAccounting, setParseAccounting] = useState(null);
+  // Immutable snapshot of the backend's raw parse response, taken when
+  // it arrives (see utils/parseExport.js). Null when no parse is open.
+  const [parseSnapshot, setParseSnapshot] = useState(null);
   const [pendingStoredPaths, setPendingStoredPaths] = useState(null);
   const [existingWines, setExistingWines] = useState([]);
   const [filteredWines, setFilteredWines] = useState(null);
@@ -128,7 +132,17 @@ function AdminPortal() {
     setCurrentView('upload');
   };
 
-  const handleWinesParsed = (wines, storedPaths, accounting) => {
+  const handleWinesParsed = (wines, storedPaths, accounting, source) => {
+    // Snapshot the raw backend rows BEFORE they enter review state, so
+    // the download can never contain review edits or screen text.
+    setParseSnapshot(createParseSnapshot({
+      wines,
+      accounting: accounting || null,
+      restaurant: selectedRestaurant
+        ? { id: selectedRestaurant, name: restaurants.find(r => r.id === selectedRestaurant)?.name || null }
+        : null,
+      source: source || null,
+    }));
     setParsedWines(wines);
     setParseAccounting(accounting || null);
     setPendingStoredPaths(storedPaths || null);
@@ -192,6 +206,27 @@ function AdminPortal() {
       ? `Parse accounting: ${a.pagesProcessed} page${a.pagesProcessed !== 1 ? 's' : ''} → ${a.extracted} extracted · ${a.droppedNoPrice} dropped (no price) · ${a.duplicatesMerged} duplicate${a.duplicatesMerged !== 1 ? 's' : ''} merged${a.unparseablePages > 0 ? ` · ${a.unparseablePages} page${a.unparseablePages !== 1 ? 's' : ''} unparseable` : ''} → ${a.final} wines`
       : `Parse accounting: ${a.submitted} rows submitted → ${a.returned} returned${a.dropped > 0 ? ` · ${a.dropped} dropped in enrichment` : ''} → ${a.final} wines`;
     return <div className="append-review-notice">{text}</div>;
+  };
+
+  // Downloads the raw backend parse response snapshotted in
+  // handleWinesParsed — not the review rows, so edits made on this
+  // screen are deliberately not in the file.
+  const renderParseDownload = () => {
+    if (!parseSnapshot) return null;
+    return (
+      <div className="parse-download-row">
+        <button
+          type="button"
+          className="parse-download-btn"
+          onClick={() => downloadParseSnapshot(parseSnapshot)}
+        >
+          Download parse JSON
+        </button>
+        <span className="parse-download-note">
+          Exact rows returned by the parser ({parseSnapshot.wines.length} wines), before any review edits.
+        </span>
+      </div>
+    );
   };
 
   const handleReviewComplete = (wines) => {
@@ -269,6 +304,7 @@ function AdminPortal() {
       if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
       setParseAccounting(null);
+      setParseSnapshot(null);
       setCurrentView('dashboard');
       fetchWineCount();
       fetchUploadHistory();
@@ -340,6 +376,7 @@ function AdminPortal() {
       if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
       setParseAccounting(null);
+      setParseSnapshot(null);
       setUploadMode('replace');
       setCurrentView('dashboard');
       fetchWineCount();
@@ -397,6 +434,7 @@ function AdminPortal() {
       if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
       setParseAccounting(null);
+      setParseSnapshot(null);
       setCurrentView('dashboard');
       fetchWineCount();
       fetchUploadHistory();
@@ -426,7 +464,11 @@ function AdminPortal() {
         throw new Error(errData.error || 'Re-analysis failed');
       }
       const data = await response.json();
-      handleWinesParsed(data.wines, storedPaths);
+      handleWinesParsed(data.wines, storedPaths, data.accounting || null, {
+        path: 'reanalyze',
+        historyId,
+        backend: { count: data.count ?? null, model: data.model || null, reanalyzed: true },
+      });
     } catch (err) {
       setError(err.message || 'Failed to re-analyze menu');
     } finally {
@@ -486,6 +528,7 @@ function AdminPortal() {
     setCurrentView('dashboard');
     setParsedWines(null);
     setParseAccounting(null);
+    setParseSnapshot(null);
     setFilteredWines(null);
     setUploadMode('replace');
   };
@@ -507,6 +550,7 @@ function AdminPortal() {
       }
 
       const data = await response.json();
+      setParseSnapshot(null);
       setParsedWines(data.wines || []);
       setFilteredWines(null);
       setCurrentView('manualEdit');
@@ -619,6 +663,7 @@ function AdminPortal() {
       if (!verifyNote.ok) setError(verifyNote.text);
       setParsedWines(null);
       setParseAccounting(null);
+      setParseSnapshot(null);
       setFilteredWines(null);
       setCurrentView('dashboard');
       fetchWineCount();
@@ -1065,6 +1110,7 @@ function AdminPortal() {
             Back to Dashboard
           </button>
           {renderParseAccounting()}
+          {renderParseDownload()}
           <WineReviewTable wines={parsedWines} onConfirm={handleReviewComplete} />
         </>
       )}
@@ -1074,6 +1120,7 @@ function AdminPortal() {
           <button className="back-to-dashboard" onClick={handleBackToDashboard}>
             Back to Dashboard
           </button>
+          {renderParseDownload()}
           <MenuDiff
             newWines={parsedWines}
             existingWines={existingWines}
@@ -1094,6 +1141,7 @@ function AdminPortal() {
               : `${parsedWines.length} new wine${parsedWines.length !== 1 ? 's' : ''} found that are not yet in your list. Review and confirm to add them.`}
           </div>
           {renderParseAccounting()}
+          {renderParseDownload()}
           {parsedWines.length > 0 && (
             <WineReviewTable wines={parsedWines} onConfirm={handleAppendSave} />
           )}
