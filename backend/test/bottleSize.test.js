@@ -12,6 +12,7 @@ test('bottle sizes read the same however they are written', () => {
   assert.equal(size('Merlot 375 ml'), '375ml');
   assert.equal(size('Red Blend Large Format'), 'Large Format');
   assert.equal(size('Double Magnum'), '3L');
+  assert.equal(size('Cabernet Sauvignon 3L and 6L'), 'Large Format');
 });
 test('names and standard bottles are not sizes', () => {
   ['Cabernet Sauvignon', 'Merlot 750ml', 'Lot C-91', "Paris '76", 'No. 4', '100 Year Tawny', 'Bin 128', '7 Lagers', 'Clone 337 Lytton'].forEach(v => assert.equal(size(v), '', v));

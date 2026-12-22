@@ -75,6 +75,8 @@ const SIZE_WORDS = [
 ];
 export function bottleSize(wine) {
   const text = `${(wine && wine.producer) || ''} ${(wine && wine.varietal) || ''}`.toLowerCase();
+  // "3L and 6L": the menu does not say which one, so neither is claimed.
+  if (/\d\s?(?:ml|cl|l|liters?)\s*(?:and|or|&|\/)\s*\d+(?:\.\d+)?\s?(?:ml|cl|l|liters?)\b/.test(text)) return 'Large Format';
   const m = text.match(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s?-?(ml|cl|l|lt|liters?|litres?)\b/);
   if (m) {
     const ml = Math.round(parseFloat(m[1]) * (m[2] === 'ml' ? 1 : m[2] === 'cl' ? 10 : 1000));
