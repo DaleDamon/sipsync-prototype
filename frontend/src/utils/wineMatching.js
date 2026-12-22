@@ -1,8 +1,8 @@
-import { wineIdentityKey, normalizeIdentityText } from './wineIdentity';
+import { wineIdentityKey, samePlace, couldBeSamePlace } from './wineIdentity';
 
 // Matching an uploaded list against the saved list. The identity key says
 // two rows share a name and vintage; Dale's rule is that different bottle
-// prices are still different wines, so rows sharing a key are paired one
+// prices (or different places) are still different wines, so rows sharing a key are paired one
 // to one instead of all collapsing onto a single saved row.
 
 const bottlePrice = (wine) => {
@@ -43,9 +43,10 @@ export function matchWineLists(existingWines, incomingWines) {
       });
     };
     const samePrice = (e, w) => bottlePrice(e) === bottlePrice(w);
-    const sameRegion = (e, w) => normalizeIdentityText(e.region) === normalizeIdentityText(w.region);
+    const sameRegion = (e, w) => samePlace(e.region, w.region);
 
     pairWhere((e, w) => samePrice(e, w) && sameRegion(e, w));
+    pairWhere((e, w) => samePrice(e, w) && couldBeSamePlace(e.region, w.region));
     pairWhere(samePrice);
     pairWhere(sameRegion);
 
@@ -65,10 +66,10 @@ export function matchWineLists(existingWines, incomingWines) {
     }
 
     // A leftover saved row is only proposed for removal when its bottle
-    // price is no longer on the menu. Exact repeats and glass-only rows
+    // price and place are no longer on the menu. Exact repeats and glass-only rows
     // are left alone, as they always have been.
     open.forEach(e => {
-      if (!bottlePrice(e) || incoming.some(w => samePrice(e, w))) unmatchedExisting.delete(e);
+      if (!bottlePrice(e) || incoming.some(w => samePrice(e, w) && couldBeSamePlace(e.region, w.region))) unmatchedExisting.delete(e);
     });
   });
 
@@ -85,7 +86,25 @@ export function winesNotInList(existingWines, incomingWines) {
   return incomingWines.filter(w => {
     const saved = existingGroups.get(wineIdentityKey(w)) || [];
     return !saved.some(e =>
-      !bottlePrice(e) || !bottlePrice(w) || bottlePrice(e) === bottlePrice(w)
+      !bottlePrice(e) || !bottlePrice(w) ||
+      (bottlePrice(e) === bottlePrice(w) && couldBeSamePlace(e.region, w.region))
     );
   });
+}
+
+// Factual fields the restaurant controls. AI-estimated sensory fields
+// (acidity, tannins, bodyWeight, sweetnessLevel, flavorProfile) vary between
+// runs and would show false "changes" when the same menu is uploaded again.
+export function getChangedFields(existing, incoming) {
+  const changes = [];
+  for (const f of ['year', 'region', 'price', 'glassPrice', 'type']) {
+    // No glass price is stored as null, 0 or blank depending on the route.
+    const show = (wine) => (f === 'glassPrice'
+      ? (parseFloat(wine[f]) > 0 ? String(parseFloat(wine[f])) : '')
+      : String(wine[f] || ''));
+    const oldVal = show(existing);
+    const newVal = show(incoming);
+    if (oldVal !== newVal) changes.push({ field: f, oldVal, newVal });
+  }
+  return changes;
 }

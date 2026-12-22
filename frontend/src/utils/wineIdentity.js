@@ -27,3 +27,41 @@ export function wineIdentityKey(wine) {
     normalizeIdentityText(wine && wine.varietal),
   ].join('|');
 }
+
+// --- Place comparison ----------------------------------------------------
+// Region text is worded inconsistently, so it is not part of the identity
+// key. It does separate two wines that share a name, vintage and price.
+const PLACE_FILLER = new Set(['valley', 'county', 'ava', 'aoc', 'aop', 'doc', 'docg', 'doca', 'do', 'igt', 'igp', 'the', 'of']);
+const PLACE_SHORT = { sta: 'santa', ste: 'sainte', st: 'saint', mt: 'mount', mtn: 'mountain' };
+
+function placeSegments(region) {
+  return String(region || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[,;|/()\u2013\u2014]|\s-\s/)
+    .map(part => part
+      .split(/[^a-z0-9]+/)
+      .filter(t => t && !PLACE_FILLER.has(t))
+      .map(t => PLACE_SHORT[t] || t))
+    .filter(tokens => tokens.length > 0);
+}
+
+// Same most-specific place: "Russian River" and "Russian River Valley,
+// Sonoma County" match; "Oakville, Napa Valley" and "Napa Valley" do not.
+// A blank region matches anything.
+export function samePlace(a, b) {
+  const pa = placeSegments(a);
+  const pb = placeSegments(b);
+  if (!pa.length || !pb.length) return true;
+  if (pa[0].join(' ') === pb[0].join(' ')) return true;
+  return pa.flat().sort().join(' ') === pb.flat().sort().join(' ');
+}
+
+// Looser: one region may just be a less detailed version of the other.
+export function couldBeSamePlace(a, b) {
+  if (samePlace(a, b)) return true;
+  const ta = new Set(placeSegments(a).flat());
+  const tb = new Set(placeSegments(b).flat());
+  return [...ta].every(t => tb.has(t)) || [...tb].every(t => ta.has(t));
+}

@@ -1,22 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import '../styles/MenuDiff.css';
-import { matchWineLists } from '../utils/wineMatching';
+import { matchWineLists, getChangedFields } from '../utils/wineMatching';
 
-function getChangedFields(existing, incoming) {
-  // Only compare factual fields that the restaurant controls.
-  // AI-estimated sensory fields (acidity, tannins, bodyWeight, sweetnessLevel, flavorProfile)
-  // vary between AI runs and would cause false "changes" when re-uploading the same menu.
-  const fields = ['year', 'region', 'price', 'type'];
-  const changes = [];
-  for (const f of fields) {
-    const oldVal = String(existing[f] || '');
-    const newVal = String(incoming[f] || '');
-    if (oldVal !== newVal) {
-      changes.push({ field: f, oldVal, newVal });
-    }
-  }
-  return changes;
-}
+// A glass price typed on the review screen arrives as text.
+const withNumericGlass = (wine) => ({
+  ...wine,
+  glassPrice: parseFloat(wine.glassPrice) > 0 ? parseFloat(wine.glassPrice) : null,
+});
 
 function MenuDiff({ newWines, existingWines, onApply, loading }) {
   const diff = useMemo(() => {
@@ -81,7 +71,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
     // Add selected new wines
     diff.added.forEach((item, i) => {
       if (selections.added[i]) {
-        operations.push({ action: 'add', wine: item.wine });
+        operations.push({ action: 'add', wine: withNumericGlass(item.wine) });
       }
     });
 
@@ -91,7 +81,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
         operations.push({
           action: 'update',
           wineId: item.existing.wineId,
-          wine: item.wine
+          wine: withNumericGlass(item.wine)
         });
       }
     });
@@ -161,7 +151,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
       }
       return (
         <div key={c.field} style={{ marginBottom: 2 }}>
-          <span style={{ fontSize: '0.75rem', color: '#888' }}>{c.field}: </span>
+          <span style={{ fontSize: '0.75rem', color: '#888' }}>{c.field === 'glassPrice' ? 'glass price' : c.field}: </span>
           <span className="field-old">{c.oldVal || '—'}</span>
           <span className="field-arrow">→</span>
           <span className="field-new">{c.newVal || '—'}</span>

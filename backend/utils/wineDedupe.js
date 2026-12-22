@@ -1,4 +1,4 @@
-const { wineIdentityKey, normalizeIdentityText } = require('./wineIdentity');
+const { wineIdentityKey, samePlace, couldBeSamePlace } = require('./wineIdentity');
 
 const amount = (value) => {
   const n = parseFloat(value);
@@ -10,6 +10,7 @@ const amount = (value) => {
 //   - two rows with different bottle prices are NEVER merged, even when
 //     vintage, producer and varietal all match (another vineyard,
 //     appellation or bottle size often prints under the same name)
+//   - at the same bottle price, rows from different places stay separate
 // A glass-only row that could belong to more than one bottle row goes to
 // the one printed with the same region, or stays separate — never guessed.
 function mergeSameWineRows(wines) {
@@ -25,10 +26,17 @@ function mergeSameWineRows(wines) {
   for (const rows of groups.values()) {
     const bottles = [];
     const glassOnly = [];
+    const keptGlass = [];
     const absorb = (target, row) => {
       const out = merged.get(target);
       if (!amount(out.glassPrice) && amount(row.glassPrice)) out.glassPrice = row.glassPrice;
       removed.add(row);
+    };
+    const onlyMatch = (list, row) => {
+      const exact = list.filter(b => samePlace(b.region, row.region));
+      if (exact.length > 0) return exact.length === 1 ? exact[0] : null;
+      const loose = list.filter(b => couldBeSamePlace(b.region, row.region));
+      return loose.length === 1 ? loose[0] : null;
     };
 
     for (const row of rows) {
@@ -37,24 +45,31 @@ function mergeSameWineRows(wines) {
         glassOnly.push(row);
         continue;
       }
-      const same = bottles.find(b => amount(b.price) === amount(row.price));
+      const samePrice = bottles.filter(b => amount(b.price) === amount(row.price));
+      let same = samePrice.find(b => samePlace(b.region, row.region));
+      if (!same) {
+        // One row with a glass price and one without is the glass/bottle
+        // pair of a single wine, whose two pages word the region differently.
+        same = onlyMatch(
+          samePrice.filter(b => !amount(merged.get(b).glassPrice) !== !amount(row.glassPrice)),
+          row
+        );
+      }
       if (same) absorb(same, row);
       else bottles.push(row);
     }
 
-    let glassTarget = null;
     for (const row of glassOnly) {
-      if (bottles.length === 0) {
-        if (glassTarget) absorb(glassTarget, row);
-        else glassTarget = row;
+      const target = bottles.length === 1 ? bottles[0] : onlyMatch(bottles, row);
+      const targetGlass = target ? amount(merged.get(target).glassPrice) : 0;
+      if (target && (!targetGlass || targetGlass === amount(row.glassPrice))) {
+        absorb(target, row);
         continue;
       }
-      let candidates = bottles;
-      if (bottles.length > 1) {
-        const region = normalizeIdentityText(row.region);
-        candidates = region ? bottles.filter(b => normalizeIdentityText(b.region) === region) : [];
-      }
-      if (candidates.length === 1) absorb(candidates[0], row);
+      const repeat = keptGlass.find(g =>
+        amount(g.glassPrice) === amount(row.glassPrice) && samePlace(g.region, row.region));
+      if (repeat) absorb(repeat, row);
+      else keptGlass.push(row);
     }
   }
 

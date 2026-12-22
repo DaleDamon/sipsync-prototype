@@ -27,3 +27,23 @@ test('different vintages stay separate and inputs are not changed', () => {
   assert.equal(mergeSameWineRows(rows).length, 2);
   assert.equal(JSON.stringify(rows), before);
 });
+test('same bottle price: different places stay separate, wording differences merge', () => {
+  const n = (a, b) => mergeSameWineRows([w(68, null, a), w(68, null, b)]).length;
+  assert.equal(n('Oakville, Napa Valley', 'Coombsville, Napa Valley'), 2);
+  assert.equal(n('Napa Valley', 'Oakville, Napa Valley'), 2);
+  assert.equal(n('Sonoma Coast', 'Sonoma County'), 2);
+  assert.equal(n('Russian River, California', 'Russian River Valley, Sonoma County, California'), 1);
+  assert.equal(n('Sta. Rita Hills', 'Santa Rita Hills, California'), 1);
+  assert.equal(n('Rhône Valley', 'Rhone'), 1);
+  assert.equal(n('', 'Napa Valley'), 1);
+});
+test('a glass/bottle pair at one bottle price combines when only the detail differs', () => {
+  assert.deepEqual(prices(mergeSameWineRows([w(72, 18, 'Napa Valley'), w(72, null, 'Oakville, Napa Valley')])), [[72, 18]]);
+  assert.equal(mergeSameWineRows([w(72, 18, 'Coombsville'), w(72, null, 'Oakville')]).length, 2);
+});
+test('different glass-only wines are not dropped', () => {
+  assert.equal(mergeSameWineRows([w(0, 18, 'Oakville'), w(0, 18, 'Coombsville')]).length, 2);
+  assert.equal(mergeSameWineRows([w(0, 18), w(0, 24)]).length, 2);
+  assert.equal(mergeSameWineRows([w(0, 18), w(0, 18)]).length, 1);
+  assert.deepEqual(prices(mergeSameWineRows([w(0, 18), w(0, 24), w(72, null)])), [[0, 24], [72, 18]]);
+});

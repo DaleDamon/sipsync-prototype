@@ -1,4 +1,4 @@
-import { matchWineLists, winesNotInList } from './wineMatching';
+import { matchWineLists, winesNotInList, getChangedFields } from './wineMatching';
 
 const w = (price, region = 'Napa Valley', extra = {}) =>
   ({ year: '2021', producer: 'Favia', varietal: 'Cabernet Sauvignon', region, price, ...extra });
@@ -25,4 +25,19 @@ test('a wine dropped from the menu is proposed for removal; exact repeats are no
 });
 test('append offers a same-named wine at a new price and skips saved ones', () => {
   expect(winesNotInList([saved('a', 561)], [w(561), w(420), w(0)]).map(x => x.price)).toEqual([420]);
+});
+test('same price in different places: each keeps its own row, and a dropped one is removed', () => {
+  const list = [saved('a', 68, 'Oakville'), saved('b', 68, 'Coombsville')];
+  expect(summary(list, [w(68, 'Coombsville, Napa Valley'), w(68, 'Oakville')])).toEqual({ pairs: ['b', 'a'], gone: [] });
+  expect(summary(list, [w(68, 'Oakville')])).toEqual({ pairs: ['a'], gone: ['b'] });
+  expect(winesNotInList([list[0]], [w(68, 'Coombsville'), w(68, 'Oakville, Napa Valley')]).map(x => x.region)).toEqual(['Coombsville']);
+});
+test('glass price changes are reported; equal or empty values are not', () => {
+  const g = (a, b) => getChangedFields(w(72, 'Napa', { glassPrice: a }), w(72, 'Napa', { glassPrice: b }));
+  expect(g(18, 20)).toEqual([{ field: 'glassPrice', oldVal: '18', newVal: '20' }]);
+  expect(g(null, 18)).toEqual([{ field: 'glassPrice', oldVal: '', newVal: '18' }]);
+  expect(g(18, null)).toEqual([{ field: 'glassPrice', oldVal: '18', newVal: '' }]);
+  expect(g(0, null)).toEqual([]);
+  expect(g(undefined, '')).toEqual([]);
+  expect(g(18, '18.00')).toEqual([]);
 });
