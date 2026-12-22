@@ -9,7 +9,11 @@ import { samePlace, couldBeSamePlace, normalizeIdentityText } from './wineIdenti
 //   - region clearly different -> never matched
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+const SPELLINGS = [
+  [/\bbdb\b/g, 'blanc de blancs'], [/\bbdn\b/g, 'blanc de noirs'], [/\bmtn\b/g, 'mountain'], [/\bmt\b/g, 'mount'],
+  [/\bhalf[ -]bottle\b/g, '375ml'], [/\bmagnum\b/g, '1500ml'], [/\b1\.5 ?l\b/g, '1500ml'], [/\b(\d+) ml\b/g, '$1ml'],
+];
+const words = (s) => SPELLINGS.reduce((t, [from, to]) => t.replace(from, to), fold(s)).split(/[^a-z0-9]+/).filter(Boolean);
 const money = (v) => (parseFloat(v) > 0 ? parseFloat(v) : 0);
 
 const GRAPES = [
@@ -20,9 +24,12 @@ const GRAPES = [
   ['zinfandel', 'primitivo'], ['tempranillo'], ['sangiovese'], ['nebbiolo'], ['barbera'],
   ['viognier'], ['albarino', 'alvarinho'], ['gewurztraminer'], ['gruner veltliner'], ['semillon'],
   ['roussanne'], ['marsanne'], ['vermentino', 'rolle'], ['gamay'], ['carignan'], ['petit verdot'],
-  ['carmenere'], ['cinsault', 'cinsaut'], ['muscat', 'moscato'], ['red blend'], ['white blend'],
+  ['carmenere'], ['cinsault', 'cinsaut'], ['muscat', 'moscato'], ['counoise'], ['sauvignon gris'],
 ];
-const FILLER = new Set(['the', 'and', 'winery', 'wines', 'wine', 'vineyard', 'vineyards', 'cellars', 'cellar', 'blend', 'red', 'white', 'cabernet']);
+// Words that describe a wine without naming it. "Red Blend" is here rather
+// than among the grapes: it does not disagree with the grapes in the blend.
+const FILLER = new Set(['the', 'and', 'winery', 'wines', 'wine', 'vineyard', 'vineyards', 'vyd', 'vyds', 'cellars', 'cellar', 'blend', 'red', 'white',
+  'cabernet', 'proprietary', 'dominant', 'bordeaux', 'rhone', 'style', 'sparkling']);
 
 function grapesOf(varietal) {
   let text = ` ${words(varietal).join(' ')} `;
@@ -92,8 +99,7 @@ export function nameMatchDoubts(saved, incoming) {
   const wb = ownWords(incoming, gb);
   const extraA = missingFrom(wa, [...wb, ...known]);
   const extraB = missingFrom(wb, [...wa, ...known]);
-  const size = /\d/;
-  if ((extraA.length && extraB.length) || [...extraA, ...extraB].some(w => size.test(w))) doubts.push('different name');
+  if (extraA.length && extraB.length) doubts.push('different name');
   return doubts;
 }
 

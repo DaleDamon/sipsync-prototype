@@ -31,7 +31,7 @@ export function wineIdentityKey(wine) {
 // --- Place comparison ----------------------------------------------------
 // Region text is worded inconsistently, so it is not part of the identity
 // key. It does separate two wines that share a name, vintage and price.
-const PLACE_FILLER = new Set(['valley', 'county', 'ava', 'aoc', 'aop', 'doc', 'docg', 'doca', 'do', 'igt', 'igp', 'the', 'of']);
+const PLACE_FILLER = new Set(['valley', 'county', 'ava', 'aoc', 'aop', 'doc', 'docg', 'doca', 'do', 'igt', 'igp', 'the', 'of', 'los']);
 const PLACE_SHORT = { sta: 'santa', ste: 'sainte', st: 'saint', mt: 'mount', mtn: 'mountain' };
 
 function placeSegments(region) {

@@ -26,7 +26,7 @@ test('doubts go to a person', () => {
   expect(doubt(w('Favia', `Estate (${CAB})`, ''), w('Favia', CAB, 'Napa Valley'))).toEqual([[['s0', 'region missing']]]);
   expect(doubt(w('Kistler', 'Laguna Ridge (Pinot Noir)', 'Sonoma'), w('Kistler', 'Laguna Ridge (Chardonnay)', 'Sonoma'))).toEqual([[['s0', 'different grape']]]);
   expect(doubt(w('Favia', `Estate (${CAB})`, 'Napa'), w('Favia', `Reserve (${CAB})`, 'Napa'))).toEqual([[['s0', 'different name']]]);
-  expect(doubt(w('Favia', `${CAB} 1.5L`, 'Napa'), w('Favia', `Favia (${CAB})`, 'Napa'))).toEqual([[['s0', 'different name']]]);
+  expect(doubt(w('Favia', `${CAB} 1.5L`, 'Napa'), w('Favia', `${CAB} 375ml`, 'Napa'))).toEqual([[['s0', 'different name']]]);
 });
 test('two saved wines that both fit are not guessed between', () => {
   const r = run([w('Favia', `Estate (${CAB})`, 'Napa'), w('Favia', `Reserve (${CAB})`, 'Napa')], [w('Favia', CAB, 'Napa')]);
@@ -40,4 +40,12 @@ test('adding to a list skips clear matches and still offers doubtful ones', () =
   const saved = [w('Favia', `Estate (${CAB})`, 'Napa')];
   expect(winesNotInList(saved, [w('Favia', CAB, 'Napa Valley')])).toEqual([]);
   expect(winesNotInList(saved, [w('Favia', `Reserve (${CAB})`, 'Napa')]).length).toBe(1);
+});
+test('wording quirks are not doubts', () => {
+  const sure = (a, b) => expect(run([a], [b]).pairs[0][2]).toBe(true);
+  sure(w('Colgin Cellars', `${CAB} (Cariad)`, 'Napa'), w('Colgin Cellars', 'Cariad (Red Blend)', 'Napa'));
+  sure(w('Tablas Creek', 'Esprit de Tablas (Rhône Blend)', 'Paso Robles'), w('Tablas Creek', 'Esprit de Tablas (Syrah/Counoise)', 'Paso Robles'));
+  sure(w('Patz & Hall', 'Chardonnay', 'Los Carneros, California'), w('Patz & Hall', 'Hyde Vyd (Chardonnay)', 'Carneros, California'));
+  sure(w('Roederer Estate', 'Brut (375ml)', 'Anderson Valley'), w('Roederer Estate', 'Brut (Chardonnay/Pinot Noir) Half Bottle', 'Anderson Valley'));
+  sure(w('Tyler', 'Blanc de Noirs Mae Estate (Pinot Noir)', 'Sta. Rita Hills'), w('Tyler', 'BdN: Mae Estate (Pinot Noir)', 'Santa Rita Hills'));
 });
