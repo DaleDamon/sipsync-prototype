@@ -266,6 +266,11 @@ async function main() {
       const { pairs, onlyA, onlyB } = matchWines(saved.wines, r.wines, parser);
       r.vsSaved = { same: pairs.filter(([a, b]) => samePrices(a, b)).length, priceDiffers: pairs.filter(([a, b]) => !samePrices(a, b)).length, onlySaved: onlyA.length, onlyNew: onlyB.length };
       console.log(`${PROFILES[r.model].label}: ${r.vsSaved.same} same, ${r.vsSaved.priceDiffers} price differs, ${r.vsSaved.onlySaved} only in saved, ${r.vsSaved.onlyNew} only in new`);
+      // List the differences here too, for runs where the report file can't be opened.
+      const line = w => `${[w.year, w.producer, w.varietal].filter(Boolean).join(' ')}: ${prices(w)}`;
+      pairs.filter(([a, b]) => !samePrices(a, b)).forEach(([a, b]) => console.log(`  price differs: ${line(b)} (saved: ${prices(a)})`));
+      onlyA.forEach(w => console.log(`  only in saved: ${line(w)}`));
+      onlyB.forEach(w => console.log(`  only in new: ${line(w)}`));
     }
   }
   const out = path.join(BACKEND, 'model-comparison', 'reports');

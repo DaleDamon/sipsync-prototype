@@ -134,6 +134,8 @@ test('full comparison run: same prompt, right settings, scores, costs and report
   const vsReport = vs.stdout.match(/Report: (.*)\.html/)[1];
   for (const ext of ['.html', '.json']) t.after(() => fs.rmSync(vsReport + ext, { force: true }));
   assert.match(vs.stdout, /Sonnet 5\.6 \+ Haiku 5\.5: 1 same, 1 price differs, 1 only in saved, 0 only in new/);
+  assert.match(vs.stdout, /price differs: 2020 Caymus Merlot: \$25 glass, \$98 bottle \(saved: \$25 glass, \$95 bottle\)/);
+  assert.match(vs.stdout, /only in saved: 2020 Opus One/);
   assert.match(fs.readFileSync(`${vsReport}.html`, 'utf8'), /Opus One/);
 
   const before = seen.length;
