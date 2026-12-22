@@ -1,4 +1,4 @@
-import { wineIdentityKey, samePlace, couldBeSamePlace } from './wineIdentity';
+import { wineIdentityKey, samePlace, couldBeSamePlace, bottleSize } from './wineIdentity';
 import { findNameMatches, keepSavedName } from './nameMatching';
 
 // Matching an uploaded list against the saved list. The identity key says
@@ -113,11 +113,11 @@ export function winesNotInList(existingWines, incomingWines) {
 // runs and would show false "changes" when the same menu is uploaded again.
 export function getChangedFields(existing, incoming) {
   const changes = [];
-  for (const f of ['year', 'region', 'price', 'glassPrice', 'type']) {
+  for (const f of ['year', 'region', 'size', 'price', 'glassPrice', 'type']) {
     // No glass price is stored as null, 0 or blank depending on the route.
     const show = (wine) => (f === 'glassPrice'
       ? (parseFloat(wine[f]) > 0 ? String(parseFloat(wine[f])) : '')
-      : String(wine[f] || ''));
+      : f === 'size' ? bottleSize(wine) : String(wine[f] || ''));
     const oldVal = show(existing);
     const newVal = show(incoming);
     if (oldVal !== newVal) changes.push({ field: f, oldVal, newVal });

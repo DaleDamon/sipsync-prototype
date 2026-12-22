@@ -1,4 +1,4 @@
-import { matchWineLists, winesNotInList } from './wineMatching';
+import { matchWineLists, winesNotInList, getChangedFields } from './wineMatching';
 
 const w = (producer, varietal, region, price = 72, extra = {}) => ({ year: '2021', producer, varietal, region, price, type: 'red', ...extra });
 const CAB = 'Cabernet Sauvignon';
@@ -26,7 +26,6 @@ test('doubts go to a person', () => {
   expect(doubt(w('Favia', `Estate (${CAB})`, ''), w('Favia', CAB, 'Napa Valley'))).toEqual([[['s0', 'region missing']]]);
   expect(doubt(w('Kistler', 'Laguna Ridge (Pinot Noir)', 'Sonoma'), w('Kistler', 'Laguna Ridge (Chardonnay)', 'Sonoma'))).toEqual([[['s0', 'different grape']]]);
   expect(doubt(w('Favia', `Estate (${CAB})`, 'Napa'), w('Favia', `Reserve (${CAB})`, 'Napa'))).toEqual([[['s0', 'different name']]]);
-  expect(doubt(w('Favia', `${CAB} 1.5L`, 'Napa'), w('Favia', `${CAB} 375ml`, 'Napa'))).toEqual([[['s0', 'different name']]]);
 });
 test('two saved wines that both fit are not guessed between', () => {
   const r = run([w('Favia', `Estate (${CAB})`, 'Napa'), w('Favia', `Reserve (${CAB})`, 'Napa')], [w('Favia', CAB, 'Napa')]);
@@ -52,4 +51,12 @@ test('wording quirks are not doubts', () => {
 test('blank and NV vintages are not shown as a change', () => {
   const r = matchWineLists([w('Roederer Estate', 'Brut', 'Anderson Valley', 60, { year: '' })], [w('Roederer Estate', 'Brut (Chardonnay)', 'Anderson Valley', 60, { year: 'NV' })]);
   expect(r.pairs[0].wine.year).toBe('');
+});
+test('a re-upload adds a missing bottle size to the saved wine', () => {
+  const r = matchWineLists([w('Caymus', CAB, 'Napa Valley', 550)], [w('Caymus', `${CAB} 1.5L`, 'Napa Valley', 550)]);
+  expect(r.pairs[0].wine.varietal).toBe(`${CAB} 1.5L`);
+  expect(getChangedFields(r.pairs[0].existing, r.pairs[0].wine)).toEqual([{ field: 'size', oldVal: '', newVal: '1.5L' }]);
+});
+test('two different bottle sizes are never the same wine', () => {
+  expect(run([w('Caymus', `${CAB} 1L`, 'Napa')], [w('Caymus', `${CAB} 1.5L`, 'Napa')])).toEqual({ pairs: [[null, `${CAB} 1.5L`, false]], possible: [], gone: ['s0'] });
 });

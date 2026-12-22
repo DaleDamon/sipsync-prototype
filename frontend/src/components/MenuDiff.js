@@ -179,7 +179,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
       }
       return (
         <div key={c.field} style={{ marginBottom: 2 }}>
-          <span style={{ fontSize: '0.75rem', color: '#888' }}>{c.field === 'glassPrice' ? 'glass price' : c.field}: </span>
+          <span style={{ fontSize: '0.75rem', color: '#888' }}>{({ glassPrice: 'glass price', size: 'bottle size' })[c.field] || c.field}: </span>
           <span className="field-old">{c.oldVal || '—'}</span>
           <span className="field-arrow">→</span>
           <span className="field-new">{c.newVal || '—'}</span>

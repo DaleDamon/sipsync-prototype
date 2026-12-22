@@ -1,4 +1,4 @@
-import { samePlace, couldBeSamePlace, normalizeIdentityText } from './wineIdentity';
+import { samePlace, couldBeSamePlace, normalizeIdentityText, bottleSize } from './wineIdentity';
 
 // The same wine can be worded differently from one upload to the next
 // ("Estate (Chardonnay)" vs "Chardonnay"). Dale's rules, 2026-12-22:
@@ -6,7 +6,7 @@ import { samePlace, couldBeSamePlace, normalizeIdentityText } from './wineIdenti
 //     wine fits -> the same wine, and the saved name is kept
 //   - region blank or less specific on one side, grapes that disagree, names
 //     that each say something the other doesn't, or more than one fit -> ask
-//   - region clearly different -> never matched
+//   - region clearly different, or two different bottle sizes -> never matched
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const SPELLINGS = [
@@ -79,6 +79,8 @@ const pricesAgree = (a, b) => {
 // should decide (empty means everything agrees).
 export function nameMatchDoubts(saved, incoming) {
   if (vintage(saved) !== vintage(incoming) || !pricesAgree(saved, incoming)) return null;
+  const [sizeA, sizeB] = [bottleSize(saved), bottleSize(incoming)];
+  if (sizeA && sizeB && sizeA !== sizeB) return null;
   const producer = compareProducers(saved, incoming);
   if (!producer || !couldBeSamePlace(saved.region, incoming.region)) return null;
 
@@ -126,10 +128,16 @@ export function findNameMatches(savedWines, incomingWines) {
   return { sure, possible };
 }
 
+// The saved name stays, but a bottle size it was missing is added.
+const withSize = (saved, incoming) => {
+  const size = bottleSize(saved) ? '' : bottleSize(incoming);
+  return size ? `${saved.varietal} ${size}` : saved.varietal;
+};
+
 export const keepSavedName = (saved, incoming) => ({
   ...incoming,
   year: vintage(saved) === vintage(incoming) ? saved.year : incoming.year, // blank and NV are the same
   producer: saved.producer,
-  varietal: saved.varietal,
+  varietal: withSize(saved, incoming),
   region: saved.region || incoming.region,
 });

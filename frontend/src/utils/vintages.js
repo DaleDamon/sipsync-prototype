@@ -1,4 +1,4 @@
-import { wineIdentityKey, samePlace } from './wineIdentity';
+import { wineIdentityKey, samePlace, bottleSize } from './wineIdentity';
 
 // One card per wine, with its vintages listed on it. Different vintages are
 // different wines, so each keeps its own price. Two bottles of the SAME
@@ -10,7 +10,7 @@ const nameKey = (wine) => wine.wineKey || wineIdentityKey({ ...wine, year: '' })
 // true non-vintage blend, so only call it NV when the menu does.
 export const vintageLabel = (wine) => yearOf(wine) || 'Vintage not listed';
 
-export const sameWineAnyYear = (a, b) => nameKey(a) === nameKey(b) && samePlace(a.region, b.region);
+export const sameWineAnyYear = (a, b) => nameKey(a) === nameKey(b) && bottleSize(a) === bottleSize(b) && samePlace(a.region, b.region);
 
 export function groupVintages(wines) {
   const cards = [];
@@ -19,7 +19,7 @@ export function groupVintages(wines) {
     const key = nameKey(wine);
     if (!byKey.has(key)) byKey.set(key, []);
     const card = byKey.get(key).find(c =>
-      c.every(w => yearOf(w) !== yearOf(wine) && samePlace(w.region, wine.region)));
+      c.every(w => yearOf(w) !== yearOf(wine) && bottleSize(w) === bottleSize(wine) && samePlace(w.region, wine.region)));
     if (card) { card.push(wine); return; }
     const fresh = [wine];
     byKey.get(key).push(fresh);

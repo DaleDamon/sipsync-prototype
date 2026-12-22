@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
-const { normalizeIdentityText } = require('../utils/wineIdentity');
+const { normalizeIdentityText, bottleSize } = require('../utils/wineIdentity');
 const { mergeSameWineRows } = require('../utils/wineDedupe');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
@@ -174,6 +174,7 @@ CRITICAL — BTG-only sections: If the section is clearly labeled "By the Glass"
 IMPORTANT: A section labeled "Wine By The Glass" that shows a "glass / bottle" column header or two numbers per wine is NOT a BTG-only section — it is a dual-price section. Extract both the glass price (first number) and the bottle price (second number) for every wine that shows two numbers.
 If a wine has only one price and no glass indicator anywhere on the page, set glassPrice: null.
 BOTTLE SIZES: When a wine shows prices for several bottle sizes (e.g., 375ml half bottle, 750ml, 1.5L magnum), price is the standard 750ml bottle price. If the 750ml size is not offered, use the size that is listed and add it to the end of varietal (e.g., "Brut Réserve (Chardonnay/Pinot Noir) 1.5L") so it is never mistaken for a standard bottle.
+A size printed in a SECTION HEADING ("Large Format 1.5L", "Magnums", "Half Bottles 375ml", "3L and 6L") applies to every wine under it, down to the next section heading. Add that size to the end of varietal for EACH of those wines, even though it is not repeated on their lines: "Cabernet Sauvignon 1.5L", "Insignia (Red Blend) 1.5L", "Chardonnay 375ml". When the heading covers several sizes and a line prints its own size, use the line's size. When the heading gives no number, write what it says ("Cabernet Sauvignon Large Format"). A wine in such a section and the same wine in the regular list are two separate entries.
 
 Also estimate the sensory profile:
 - acidity: "low", "medium", or "high"
@@ -494,6 +495,8 @@ function mergeSplitPriceRows(wines) {
       const yearA = identitySquash(glassRow.year);
       const yearB = identitySquash(w.year);
       if (yearA !== yearB && !isNonVintage(glassRow.year) && !isNonVintage(w.year)) return false;
+      // A glass is poured from a standard bottle, never a magnum or half.
+      if (bottleSize(glassRow) !== bottleSize(w)) return false;
       return producerNearMatch(glassRow.producer, w.producer)
         && varietalNearMatch(glassRow.varietal, w.varietal);
     });

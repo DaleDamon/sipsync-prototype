@@ -65,3 +65,22 @@ export function couldBeSamePlace(a, b) {
   const tb = new Set(placeSegments(b).flat());
   return [...ta].every(t => tb.has(t)) || [...tb].every(t => ta.has(t));
 }
+
+// --- Bottle size -----------------------------------------------------------
+// '' for a standard 750ml bottle or when no size is given. A magnum is not
+// the same purchase as a bottle, so sizes never merge, match or compare.
+const SIZE_WORDS = [
+  [/\bdouble magnum\b/, '3L'], [/\bmagnum\b/, '1.5L'], [/\bjeroboam\b/, '3L'], [/\bmethuselah\b/, '6L'],
+  [/\b(half|demi)[ -]bottle\b/, '375ml'], [/\blarge format\b/, 'Large Format'],
+];
+export function bottleSize(wine) {
+  const text = `${(wine && wine.producer) || ''} ${(wine && wine.varietal) || ''}`.toLowerCase();
+  const m = text.match(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s?-?(ml|cl|l|lt|liters?|litres?)\b/);
+  if (m) {
+    const ml = Math.round(parseFloat(m[1]) * (m[2] === 'ml' ? 1 : m[2] === 'cl' ? 10 : 1000));
+    if (ml === 750) return '';
+    if (ml >= 180 && ml <= 30000) return ml < 1000 ? `${ml}ml` : `${ml / 1000}L`;
+  }
+  const word = SIZE_WORDS.find(([re]) => re.test(text));
+  return word ? word[1] : '';
+}

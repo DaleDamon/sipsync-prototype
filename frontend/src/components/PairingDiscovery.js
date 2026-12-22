@@ -1,4 +1,5 @@
 import WineSearchFilters, { EMPTY_FILTERS, hasFilters, filterParams } from './WineSearchFilters';
+import { bottleSize } from '../utils/wineIdentity';
 import { groupVintages, priceComparison, vintageLabel } from '../utils/vintages';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import '../styles/PairingDiscovery.css';
@@ -1251,14 +1252,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                         >
                           <span>{vintageLabel(v)}</span>
                           <span className="vintage-price">
-                            {[v.price > 0 && `$${v.price} bottle`, v.glassPrice > 0 && `$${v.glassPrice} glass`].filter(Boolean).join(' · ') || 'Price not listed'}
+                            {[v.price > 0 && `$${v.price} ${bottleSize(v) ? `${bottleSize(v)} ` : ''}bottle`, v.glassPrice > 0 && `$${v.glassPrice} glass`].filter(Boolean).join(' · ') || 'Price not listed'}
                           </span>
                         </button>
                       ))}
                     </div>
                   )}
                   {vintages.length > 1 ? null : wine.price > 0 ? (
-                    <p className="wine-price">${wine.price} <span className="price-unit">/ bottle</span></p>
+                    <p className="wine-price">${wine.price} <span className="price-unit">/ {bottleSize(wine) ? `${bottleSize(wine)} bottle` : 'bottle'}</span></p>
                   ) : wine.glassPrice ? (
                     <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
                   ) : null}
