@@ -22,9 +22,10 @@ const HAIKU_5_5 = {
   structure: { max_tokens: 200, thinking: { type: 'disabled' } },
 };
 
-const newerModel = model => ({
+// Low effort is Anthropic's advice for work that ran on Sonnet without thinking.
+const newerModel = (model, effort = 'low') => ({
   model,
-  parse: { max_tokens: 64000, output_config: { effort: 'medium' } },
+  parse: { max_tokens: 64000, output_config: { effort } },
 });
 
 const PROFILES = {
@@ -35,6 +36,7 @@ const PROFILES = {
   },
   'haiku-5.5': { label: 'Haiku 5.5', parser: HAIKU_5_5, structure: HAIKU_5_5 },
   'sonnet-5.6': { label: 'Sonnet 5.6 + Haiku 5.5', parser: newerModel('claude-sonnet-5-6'), structure: HAIKU_5_5 },
+  'sonnet-5.6-medium': { label: 'Sonnet 5.6 (medium effort) + Haiku 5.5', parser: newerModel('claude-sonnet-5-6', 'medium'), structure: HAIKU_5_5 },
   'opus-5.6': { label: 'Opus 5.6', parser: newerModel('claude-opus-5-6'), structure: HAIKU_5_5 },
 };
 

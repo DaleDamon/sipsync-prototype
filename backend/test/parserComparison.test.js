@@ -123,7 +123,7 @@ test('full comparison run: same prompt, right settings, scores, costs and report
 
   // The new setup: no sampling settings, effort set, room for thinking.
   const next = seen.find(b => b.model === 'claude-sonnet-5-6');
-  assert.deepStrictEqual([next.max_tokens, next.output_config, 'temperature' in next], [64000, { effort: 'medium' }, false]);
+  assert.deepStrictEqual([next.max_tokens, next.output_config, 'temperature' in next], [64000, { effort: 'low' }, false]);
   assert.strictEqual(CURRENT.parser.model, 'claude-sonnet-5-6');
   assert.strictEqual(CURRENT.structure.model, 'claude-haiku-5-5');
 

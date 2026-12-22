@@ -13,7 +13,7 @@
 // raw parse instead (Admin Portal > Download parse JSON), pass that file:
 //   --saved sipsync-parse-trivoli-tavern.json
 //
-// Options (after --):  --models sonnet-4.6,haiku-5.5,sonnet-5.6,opus-5.6
+// Options (after --):  --models sonnet-4.6,haiku-5.5,sonnet-5.6,sonnet-5.6-medium,opus-5.6
 //                      --runs 2          repeat each list to see run-to-run changes
 //                      --max-cost 5      stop starting new work past this many dollars
 //                      --lists <folder>
