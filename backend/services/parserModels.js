@@ -1,10 +1,11 @@
 // Which Claude models the menu parser uses, and the request settings each
-// one accepts. The live parser always uses CURRENT; the other profiles exist
-// so scripts/compareParserModels.js can run the same prompts through them.
+// one accepts. The parser uses CURRENT (last line of this file); the other
+// profiles let scripts/compareParserModels.js run the same prompts through them.
+// To go back to the previous models, set CURRENT to PROFILES['sonnet-4.6'].
 //
 // Claude 5.x models reject `temperature` with a 400 and think before they
 // answer (thinking counts toward max_tokens), so they get no temperature,
-// a low effort level and more output room. Their first content block can be a
+// an effort level and more output room. Their first content block can be a
 // thinking block: read text blocks by type, never content[0].
 //
 // Prices are USD per million tokens, checked 2026-12-21:
@@ -17,23 +18,23 @@ const HAIKU_4_5 = {
 
 const HAIKU_5_5 = {
   model: 'claude-haiku-5-5',
-  parse: { max_tokens: 64000, output_config: { effort: 'low' } },
+  parse: { max_tokens: 64000, output_config: { effort: 'medium' } },
   structure: { max_tokens: 200, thinking: { type: 'disabled' } },
 };
 
 const newerModel = model => ({
   model,
-  parse: { max_tokens: 64000, output_config: { effort: 'low' } },
+  parse: { max_tokens: 64000, output_config: { effort: 'medium' } },
 });
 
 const PROFILES = {
-  current: {
-    label: 'Current (Sonnet 4.6)',
+  'sonnet-4.6': {
+    label: 'Sonnet 4.6 + Haiku 4.5',
     parser: { model: 'claude-sonnet-4-6', parse: { max_tokens: 32000, temperature: 0 } },
     structure: HAIKU_4_5,
   },
   'haiku-5.5': { label: 'Haiku 5.5', parser: HAIKU_5_5, structure: HAIKU_5_5 },
-  'sonnet-5.6': { label: 'Sonnet 5.6', parser: newerModel('claude-sonnet-5-6'), structure: HAIKU_5_5 },
+  'sonnet-5.6': { label: 'Sonnet 5.6 + Haiku 5.5', parser: newerModel('claude-sonnet-5-6'), structure: HAIKU_5_5 },
   'opus-5.6': { label: 'Opus 5.6', parser: newerModel('claude-opus-5-6'), structure: HAIKU_5_5 },
 };
 
@@ -54,4 +55,4 @@ function callCost(model, usage) {
   return (usage.input_tokens * rate.input + usage.output_tokens * rate.output) / 1e6;
 }
 
-module.exports = { PROFILES, CURRENT: PROFILES.current, callCost };
+module.exports = { PROFILES, CURRENT: PROFILES['sonnet-5.6'], callCost };

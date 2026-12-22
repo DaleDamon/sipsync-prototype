@@ -1,13 +1,19 @@
-// Run the same wine lists through the current parser model and newer ones,
-// then compare accuracy, cost and speed. Reads local files only; it never
-// touches Firebase or the live site.
+// Run wine lists through one or more parser models, then compare accuracy,
+// cost and speed, optionally against the wines already saved in SipSync.
+// It never writes to Firebase or the live site.
 //
 //   1. Put wine lists (.pdf, .jpg, .png, .webp) in backend/model-comparison/lists/
 //   2. Optional, for a true accuracy score: next to menu.pdf add menu.key.csv,
 //      a hand-checked list with columns year,producer,varietal,price,glassPrice
 //   3. From backend/:  npm run compare-models
 //
-// Options (after --):  --models current,haiku-5.5,sonnet-5.6,opus-5.6
+// To compare one restaurant with its latest saved extraction:
+//   npm run compare-models -- --lists <folder with only its list> --restaurant "Trivoli Tavern"
+// That reads the saved wines from the public SipSync API. To compare with a
+// raw parse instead (Admin Portal > Download parse JSON), pass that file:
+//   --saved sipsync-parse-trivoli-tavern.json
+//
+// Options (after --):  --models sonnet-4.6,haiku-5.5,sonnet-5.6,opus-5.6
 //                      --runs 2          repeat each list to see run-to-run changes
 //                      --max-cost 5      stop starting new work past this many dollars
 //                      --lists <folder>
@@ -33,7 +39,7 @@ const { matchWines, scoreAgainstKey, pageEvidence, parseCsv, samePrices } = requ
 const MEDIA = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function readArgs(argv) {
-  const args = { models: 'current,haiku-5.5,sonnet-5.6', runs: '1', 'max-cost': '5', lists: path.join(BACKEND, 'model-comparison', 'lists') };
+  const args = { models: '', restaurant: '', saved: '', runs: '1', 'max-cost': '5', lists: path.join(BACKEND, 'model-comparison', 'lists') };
   for (let i = 0; i < argv.length; i += 2) {
     const name = argv[i].replace(/^--/, '');
     if (!argv[i].startsWith('--') || !(name in args) || argv[i + 1] === undefined) {
@@ -41,6 +47,9 @@ function readArgs(argv) {
     }
     args[name] = argv[i + 1];
   }
+  if (args.restaurant && args.saved) throw new Error('Use --restaurant or --saved, not both');
+  // With a saved extraction to compare to, only the new setup needs to run.
+  if (!args.models) args.models = args.restaurant || args.saved ? 'sonnet-5.6' : 'sonnet-4.6,haiku-5.5,sonnet-5.6';
   const models = args.models.split(',').map(m => m.trim());
   const unknown = models.filter(m => !PROFILES[m]);
   if (unknown.length) throw new Error(`Unknown model ${unknown.join(', ')}. Choose from: ${Object.keys(PROFILES).join(', ')}`);
@@ -48,7 +57,29 @@ function readArgs(argv) {
   const maxCost = Number(args['max-cost']);
   if (!Number.isInteger(runs) || runs < 1) throw new Error('--runs must be a whole number, 1 or more');
   if (!(maxCost > 0)) throw new Error('--max-cost must be more than 0');
-  return { models, runs, maxCost, lists: path.resolve(args.lists) };
+  return { models, runs, maxCost, restaurant: args.restaurant, saved: args.saved, lists: path.resolve(args.lists) };
+}
+
+// The wines SipSync already has: a downloaded parse, or the live saved list.
+async function loadSaved({ restaurant, saved }) {
+  if (saved) {
+    const data = JSON.parse(fs.readFileSync(saved, 'utf8'));
+    if (!Array.isArray(data.wines)) throw new Error(`${saved} has no "wines" list`);
+    return { label: `Saved parse${data.parsedAt ? ` (${data.parsedAt})` : ''}`, wines: data.wines };
+  }
+  if (!restaurant) return null;
+  const api = process.env.SIPSYNC_API_URL || 'https://sipsync-backend-vo57.onrender.com/api';
+  const get = async url => {
+    const res = await fetch(api + url);
+    if (!res.ok) throw new Error(`SipSync API returned ${res.status} for ${url}`);
+    return res.json();
+  };
+  const wanted = restaurant.toLowerCase();
+  const matches = (await get('/restaurants')).restaurants.filter(r => String(r.name).toLowerCase().includes(wanted));
+  if (matches.length !== 1) throw new Error(`${matches.length} restaurants match "${restaurant}"${matches.length ? `: ${matches.map(r => r.name).join(', ')}` : ''}`);
+  const [found] = matches;
+  const { wines } = await get(`/wines/restaurant/${found.id}`);
+  return { label: `${found.name}, saved in SipSync${found.lastUpdated ? ` (updated ${found.lastUpdated})` : ''}`, wines };
 }
 
 async function readPdfText(buffer) {
@@ -160,7 +191,7 @@ const describe = w => esc(`${[w.year, w.producer, w.varietal].filter(Boolean).jo
 const section = (title, items) => (items.length
   ? `<details><summary>${esc(title)} (${items.length})</summary><ul>${items.map(i => `<li>${i}</li>`).join('')}</ul></details>` : '');
 
-function renderReport(results, models, summary, parser) {
+function renderReport(results, models, summary, parser, saved) {
   const table = `<div class="scroll"><table><tr>${Object.keys(summary[0]).map(h => `<th>${esc(h)}</th>`).join('')}</tr>${
     summary.map(row => `<tr>${Object.keys(summary[0]).map(h => `<td>${esc(row[h] ?? 'n/a')}</td>`).join('')}</tr>`).join('')}</table></div>`;
   const details = results.map(r => {
@@ -174,29 +205,34 @@ function renderReport(results, models, summary, parser) {
       html += section('Not in the answer key', r.score.extra.map(describe));
       html += section('Wrong price', r.score.wrongPrice.map(p => `${describe(p.wine)} <em>(key: ${esc(prices(p.key))})</em>`));
     }
-    const base = results.find(b => b.file === r.file && b.run === r.run && b.model === 'current' && !b.error);
-    if (base && r.model !== 'current') {
+    const old = results.find(b => b.file === r.file && b.run === r.run && b.model === 'sonnet-4.6' && !b.error);
+    const base = saved || (r.model !== 'sonnet-4.6' && old);
+    if (base) {
+      const baseName = saved ? 'the saved extraction' : 'Sonnet 4.6';
       const { pairs, onlyA, onlyB } = matchWines(base.wines, r.wines, parser);
-      html += section('Found by the current model only', onlyA.map(describe));
-      html += section('Found by this model only', onlyB.map(describe));
-      html += section('Price differs from the current model', pairs.filter(([a, b]) => !samePrices(a, b)).map(([a, b]) => `${describe(b)} <em>(current: ${esc(prices(a))})</em>`));
+      html += section(`Only in ${baseName}`, onlyA.map(describe));
+      html += section('Only in this new parse', onlyB.map(describe));
+      html += section(`Price differs from ${baseName}`, pairs.filter(([a, b]) => !samePrices(a, b)).map(([a, b]) => `${describe(b)} <em>(was: ${esc(prices(a))})</em>`));
     }
     return { file: r.file, html };
   });
   const files = [...new Set(results.map(r => r.file))];
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SipSync parser comparison</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#222;background:#fff}.scroll{overflow-x:auto}table{border-collapse:collapse}th,td{padding:.5rem .75rem;border-bottom:1px solid #ddd;text-align:left}summary{cursor:pointer;padding:.25rem 0}h2{margin-top:2.5rem}h3{margin-bottom:0}.bad{color:#a00}</style>
-<h1>SipSync parser comparison</h1>${table}
+<h1>SipSync parser comparison</h1>${table}${saved ? `<p>Compared with ${esc(saved.label)}: ${saved.wines.length} wines. Saved wines can include manual edits, and an older menu version will differ too.</p>` : ''}
 <p>"Rows to check" are rows whose producer or price wasn't found in the PDF's own text. Look at the page before calling one an error. Scans and photos can't be checked this way. "Fully correct" needs an answer key and means the wine was found with the right prices.</p>
 ${files.map(f => `<h2>${esc(f)}</h2>${details.filter(d => d.file === f).map(d => d.html).join('')}`).join('')}</html>`;
 }
 
 async function main() {
-  const { models, runs, maxCost, lists: folder } = readArgs(process.argv.slice(2));
+  const { models, runs, maxCost, lists: folder, ...source } = readArgs(process.argv.slice(2));
   const { parser } = require('../routes/ai');
   const lists = await loadLists(folder, parser);
   if (!lists.length) throw new Error(`No wine lists found. Put .pdf, .jpg, .png or .webp files in ${folder}`);
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set. Add it to backend/.env');
+
+  const saved = await loadSaved(source);
+  if (saved && lists.length > 1) throw new Error('Comparing with a saved extraction needs exactly one list file in the folder');
 
   const pages = sum(lists, l => l.pages.length);
   console.log(`${lists.length} list(s), ${pages} page(s), ${models.length} model(s), ${runs} run(s). Stops near $${maxCost}.\n`);
@@ -224,11 +260,19 @@ async function main() {
 
   const summary = summarize(results, models);
   console.table(summary);
+  if (saved) {
+    console.log(`\nCompared with ${saved.label}: ${saved.wines.length} wines`);
+    for (const r of results.filter(x => !x.error)) {
+      const { pairs, onlyA, onlyB } = matchWines(saved.wines, r.wines, parser);
+      r.vsSaved = { same: pairs.filter(([a, b]) => samePrices(a, b)).length, priceDiffers: pairs.filter(([a, b]) => !samePrices(a, b)).length, onlySaved: onlyA.length, onlyNew: onlyB.length };
+      console.log(`${PROFILES[r.model].label}: ${r.vsSaved.same} same, ${r.vsSaved.priceDiffers} price differs, ${r.vsSaved.onlySaved} only in saved, ${r.vsSaved.onlyNew} only in new`);
+    }
+  }
   const out = path.join(BACKEND, 'model-comparison', 'reports');
   fs.mkdirSync(out, { recursive: true });
   const name = path.join(out, new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-'));
-  fs.writeFileSync(`${name}.html`, renderReport(results, models, summary, parser));
-  fs.writeFileSync(`${name}.json`, JSON.stringify({ summary, results }, null, 2));
+  fs.writeFileSync(`${name}.html`, renderReport(results, models, summary, parser, saved));
+  fs.writeFileSync(`${name}.json`, JSON.stringify({ summary, saved, results }, null, 2));
   console.log(`\nTotal spent: ${usd(budget.spent)}\nReport: ${name}.html`);
   if (results.some(r => r.error)) process.exitCode = 1;
 }

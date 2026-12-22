@@ -329,11 +329,10 @@ async function parseImageBatch(imageGroup, label, structureContext = '', stats =
   let responseText = '';
   const stream = await anthropic.messages.stream({
     model: profile.parser.model,
-    // Transcription needs no creativity. The default (1.0) allows wide
-    // run-to-run variation, and the same PDFs parsed cleanly one run and
-    // came back with invented rows the next (Dec 19-20 refresh runs).
-    // Temperature 0 narrows that spread; it does not make runs identical, so outputs
-    // still need checking against the source.
+    // Runs can differ: the same PDFs parsed cleanly one run and came back
+    // with invented rows the next (Dec 19-20 refresh runs). Sonnet 4.6 used
+    // temperature 0 to narrow that spread; newer models reject temperature,
+    // so outputs still need checking against the source.
     ...profile.parser.parse,
     messages: [{ role: 'user', content }]
   });
@@ -583,19 +582,20 @@ router.post('/parse-csv', adminAuth, superAdminAuth, async (req, res) => {
 
     console.log(`[AI] Processing ${wines.length} wines for sensory estimation...`);
 
-    const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 8000,
+    const message = await anthropic.messages.stream({
+      model: CURRENT.parser.model,
+      ...CURRENT.parser.parse,
       messages: [
         {
           role: 'user',
           content: `${SENSORY_PROMPT}\n\nHere are the wines to analyze:\n${JSON.stringify(wines, null, 2)}`
         }
       ]
-    });
+    }).finalMessage();
 
     // Extract JSON from response
-    const responseText = message.content[0].text;
+    // Newer models can put a thinking block before the text.
+    const responseText = message.content.filter(block => block.type === 'text').map(block => block.text).join('');
     let enrichedWines;
 
     try {
@@ -629,7 +629,7 @@ router.post('/parse-csv', adminAuth, superAdminAuth, async (req, res) => {
     res.json({
       wines: enrichedWines,
       count: enrichedWines.length,
-      model: 'claude-sonnet-4-6',
+      model: CURRENT.parser.model,
       // H5 parse accounting: rows the enrichment dropped are visible.
       accounting: {
         submitted: wines.length,
@@ -769,7 +769,7 @@ router.post('/parse-menu', adminAuth, superAdminAuth, async (req, res) => {
     res.json({
       wines: parsedWines,
       count: parsedWines.length,
-      model: 'claude-sonnet-4-6',
+      model: CURRENT.parser.model,
       pagesProcessed: totalPages,
       accounting: {
         pagesProcessed: totalPages,
@@ -868,7 +868,7 @@ router.post('/reanalyze', adminAuth, superAdminAuth, async (req, res) => {
     res.json({
       wines: parsedWines,
       count: parsedWines.length,
-      model: 'claude-sonnet-4-6',
+      model: CURRENT.parser.model,
       storedPaths,
       reanalyzed: true
     });

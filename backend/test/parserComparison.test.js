@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { PDFDocument } = require('pdf-lib');
-const { callCost } = require('../services/parserModels');
+const { CURRENT, callCost } = require('../services/parserModels');
 const { pageEvidence, parseCsv } = require('../services/parserComparison');
 
 test('Haiku 5.5 uses the higher price only above 100,000 input tokens', () => {
@@ -37,6 +37,12 @@ const REPLIES = {
 
 function startFakeApi(seen) {
   const server = http.createServer(async (req, res) => {
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify(req.url === '/restaurants'
+        ? { restaurants: [{ id: 'r1', name: 'Trivoli Tavern' }, { id: 'r2', name: 'Other' }] }
+        : { wines: [wine('Caymus', 95, 25), wine('Duckhorn', 110), wine('Opus One', 500)] }));
+    }
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);
@@ -86,7 +92,7 @@ test('full comparison run: same prompt, right settings, scores, costs and report
   fs.writeFileSync(path.join(dir, 'menu.pdf'), await pdf.save());
   fs.writeFileSync(path.join(dir, 'menu.key.csv'), 'year,producer,varietal,price,glassPrice\n2020,Caymus,Merlot,98,25\n2020,Duckhorn,Merlot,110,\n');
 
-  const env = { ...process.env, ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}` };
+  const env = { ...process.env, ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`, SIPSYNC_API_URL: `http://127.0.0.1:${server.address().port}` };
   const run = (...extra) => new Promise(resolve => execFile(process.execPath,
     [path.join(__dirname, '..', 'scripts', 'compareParserModels.js'), '--lists', dir, ...extra], { env },
     (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr })));
@@ -97,17 +103,17 @@ test('full comparison run: same prompt, right settings, scores, costs and report
   const { results } = JSON.parse(fs.readFileSync(report.replace(/html$/, 'json')));
   const by = Object.fromEntries(results.map(r => [r.model, r]));
 
-  assert.strictEqual(by.current.score.correct, 2);
+  assert.strictEqual(by['sonnet-4.6'].score.correct, 2);
   assert.strictEqual(by['sonnet-5.6'].score.correct, 2);
   assert.strictEqual(by['haiku-5.5'].score.wrongPrice.length, 1);
   assert.strictEqual(by['haiku-5.5'].score.missed[0].producer, 'Duckhorn');
   assert.strictEqual(by['haiku-5.5'].score.extra[0].producer, 'Silver Oak');
-  assert.strictEqual(by.current.suspect.length, 0);
+  assert.strictEqual(by['sonnet-4.6'].suspect.length, 0);
   assert.strictEqual(by['haiku-5.5'].suspect.length, 4);
-  assert.strictEqual(by.current.cost.toFixed(4), '0.0700'); // 2 pages Sonnet 4.6 + 1 Haiku 4.5 check
+  assert.strictEqual(by['sonnet-4.6'].cost.toFixed(4), '0.0700'); // 2 pages Sonnet 4.6 + 1 Haiku 4.5 check
   assert.ok(results.every(r => r.warnings.length === 0 && r.cutOff === 0));
 
-  // The current model's requests must stay exactly as the live parser sends them.
+  // Sonnet 4.6 requests must match what the live site sent before the switch.
   const live = seen.find(b => b.model === 'claude-sonnet-4-6');
   assert.deepStrictEqual(Object.keys(live).sort(), ['max_tokens', 'messages', 'model', 'stream', 'temperature']);
   assert.strictEqual(live.max_tokens, 32000);
@@ -115,11 +121,23 @@ test('full comparison run: same prompt, right settings, scores, costs and report
   const check = seen.find(b => b.model.startsWith('claude-haiku-4-5'));
   assert.deepStrictEqual([check.max_tokens, check.temperature], [150, 0]);
 
+  // The new setup: no sampling settings, effort set, room for thinking.
+  const next = seen.find(b => b.model === 'claude-sonnet-5-6');
+  assert.deepStrictEqual([next.max_tokens, next.output_config, 'temperature' in next], [64000, { effort: 'medium' }, false]);
+  assert.strictEqual(CURRENT.parser.model, 'claude-sonnet-5-6');
+  assert.strictEqual(CURRENT.structure.model, 'claude-haiku-5-5');
+
   const html = fs.readFileSync(report, 'utf8');
   assert.match(html, /Silver Oak/);
 
+  const vs = await run('--restaurant', 'trivoli');
+  const vsReport = vs.stdout.match(/Report: (.*)\.html/)[1];
+  for (const ext of ['.html', '.json']) t.after(() => fs.rmSync(vsReport + ext, { force: true }));
+  assert.match(vs.stdout, /Sonnet 5\.6 \+ Haiku 5\.5: 1 same, 1 price differs, 1 only in saved, 0 only in new/);
+  assert.match(fs.readFileSync(`${vsReport}.html`, 'utf8'), /Opus One/);
+
   const before = seen.length;
-  const limited = await run('--max-cost', '0.001', '--models', 'current');
+  const limited = await run('--max-cost', '0.001', '--models', 'sonnet-4.6');
   fs.rmSync(limited.stdout.match(/Report: (.*\.html)/)[1], { force: true });
   fs.rmSync(limited.stdout.match(/Report: (.*)\.html/)[1] + '.json', { force: true });
   assert.strictEqual(limited.code, 1);
