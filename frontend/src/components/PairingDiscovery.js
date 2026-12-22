@@ -1,5 +1,5 @@
 import WineSearchFilters, { EMPTY_FILTERS, hasFilters, filterParams } from './WineSearchFilters';
-import { groupVintages, priceComparison } from '../utils/vintages';
+import { groupVintages, priceComparison, vintageLabel } from '../utils/vintages';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
@@ -1155,7 +1155,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
   const renderOffer = (offer, lowest, showYear) => (
     <div key={offer.wineId} className="price-item">
       <span>
-        {offer.restaurantName}: {showYear && `${offer.year || 'NV'}, `}{offer.price > 0
+        {offer.restaurantName}: {showYear && `${vintageLabel(offer)}, `}{offer.price > 0
           ? `$${offer.price}`
           : offer.glassPrice > 0
             ? `$${offer.glassPrice} / glass only`
@@ -1249,7 +1249,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                           aria-pressed={v.wineId === wine.wineId}
                           onClick={() => setShownVintage(prev => ({ ...prev, [first.wineId]: v.wineId }))}
                         >
-                          <span>{v.year || 'NV'}</span>
+                          <span>{vintageLabel(v)}</span>
                           <span className="vintage-price">
                             {[v.price > 0 && `$${v.price} bottle`, v.glassPrice > 0 && `$${v.glassPrice} glass`].filter(Boolean).join(' · ') || 'Price not listed'}
                           </span>
@@ -1271,7 +1271,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                       <span className="badge-icon">🏷️</span>
                       <span className="badge-text">
                         {compare.thisYearRestaurants > 1
-                          ? `${wine.year || 'NV'} available at ${compare.thisYearRestaurants} restaurants`
+                          ? `${wine.year ? `${wine.year} available` : 'Available'} at ${compare.thisYearRestaurants} restaurants${wine.year ? '' : ' (vintage not listed)'}`
                           : 'Other vintages at other restaurants'}
                       </span>
                       {compare.thisYearRestaurants > 1 && (

@@ -63,7 +63,7 @@ function facetOptions(wines, q, field, { text = '', limit = 60 } = {}) {
   const labelOf = (v) => {
     if (field === 'region') return regionNode(v) ? regionNode(v).label : v;
     if (field === 'producer') return [...(spellings.get(v) || [[v, 0]])].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0];
-    return v;
+    return field === 'year' && v === 'NV' ? 'NV or not listed' : v;
   };
   const words = plain(text).split(' ').filter(Boolean);
   let options = [...counts].map(([value, count]) => ({ value, label: labelOf(value), count }));

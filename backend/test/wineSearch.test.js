@@ -52,7 +52,7 @@ test('options count what a tap would show and ignore their own filter', () => {
   const opts = (query, field, text) => facetOptions(wines, readQuery(query), field, { text }).options.map(o => `${o.label} ${o.count}`);
   assert.deepEqual(opts({}, 'producer', 'rid'), ['Ridge Vineyards 2']);
   assert.deepEqual(opts({ producer: 'ridge', year: '2020' }, 'year'), ['2021 1', '2020 1']);
-  assert.deepEqual(opts({}, 'year'), ['2021 1', '2020 1', '2016 1', 'NV 1']);
+  assert.deepEqual(opts({}, 'year'), ['2021 1', '2020 1', '2016 1', 'NV or not listed 1']);
   assert.deepEqual(opts({}, 'region'), ['United States 2', 'France 1', 'Italy 1']);
   assert.ok(opts({ region: 'united states' }, 'region').includes('California 2'));
   assert.deepEqual(opts({}, 'region', 'santa cruz'), ['Santa Cruz Mountains 1']);

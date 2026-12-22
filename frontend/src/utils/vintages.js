@@ -6,6 +6,10 @@ import { wineIdentityKey, samePlace } from './wineIdentity';
 const yearOf = (wine) => String(wine.year || '').trim();
 const nameKey = (wine) => wine.wineKey || wineIdentityKey({ ...wine, year: '' });
 
+// A blank year usually means the menu left it out, not that the wine is a
+// true non-vintage blend, so only call it NV when the menu does.
+export const vintageLabel = (wine) => yearOf(wine) || 'Vintage not listed';
+
 export const sameWineAnyYear = (a, b) => nameKey(a) === nameKey(b) && samePlace(a.region, b.region);
 
 export function groupVintages(wines) {
