@@ -17,7 +17,9 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
   for (let n = 1; n <= pdf.numPages; n++) text += ` ${(await (await pdf.getPage(n)).getTextContent()).items.map(i => i.str).join(' ')}`;
   const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, '').replace(/(\d),(\d{3})/g, '$1$2').replace(/[^a-z0-9$]+/g, ' ');
   const T = fold(text);
-  const seen = w => {
+  // Glass and bottle prices can be printed on different pages.
+  const seen = w => (w.price > 0 && w.glassPrice > 0 ? seenOne({ ...w, glassPrice: 0 }) && seenOne({ ...w, price: 0 }) : seenOne(w));
+  const seenOne = w => {
     const p = fold(w.producer).trim().split(' ').sort((a, b) => b.length - a.length)[0];
     const need = [/^\d{4}$/.test(w.year) && w.year, w.price > 0 && String(w.price), w.glassPrice > 0 && String(w.glassPrice)].filter(Boolean);
     for (let i = T.indexOf(p); i >= 0; i = T.indexOf(p, i + 1)) { const near = T.slice(Math.max(0, i - 40), i + 170); if (need.every(x => new RegExp(`(^|[^0-9])${x}([^0-9]|$)`).test(near))) return true; }
