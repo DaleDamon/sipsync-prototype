@@ -3,7 +3,12 @@
 //   node scripts/scanBottleSizes.js <pdfjs path> <wineIdentity.js> <out.txt>
 const fs = require('fs');
 const { db, bucket } = require('../firebase');
-const HEAD = /(large[ -]?formats?|magnums?|half[ -]bottles?|\b(1\.5|3|5|6|9|12) ?l(iters?)?\b|\b(375|500) ?ml\b)/i;
+const SIZE = /(large[ -]?formats?|magnums?|jeroboams?|half[ -]bottles?|\b(1\.5|3|5|6|9|12) ?l(iters?)?\b|\b(375|500) ?ml\b)/i;
+// Letter-spaced headings: "M A G N U M S - 1 . 5 L".
+const unspace = l => { const t = l.split(' '); return t.length > 4 && t.filter(x => x.length === 1).length / t.length > 0.7 ? t.join('') : l; };
+const FILLER = /\b(and|the|by|of|list|reserve|selections?|celebration|bottles?|wines?|sparkling|champagne|white|red|rose|formats?|our|cellar|page|continued|large|big|small|half|ml|l)\b|[^a-z]/gi;
+const isHeading = l => SIZE.test(l) && l.length < 60 && !/(19|20)\d\d/.test(l) && !l.replace(new RegExp(SIZE, 'gi'), '').replace(FILLER, '').trim();
+const OTHER = /^(other |interesting |new world |old world )?(sparkling|champagne|whites?|reds?|ros[eé]|cabernet( sauvignon| franc)?|merlot|pinot (noir|gris|grigio)|chardonnay|sauvignon blanc|riesling|syrah|zinfandel|malbec|bordeaux|burgundy|france|italy|spain|california|dessert|port|beer|cocktails|spirits|by the glass|rh[oô]ne|tuscany|piedmont|napa)( wines?| blends?| varietals?)?$/i;
 const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const words = s => fold(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['the', 'and', 'vineyards', 'winery', 'cellars', 'chateau', 'domaine'].includes(w));
 (async () => {
@@ -35,17 +40,18 @@ const words = s => fold(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['th
           const lines = [...rows].sort((a, b) => b[0] - a[0]).map(([, it]) => it.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
           text += lines.length;
           let head = '';
-          lines.forEach((l, i) => {
-            const price = /(^|[ $])\d{2,3}(,\d{3})?$|\$ ?\d/.test(l);
-            if (!price && HEAD.test(l) && l.length < 70 && !/(19|20)\d\d/.test(l)) { head = l; heads.add(l); return; }
-            if (!head || !price) return;
-            const near = fold(`${lines[i - 1] || ''} ${l}`);
-            const nums = new Set((l.replace(/(\d),(\d{3})/g, '$1$2').match(/\d+/g) || []).map(Number));
+          lines.map(unspace).forEach((l, i, all) => {
+            if (isHeading(l)) { head = l; heads.add(l); return; }
+            if (OTHER.test(l.trim())) { head = ''; return; }
+            const own = SIZE.test(l) ? l.match(SIZE)[0] : '';
+            if (!head && !own) return;
+            const near = fold(`${all[i - 1] || ''} ${l} ${head ? all[i + 1] || '' : ''}`);
+            const nums = new Set((`${l} ${all[i + 1] || ''}`.replace(/(\d),(\d{3})/g, '$1$2').match(/\d+/g) || []).map(Number));
             saved.forEach(w => {
               const pw = words(w.producer);
-              if (bottleSize(w) || !nums.has(Math.round(w.price)) || !pw.length || !pw.every(x => near.includes(x))) return;
-              if (/^\d{4}$/.test(w.year) && !near.includes(w.year) && !near.includes(`'${w.year.slice(2)}`)) return;
-              found.set(w, head);
+              if (bottleSize(w) || !(w.price > 0) || !nums.has(Math.round(w.price)) || !pw.length || !pw.every(x => near.includes(x))) return;
+              if (/^\d{4}$/.test(w.year) && !near.includes(w.year) && !near.includes(`'${w.year.slice(2)}`) && !near.includes(`’${w.year.slice(2)}`)) return;
+              found.set(w, own || head);
             });
           });
           page.cleanup();
@@ -54,7 +60,7 @@ const words = s => fold(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['th
       } catch (e) { failed++; }
     }
     if (text) read++; else noPdf++;
-    if (heads.size) L.push(`# ${name}: ${found.size} unlabeled | already sized ${saved.filter(bottleSize).length} | headings: ${[...heads].slice(0, 5).join(' / ')}`, ...[...found].slice(0, 60).map(([w, h]) => `  ${w.year} ${w.producer} / ${w.varietal} $${w.price} <${h}>`));
+    if (heads.size || found.size) L.push(`# ${name}: ${found.size} unlabeled | already sized ${saved.filter(bottleSize).length} | headings: ${[...heads].slice(0, 5).join(' / ')}`, ...[...found].slice(0, 60).map(([w, h]) => `  ${w.year} ${w.producer} / ${w.varietal} $${w.price} <${h}>`));
   }
   fs.writeFileSync(out, L.join('\n'));
   console.log(`menus with readable text ${read}, photos or none ${noPdf}, files failed ${failed}`);
