@@ -128,6 +128,7 @@ export function findNameMatches(savedWines, incomingWines) {
 
 export const keepSavedName = (saved, incoming) => ({
   ...incoming,
+  year: vintage(saved) === vintage(incoming) ? saved.year : incoming.year, // blank and NV are the same
   producer: saved.producer,
   varietal: saved.varietal,
   region: saved.region || incoming.region,

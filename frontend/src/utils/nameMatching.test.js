@@ -49,3 +49,7 @@ test('wording quirks are not doubts', () => {
   sure(w('Roederer Estate', 'Brut (375ml)', 'Anderson Valley'), w('Roederer Estate', 'Brut (Chardonnay/Pinot Noir) Half Bottle', 'Anderson Valley'));
   sure(w('Tyler', 'Blanc de Noirs Mae Estate (Pinot Noir)', 'Sta. Rita Hills'), w('Tyler', 'BdN: Mae Estate (Pinot Noir)', 'Santa Rita Hills'));
 });
+test('blank and NV vintages are not shown as a change', () => {
+  const r = matchWineLists([w('Roederer Estate', 'Brut', 'Anderson Valley', 60, { year: '' })], [w('Roederer Estate', 'Brut (Chardonnay)', 'Anderson Valley', 60, { year: 'NV' })]);
+  expect(r.pairs[0].wine.year).toBe('');
+});
