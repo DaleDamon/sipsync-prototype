@@ -11,9 +11,10 @@ import { samePlace, couldBeSamePlace, normalizeIdentityText, bottleSize } from '
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const SPELLINGS = [
   [/\bbdb\b/g, 'blanc de blancs'], [/\bbdn\b/g, 'blanc de noirs'], [/\bmtn\b/g, 'mountain'], [/\bmt\b/g, 'mount'],
-  [/\bhalf[ -]bottle\b/g, '375ml'], [/\bmagnum\b/g, '1500ml'], [/\b1\.5 ?l\b/g, '1500ml'], [/\b(\d+) ml\b/g, '$1ml'],
 ];
 const words = (s) => SPELLINGS.reduce((t, [from, to]) => t.replace(from, to), fold(s)).split(/[^a-z0-9]+/).filter(Boolean);
+// Sizes are compared on their own, so "1L" and "(1 Liter)" are not a name.
+const withoutSize = (s) => fold(s).replace(/\b\d+(\.\d+)?\s?-?(ml|cl|l|lt|liters?|litres?)\b|\b(double )?magnum\b|\bjeroboam\b|\bmethuselah\b|\b(half|demi)[ -]bottle\b|\blarge format\b/g, ' ');
 const money = (v) => (parseFloat(v) > 0 ? parseFloat(v) : 0);
 
 const GRAPES = [
@@ -89,8 +90,8 @@ export function nameMatchDoubts(saved, incoming) {
   if (!words(saved.region).length || !words(incoming.region).length) doubts.push('region missing');
   else if (!samePlace(saved.region, incoming.region)) doubts.push('region less specific');
 
-  const ga = grapesOf(saved.varietal);
-  const gb = grapesOf(incoming.varietal);
+  const ga = grapesOf(withoutSize(saved.varietal));
+  const gb = grapesOf(withoutSize(incoming.varietal));
   const bothKnown = ga.found.size > 0 && gb.found.size > 0;
   if (bothKnown && ![...ga.found].some(g => gb.found.has(g))) doubts.push('different grape');
   else if (saved.type && incoming.type && fold(saved.type) !== fold(incoming.type)) doubts.push('different type');

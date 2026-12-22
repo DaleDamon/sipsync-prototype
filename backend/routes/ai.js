@@ -3,7 +3,7 @@ const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { normalizeIdentityText, bottleSize } = require('../utils/wineIdentity');
-const { mergeSameWineRows } = require('../utils/wineDedupe');
+const { mergeSameWineRows, sameWordsMoved } = require('../utils/wineDedupe');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
 
@@ -497,8 +497,9 @@ function mergeSplitPriceRows(wines) {
       if (yearA !== yearB && !isNonVintage(glassRow.year) && !isNonVintage(w.year)) return false;
       // A glass is poured from a standard bottle, never a magnum or half.
       if (bottleSize(glassRow) !== bottleSize(w)) return false;
-      return producerNearMatch(glassRow.producer, w.producer)
-        && varietalNearMatch(glassRow.varietal, w.varietal);
+      return (producerNearMatch(glassRow.producer, w.producer)
+        && varietalNearMatch(glassRow.varietal, w.varietal))
+        || sameWordsMoved(glassRow, w);
     });
     if (candidates.length !== 1) continue;
     const bottleRow = candidates[0];

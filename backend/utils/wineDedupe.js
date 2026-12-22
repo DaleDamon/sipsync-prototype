@@ -76,4 +76,15 @@ function mergeSameWineRows(wines) {
   return wines.filter(w => !removed.has(w)).map(w => merged.get(w));
 }
 
-module.exports = { mergeSameWineRows };
+// The glass page and the bottle page can split one name differently:
+// "Decoy / Limited (Pinot Noir)", "Decoy Limited / Pinot Noir" or
+// "Duckhorn / Decoy Limited (Pinot Noir)". Every word must be the same, apart
+// from a parent company printed as the producer, and regions must not disagree.
+function sameWordsMoved(a, b) {
+  const set = (...parts) => [...new Set(parts.join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean))].sort().join(' ');
+  if (!a.producer || !b.producer || !couldBeSamePlace(a.region, b.region)) return false;
+  const [wa, wb] = [set(a.producer, a.varietal || ''), set(b.producer, b.varietal || '')];
+  return wa === wb || wa === set(b.varietal || '') || wb === set(a.varietal || '');
+}
+
+module.exports = { sameWordsMoved, mergeSameWineRows };

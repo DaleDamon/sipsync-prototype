@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { mergeSameWineRows } = require('../utils/wineDedupe');
+const { mergeSameWineRows, sameWordsMoved } = require('../utils/wineDedupe');
 
 const w = (price, glassPrice, region = 'Napa Valley', extra = {}) =>
   ({ year: '2021', producer: 'Favia', varietal: 'Cabernet Sauvignon', region, price, glassPrice, ...extra });
@@ -46,4 +46,14 @@ test('different glass-only wines are not dropped', () => {
   assert.equal(mergeSameWineRows([w(0, 18), w(0, 24)]).length, 2);
   assert.equal(mergeSameWineRows([w(0, 18), w(0, 18)]).length, 1);
   assert.deepEqual(prices(mergeSameWineRows([w(0, 18), w(0, 24), w(72, null)])), [[0, 24], [72, 18]]);
+});
+
+test('one name split differently between the glass and bottle pages', () => {
+  const w = (producer, varietal, region = 'Sonoma Coast') => ({ producer, varietal, region });
+  const glass = w('Decoy', 'Limited (Pinot Noir)');
+  assert.ok(sameWordsMoved(glass, w('Decoy Limited', 'Pinot Noir')));
+  assert.ok(sameWordsMoved(glass, w('Duckhorn', 'Decoy Limited (Pinot Noir)')));
+  assert.ok(!sameWordsMoved(w('Decoy', 'Pinot Noir'), w('Decoy Limited', 'Pinot Noir')));
+  assert.ok(!sameWordsMoved(glass, w('Decoy Limited', 'Pinot Noir', 'Napa Valley')));
+  assert.ok(!sameWordsMoved(w('', 'Pinot Noir'), w('Decoy', 'Pinot Noir')));
 });

@@ -1,4 +1,5 @@
 import { matchWineLists, winesNotInList, getChangedFields } from './wineMatching';
+import { nameMatchDoubts } from './nameMatching';
 
 const w = (producer, varietal, region, price = 72, extra = {}) => ({ year: '2021', producer, varietal, region, price, type: 'red', ...extra });
 const CAB = 'Cabernet Sauvignon';
@@ -57,6 +58,11 @@ test('a re-upload adds a missing bottle size to the saved wine', () => {
   expect(r.pairs[0].wine.varietal).toBe(`${CAB} 1.5L`);
   expect(getChangedFields(r.pairs[0].existing, r.pairs[0].wine)).toEqual([{ field: 'size', oldVal: '', newVal: '1.5L' }]);
 });
+test('the same size written two ways is not a different name', () => {
+  const base = { producer: 'Caymus', year: '2023', price: 270, region: 'Napa Valley, California' };
+  expect(nameMatchDoubts({ ...base, varietal: 'Cabernet Sauvignon (1 Liter)' }, { ...base, varietal: 'Cabernet Sauvignon 1L' })).toEqual([]);
+});
+
 test('two different bottle sizes are never the same wine', () => {
   expect(run([w('Caymus', `${CAB} 1L`, 'Napa')], [w('Caymus', `${CAB} 1.5L`, 'Napa')])).toEqual({ pairs: [[null, `${CAB} 1.5L`, false]], possible: [], gone: ['s0'] });
 });
