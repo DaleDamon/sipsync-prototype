@@ -5,6 +5,7 @@ const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { wineIdentityKey, normalizeIdentityText } = require('../utils/wineIdentity');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
+const { CURRENT } = require('../services/parserModels');
 
 // Initialize Anthropic client
 let anthropic;
@@ -236,8 +237,9 @@ async function splitPdfToPages(base64Pdf) {
   return pages;
 }
 
-// Detect pricing structure from the first image using Haiku (cheap, fast)
-async function detectPricingStructure(image) {
+// Detect pricing structure from the first image using Haiku (cheap, fast).
+// profile/onCall are only passed by scripts/compareParserModels.js.
+async function detectPricingStructure(image, { profile = CURRENT, onCall } = {}) {
   try {
     let mediaType = 'image/jpeg';
     let imageData = image;
@@ -251,9 +253,8 @@ async function detectPricingStructure(image) {
       : { type: 'image', source: { type: 'base64', media_type: mediaType, data: imageData } };
 
     const msg = await anthropic.messages.create({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 150,
-      temperature: 0,
+      model: profile.structure.model,
+      ...profile.structure.structure,
       messages: [{
         role: 'user',
         content: [
@@ -263,7 +264,8 @@ async function detectPricingStructure(image) {
       }]
     });
 
-    const structure = msg.content[0].text;
+    if (onCall) onCall(profile.structure.model, msg);
+    const structure = msg.content.find(block => block.type === 'text').text;
     console.log(`[AI] Pricing structure detected: ${structure}`);
     return `Pricing format note for this menu: ${structure}`;
   } catch (err) {
@@ -276,7 +278,7 @@ async function detectPricingStructure(image) {
 // stats (optional, H5 parse accounting): when the AI response for a page
 // cannot be parsed even after repair, that page's wines would otherwise
 // vanish silently — count it so the caller can surface the loss.
-async function parseImageBatch(imageGroup, label, structureContext = '', stats = null) {
+async function parseImageBatch(imageGroup, label, structureContext = '', stats = null, { profile = CURRENT, onCall } = {}) {
   const content = [];
 
   imageGroup.forEach((img, i) => {
@@ -326,14 +328,13 @@ async function parseImageBatch(imageGroup, label, structureContext = '', stats =
 
   let responseText = '';
   const stream = await anthropic.messages.stream({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 32000,
+    model: profile.parser.model,
     // Transcription needs no creativity. The default (1.0) allows wide
     // run-to-run variation, and the same PDFs parsed cleanly one run and
     // came back with invented rows the next (Dec 19-20 refresh runs).
-    // 0 narrows that spread; it does not make runs identical, so outputs
+    // Temperature 0 narrows that spread; it does not make runs identical, so outputs
     // still need checking against the source.
-    temperature: 0,
+    ...profile.parser.parse,
     messages: [{ role: 'user', content }]
   });
 
@@ -342,6 +343,8 @@ async function parseImageBatch(imageGroup, label, structureContext = '', stats =
       responseText += event.delta.text;
     }
   }
+
+  if (onCall) onCall(profile.parser.model, await stream.finalMessage());
 
   console.log(`[AI] ${label}: received ${responseText.length} chars`);
 
@@ -883,3 +886,10 @@ router.post('/reanalyze', adminAuth, superAdminAuth, async (req, res) => {
 });
 
 module.exports = router;
+
+// Used by scripts/compareParserModels.js so the comparison runs the real parser.
+module.exports.parser = {
+  getPdfPageCount, splitPdfPageRange, processWithConcurrency,
+  detectPricingStructure, parseImageBatch, sanitizeWines, deduplicateWines,
+  producerNearMatch, varietalNearMatch, isNonVintage,
+};

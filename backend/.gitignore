@@ -4,3 +4,6 @@ node_modules/
 serviceAccountKey.json
 *.log
 .DS_Store
+
+# Parser model comparison: wine lists and reports stay local (public repo)
+model-comparison/
