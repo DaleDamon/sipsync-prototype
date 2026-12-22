@@ -1,3 +1,5 @@
+import WineSearchFilters, { EMPTY_FILTERS, hasFilters, filterParams } from './WineSearchFilters';
+import { groupVintages, priceComparison } from '../utils/vintages';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
@@ -16,8 +18,6 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // onRequestSignIn(context): soft gate — a guest reached for something that
 // needs an account (keeping a wine, hosting a table…); App shows the
 // in-context sign-in screen.
-const countRestaurants = (list) => new Set(list.map(l => l.restaurantId)).size;
-
 function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(null);
@@ -97,6 +97,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
   const [searchMaxGlass, setSearchMaxGlass] = useState('');
   const [searchSort, setSearchSort] = useState('relevance');
   const searchFetchedParams = useRef('');
+  // Grape, region, year and producer filters; they work with or without text.
+  const [searchFilters, setSearchFilters] = useState(EMPTY_FILTERS);
+  // Which vintage each search card is showing, by the card's first wine.
+  const [shownVintage, setShownVintage] = useState({});
 
   // Timestamp state
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -658,6 +662,21 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
   };
 
   // Search mode functions
+  const clearSearchResults = () => {
+    if (searchDebounceTimer.current) clearTimeout(searchDebounceTimer.current);
+    if (searchAbortController.current) searchAbortController.current.abort();
+    searchRequestId.current++; // a request still in flight must not fill the page again
+    setSearchResults([]);
+    setSearchError('');
+    setSearchLoading(false);
+    setSearchPending(false);
+    setSearchTotal(0);
+    setSearchShown(0);
+    setSearchMoreError('');
+    searchFetchedTerm.current = '';
+    searchFetchedParams.current = '';
+  };
+
   const handleSearchKeywordChange = (keyword) => {
     setSearchKeyword(keyword);
 
@@ -666,16 +685,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       clearTimeout(searchDebounceTimer.current);
     }
 
-    // Don't search if less than 2 characters
-    if (keyword.trim().length < 2) {
-      setSearchResults([]);
-      setSearchError('');
-      setSearchPending(false);
-      setSearchTotal(0);
-      setSearchShown(0);
-      setSearchMoreError('');
-      searchFetchedTerm.current = '';
-      searchFetchedParams.current = '';
+    // Nothing to search for: under 2 characters and no filter chosen
+    if (keyword.trim().length < 2 && !hasFilters(searchFilters)) {
+      clearSearchResults();
       return;
     }
 
@@ -688,8 +700,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     }, 300);
   };
 
-  const buildSearchSuffix = (btg = searchBtgOnly, maxGlass = searchMaxGlass, sort = searchSort) => {
-    let s = '';
+  const buildSearchSuffix = (btg = searchBtgOnly, maxGlass = searchMaxGlass, sort = searchSort, filters = searchFilters) => {
+    let s = filterParams(filters);
     if (btg) s += '&btgOnly=true';
     if (maxGlass) s += `&maxGlassPrice=${maxGlass}`;
     if (sort && sort !== 'relevance') s += `&sort=${sort}`;
@@ -703,9 +715,19 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     setSearchBtgOnly(btg);
     setSearchMaxGlass(maxGlass);
     setSearchSort(sort);
-    if (searchKeyword.trim().length >= 2) {
+    if (searchKeyword.trim().length >= 2 || hasFilters(searchFilters)) {
       performCrossRestaurantSearch(searchKeyword, buildSearchSuffix(btg, maxGlass, sort));
     }
+  };
+
+  const handleSearchFiltersChange = (filters) => {
+    setSearchFilters(filters);
+    if (searchKeyword.trim().length < 2 && !hasFilters(filters)) {
+      clearSearchResults();
+      return;
+    }
+    if (searchDebounceTimer.current) clearTimeout(searchDebounceTimer.current);
+    performCrossRestaurantSearch(searchKeyword, buildSearchSuffix(searchBtgOnly, searchMaxGlass, searchSort, filters));
   };
 
   const performCrossRestaurantSearch = async (keyword, suffix = buildSearchSuffix()) => {
@@ -760,7 +782,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
   // the existing group rather than rendering the restaurant twice).
   const loadMoreSearchResults = async () => {
     const keyword = searchFetchedTerm.current;
-    if (!keyword || searchLoadingMore || searchShown >= searchTotal) return;
+    if ((!keyword && !searchFetchedParams.current) || searchLoadingMore || searchShown >= searchTotal) return;
 
     if (searchAbortController.current) {
       searchAbortController.current.abort();
@@ -807,45 +829,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         setSearchLoadingMore(false);
       }
     }
-  };
-
-  const detectDuplicateWines = (results) => {
-    const wineKeyMap = {}; // matchKey -> array of {restaurantName, restaurantId, price}
-
-    results.forEach(restaurant => {
-      restaurant.wines.forEach(wine => {
-        if (!wineKeyMap[wine.matchKey]) {
-          wineKeyMap[wine.matchKey] = [];
-        }
-        wineKeyMap[wine.matchKey].push({
-          restaurantName: restaurant.restaurantName,
-          restaurantId: restaurant.restaurantId,
-          price: wine.price,
-          glassPrice: wine.glassPrice
-        });
-      });
-    });
-
-    // Price lists are sorted ONCE here (C5): the render path used to re-sort
-    // per card and scan an array for every card — quadratic on big results.
-    // Entries with a real bottle price sort first, cheapest first; glass-only
-    // entries (price 0) sort after them by glass price, so a $0 placeholder
-    // can never sort to the front and be tagged "Lowest".
-    Object.values(wineKeyMap).forEach(list => list.sort((a, b) => {
-      const aKey = a.price > 0 ? a.price : Number.POSITIVE_INFINITY;
-      const bKey = b.price > 0 ? b.price : Number.POSITIVE_INFINITY;
-      if (aKey !== bKey) return aKey - bKey;
-      return (a.glassPrice || 0) - (b.glassPrice || 0);
-    }));
-
-    // Only wines that appear in 2+ restaurants (one restaurant can list the
-    // same name at two bottle prices); a Set keeps the per-card lookup O(1)
-    // instead of an array scan.
-    const duplicates = new Set(Object.keys(wineKeyMap).filter(
-      key => countRestaurants(wineKeyMap[key]) > 1
-    ));
-
-    return { wineKeyMap, duplicates };
   };
 
   // Phase 1 item 3: location is requested only when the user taps
@@ -1160,12 +1143,32 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
   const flavorOptions = ['oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral', 'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit', 'butter'];
 
   // Memoized at component level so it only recomputes when search results change
-  const { wineKeyMap, duplicates } = useMemo(() => detectDuplicateWines(searchResults), [searchResults]);
+  const searchOffers = useMemo(() => {
+    const byWine = new Map();
+    searchResults.forEach(r => r.wines.forEach(w => {
+      if (!byWine.has(w.wineKey)) byWine.set(w.wineKey, []);
+      byWine.get(w.wineKey).push({ ...w, restaurantId: r.restaurantId, restaurantName: r.restaurantName });
+    }));
+    return byWine;
+  }, [searchResults]);
+
+  const renderOffer = (offer, lowest, showYear) => (
+    <div key={offer.wineId} className="price-item">
+      <span>
+        {offer.restaurantName}: {showYear && `${offer.year || 'NV'}, `}{offer.price > 0
+          ? `$${offer.price}`
+          : offer.glassPrice > 0
+            ? `$${offer.glassPrice} / glass only`
+            : 'price not listed'}
+      </span>
+      {lowest && <span className="best-price">Lowest</span>}
+    </div>
+  );
 
   // Render search results grouped by restaurant
   const renderSearchResults = () => {
-    if (searchKeyword.trim().length < 2) {
-      return <p className="empty-state">Enter at least 2 characters to search across all restaurants</p>;
+    if (searchKeyword.trim().length < 2 && !hasFilters(searchFilters)) {
+      return <p className="empty-state">Type a wine, or choose a grape, region, year or producer to search every restaurant</p>;
     }
 
     if (searchResults.length === 0 && (searchLoading || searchPending)) {
@@ -1182,7 +1185,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     }
 
     if (searchResults.length === 0 && !searchLoading) {
-      return <p className="empty-state">No wines found matching "{searchKeyword}"</p>;
+      return (
+        <p className="empty-state">
+          No wines found{searchKeyword.trim() ? ` matching "${searchKeyword}"` : ''}{hasFilters(searchFilters) ? ' with these filters. Try removing one.' : ''}
+        </p>
+      );
     }
 
     return (
@@ -1202,10 +1209,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
               )}
             </div>
             <div className="wine-list">
-              {restaurant.wines.map(wine => (
+              {groupVintages(restaurant.wines).map(({ first, vintages }) => {
+                const wine = vintages.find(v => v.wineId === shownVintage[first.wineId]) || first;
+                const compare = priceComparison(wine, searchOffers.get(wine.wineKey) || []);
+                return (
                 <div
-                  key={wine.wineId}
-                  className={`wine-card search-result ${duplicates.has(wine.matchKey) ? 'has-duplicate' : ''}`}
+                  key={first.wineId}
+                  className={`wine-card search-result ${compare.restaurants > 1 ? 'has-duplicate' : ''}`}
                 >
                   <div className="wine-header">
                     {(() => {
@@ -1229,39 +1239,54 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                     </p>
                   )}
                   <p className="wine-type">{wine.type}</p>
-                  {wine.price > 0 ? (
+                  {vintages.length > 1 && (
+                    <div className="vintage-list" role="group" aria-label="Vintages">
+                      {vintages.map(v => (
+                        <button
+                          key={v.wineId}
+                          type="button"
+                          className={`vintage-option${v.wineId === wine.wineId ? ' chosen' : ''}`}
+                          aria-pressed={v.wineId === wine.wineId}
+                          onClick={() => setShownVintage(prev => ({ ...prev, [first.wineId]: v.wineId }))}
+                        >
+                          <span>{v.year || 'NV'}</span>
+                          <span className="vintage-price">
+                            {[v.price > 0 && `$${v.price} bottle`, v.glassPrice > 0 && `$${v.glassPrice} glass`].filter(Boolean).join(' · ') || 'Price not listed'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {vintages.length > 1 ? null : wine.price > 0 ? (
                     <p className="wine-price">${wine.price} <span className="price-unit">/ bottle</span></p>
                   ) : wine.glassPrice ? (
                     <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
                   ) : null}
-                  {wine.price > 0 && wine.glassPrice > 0 && (
+                  {vintages.length === 1 && wine.price > 0 && wine.glassPrice > 0 && (
                     <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
                   )}
 
-                  {duplicates.has(wine.matchKey) && (
+                  {compare.restaurants > 1 && (
                     <div className="price-comparison-badge">
                       <span className="badge-icon">🏷️</span>
                       <span className="badge-text">
-                        Available at {countRestaurants(wineKeyMap[wine.matchKey])} restaurants
+                        {compare.thisYearRestaurants > 1
+                          ? `${wine.year || 'NV'} available at ${compare.thisYearRestaurants} restaurants`
+                          : 'Other vintages at other restaurants'}
                       </span>
-                      <div className="price-list">
-                        {(() => {
-                          const locs = wineKeyMap[wine.matchKey];
-                          const lowestBottleIdx = locs.findIndex(l => l.price > 0);
-                          return locs.map((loc, i) => (
-                            <div key={i} className="price-item">
-                              <span>
-                                {loc.restaurantName}: {loc.price > 0
-                                  ? `$${loc.price}`
-                                  : loc.glassPrice > 0
-                                    ? `$${loc.glassPrice} / glass only`
-                                    : 'price not listed'}
-                              </span>
-                              {i === lowestBottleIdx && <span className="best-price">Lowest</span>}
-                            </div>
-                          ));
-                        })()}
-                      </div>
+                      {compare.thisYearRestaurants > 1 && (
+                        <div className="price-list">
+                          {compare.thisYear.map((offer, i) => renderOffer(offer, i === 0 && offer.price > 0))}
+                        </div>
+                      )}
+                      {compare.otherYears.length > 0 && (
+                        <details className="other-vintages">
+                          <summary>Show other vintages ({compare.otherYears.length})</summary>
+                          <div className="price-list">
+                            {compare.otherYears.map(offer => renderOffer(offer, false, true))}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   )}
 
@@ -1288,7 +1313,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                   </button>
                   {renderFlagUI(wine, restaurant.restaurantId, restaurant.restaurantName)}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ))}
@@ -1538,7 +1564,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
           onClick={() => {
             setSearchMode('matching');
             setSearchKeyword('');
-            setSearchResults([]);
+            setSearchFilters(EMPTY_FILTERS);
+            clearSearchResults();
             setError('');
           }}
         >
@@ -1983,7 +2010,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
             <input
               type="text"
               className="wine-search-input"
-              placeholder="Search by producer, varietal, or region..."
+              placeholder="Search all restaurants..."
               value={searchKeyword}
               onChange={(e) => handleSearchKeywordChange(e.target.value)}
               autoFocus
@@ -1991,16 +2018,18 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
             {searchKeyword && (
               <button
                 className="clear-search-btn"
-                onClick={() => {
-                  setSearchKeyword('');
-                  setSearchResults([]);
-                }}
+                onClick={() => handleSearchKeywordChange('')}
                 aria-label="Clear search"
               >
                 ✕
               </button>
             )}
           </div>
+          <WineSearchFilters
+            filters={searchFilters}
+            onChange={handleSearchFiltersChange}
+            context={`&keyword=${encodeURIComponent(searchKeyword.trim())}${buildSearchSuffix(searchBtgOnly, searchMaxGlass, 'relevance', EMPTY_FILTERS)}`}
+          />
           <div className="search-controls">
             <button
               type="button"

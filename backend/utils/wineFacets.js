@@ -55,7 +55,7 @@ const GRAPE_ALIASES = {
   'Viura / Macabeo': ['viura', 'macabeo', 'macabeu'],
   'Xarel-lo': ['xarello', 'xarel·lo', 'pansa blanca'],
   Boal: ['bual'],
-  Moschofilero: ['moscophilero'],
+  Moschofilero: ['moscophilero', 'moscofilero'],
   Malagousia: ['malagouzia'],
   Savatiano: ['savvatiano'],
   Torrontés: ['torrontes'],
@@ -142,6 +142,14 @@ const places = new Map(); // name -> id
     [label, ...others.split(',')].map(placeName).filter(Boolean).forEach(n => { if (!places.has(n)) places.set(n, id); });
   });
 })();
+// "Chablis Premier Cru" is in Chablis; "Douro Valley" is Douro.
+const findPlace = (text) => {
+  const name = placeName(text);
+  if (places.has(name)) return places.get(name);
+  const short = name.replace(/\b(1er|premier|grand) cru\b.*$/, '').replace(/^igp /, '').trim();
+  const variants = [short, short.replace(/ (valley|county|region|district|river valley)$/, ''), `${short} valley`, `${short} county`];
+  return places.get(variants.find(v => v && places.has(v)));
+};
 const chainOf = (id) => { const out = []; for (let n = nodes.get(id); n; n = nodes.get(n.parent)) out.unshift(n.id); return out; };
 const longestFirst = [...places.keys()].filter(n => n.length > 3).sort((a, b) => b.length - a.length);
 
@@ -151,7 +159,7 @@ const regionIdsOf = memo((region) => {
   const unknown = [];
   let anchor = null;
   parts.forEach(p => {
-    const id = places.get(placeName(p));
+    const id = findPlace(p);
     if (!id) { unknown.push(p); return; }
     chainOf(id).forEach(x => ids.add(x));
     if (!anchor || nodes.get(id).depth > nodes.get(anchor).depth) anchor = id;

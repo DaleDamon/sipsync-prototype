@@ -37,12 +37,14 @@ United States = usa, us, u.s.a., united states of america
       Chalk Hill
       Petaluma Gap
       Rockpile
+      Cloverdale
     Carneros = los carneros
     Mendocino County = mendocino
       Anderson Valley
       Mendocino Ridge
       Redwood Valley
       Potter Valley
+      Yorkville Highlands
     North Coast
     Lake County
       Red Hills
@@ -70,7 +72,7 @@ United States = usa, us, u.s.a., united states of america
       Mount Harlan
       Cienega Valley
       Lime Kiln Valley
-    Santa Cruz Mountains
+    Santa Cruz Mountains = santa cruz
     Central Coast
     Livermore Valley = livermore
     Lodi
@@ -83,8 +85,12 @@ United States = usa, us, u.s.a., united states of america
       El Dorado = el dorado county
       Shenandoah Valley
       Fiddletown
+      North Yuba
+      Calaveras County
     Temecula Valley = temecula
     Malibu
+    Suisun Valley
+    Cucamonga Valley
     Central Valley
   Oregon
     Willamette Valley = willamette
@@ -107,13 +113,16 @@ United States = usa, us, u.s.a., united states of america
     Horse Heaven Hills
     Wahluke Slope
     Ancient Lakes
-  Columbia Gorge
+  Columbia Gorge = hood river
   New York = new york state
     Finger Lakes
+      Seneca Lake
+      Cayuga Lake
     Long Island
       North Fork = north fork of long island
   Michigan
     Leelanau Peninsula
+    Lake Michigan Shore
     Old Mission Peninsula
   Virginia
   Texas
@@ -123,15 +132,17 @@ United States = usa, us, u.s.a., united states of america
   Idaho
   Arizona
   Vermont
+  Wisconsin
+  Maryland
 France
   Burgundy = bourgogne
     Chablis = petit chablis
     Côte de Nuits
-      Gevrey-Chambertin
-      Morey-Saint-Denis = morey-st-denis, morey st. denis
+      Gevrey-Chambertin = charmes-chambertin, chambertin, clos de bèze, mazis-chambertin, latricières-chambertin, ruchottes-chambertin
+      Morey-Saint-Denis = clos de la roche, clos saint-denis, clos de tart, bonnes-mares, morey-st-denis, morey st. denis
       Chambolle-Musigny
       Vougeot = clos de vougeot, clos vougeot
-      Vosne-Romanée
+      Vosne-Romanée = échezeaux, grands-échezeaux, richebourg, la tâche, romanée-saint-vivant, romanée-conti
       Nuits-Saint-Georges = nuits-st-georges, nuits st. georges
       Fixin
       Marsannay
@@ -141,6 +152,7 @@ France
       Volnay
       Meursault
       Puligny-Montrachet
+      Montrachet = bâtard-montrachet, chevalier-montrachet, le montrachet
       Chassagne-Montrachet
       Saint-Aubin = st. aubin
       Savigny-lès-Beaune
@@ -158,7 +170,7 @@ France
       Rully
       Montagny
       Bouzeron
-    Mâconnais = mâcon, mâcon-villages
+    Mâconnais = mâcon, mâcon-villages, mâcon-verzé
       Pouilly-Fuissé
       Saint-Véran
       Viré-Clessé
@@ -191,8 +203,19 @@ France
     Montagne de Reims
     Vallée de la Marne
     Côte des Bar = aube
+    Reims
+    Épernay
+    Aÿ = ay, aÿ-champagne
+    Ambonnay
+    Bouzy
+    Mareuil-sur-Aÿ
+    Le Mesnil-sur-Oger = mesnil-sur-oger
+    Cumières
+    Avize
+    Cramant
+    Verzenay
   Rhône Valley = rhône, rhone, vallée du rhône
-    Northern Rhône
+    Northern Rhône = collines rhodaniennes
       Côte-Rôtie
       Hermitage
       Crozes-Hermitage
@@ -212,8 +235,10 @@ France
       Lirac
       Ventoux
       Luberon
-  Loire Valley = loire, val de loire
-    Sancerre
+    Ardèche
+    Vaucluse
+  Loire Valley = loire river valley, loire, val de loire
+    Sancerre = chavignol
     Pouilly-Fumé
     Menetou-Salon
     Quincy
@@ -279,6 +304,8 @@ France
     Côtes de Gascogne = gascony
   Corsica = corse
   Auvergne
+  Lorraine
+  Vin de France
 Italy = italia
   Tuscany = toscana
     Chianti Classico
@@ -296,8 +323,8 @@ Italy = italia
     Lucca
   Piedmont = piemonte
     Langhe
-    Barolo
-    Barbaresco
+    Barolo = la morra, serralunga d'alba, castiglione falletto, monforte d'alba
+    Barbaresco = treiso, neive
     Alba = barbera d'alba, dolcetto d'alba
     Asti = barbera d'asti, moscato d'asti
     Roero
@@ -308,6 +335,7 @@ Italy = italia
       Ghemme
       Boca
       Lessona
+      Carema
     Nizza
     Dogliani
     Colli Tortonesi
@@ -315,7 +343,7 @@ Italy = italia
     Valpolicella = valpolicella classico
     Amarone della Valpolicella = amarone
     Soave
-    Prosecco = conegliano valdobbiadene, valdobbiadene, valdobbiadene prosecco superiore
+    Prosecco = treviso, conegliano valdobbiadene, valdobbiadene, valdobbiadene prosecco superiore
     Bardolino
     Colli Euganei
     Verona
@@ -326,13 +354,13 @@ Italy = italia
     Oltrepò Pavese
   Trentino-Alto Adige = trentino alto-adige
     Alto Adige = südtirol, alto-adige
-    Trentino
-  Friuli-Venezia Giulia = friuli, friuli venezia-giulia
+    Trentino = trento
+  Friuli-Venezia Giulia = venezia giulia, friuli, friuli venezia-giulia
     Collio
     Colli Orientali del Friuli = friuli colli orientali, colli orientali
     Carso
     Isonzo
-    Grave del Friuli
+    Grave del Friuli = friuli grave
   Emilia-Romagna = emilia romagna, romagna
     Lambrusco di Sorbara
   Liguria
@@ -364,7 +392,7 @@ Italy = italia
     Vulture = aglianico del vulture
   Calabria
     Cirò
-  Sicily = sicilia
+  Sicily = sicilia, terre siciliane
     Etna = mount etna, etna rosso, etna bianco
     Vittoria = cerasuolo di vittoria
     Pantelleria
@@ -373,8 +401,9 @@ Italy = italia
   Sardinia = sardegna
     Gallura
   Valle d'Aosta = aosta valley
+  Delle Venezie = venezie, tre venezie
 Spain = españa
-  Rioja
+  Rioja = la rioja
     Rioja Alta
     Rioja Alavesa
     Rioja Oriental
@@ -396,6 +425,7 @@ Spain = españa
     Conca de Barberà
     Costers del Segre
     Corpinnat
+    Conca del Riu Anoia
   Galicia
     Rías Baixas
     Ribeira Sacra
@@ -563,12 +593,12 @@ Greece
     Mantinia
   Macedonia
     Naoussa
-    Amyndeon
+    Amyndeon = florina
     Epanomi
     Drama
     Halkidiki
   Crete
-  Attica
+  Attica = attiki
   Cephalonia = kefalonia
   Cyclades
     Paros
@@ -599,7 +629,7 @@ Croatia
   Dalmatia
     Pelješac
     Korčula
-Turkey
+Turkey = türkiye, turkiye
 Cyprus
 Romania
 Bulgaria
@@ -624,4 +654,8 @@ Canada
     Niagara Peninsula
 Morocco
 Syria
+Peru
+Bolivia
+Palestine
+Bosnia and Herzegovina = bosnia & herzegovina, bosnia
 `;
