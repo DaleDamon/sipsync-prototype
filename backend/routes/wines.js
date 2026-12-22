@@ -5,6 +5,8 @@ const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
 const { wineIdentityKey } = require('../utils/wineIdentity');
+const { FIELDS } = require('../utils/wineFacets');
+const { readQuery, hasFilters, matches, rankOf, facetOptions } = require('../utils/wineSearch');
 const { HISTORY_COLLECTION, buildEntry, cleanSource } = require('../utils/wineHistory');
 
 // POST /api/wines/restaurant/:restaurantId/add
@@ -199,72 +201,25 @@ router.get('/restaurant/:restaurantId', async (req, res) => {
 // Search for wines across all restaurants by keyword
 router.get('/search', async (req, res) => {
   try {
-    const { keyword } = req.query;
-
-    if (!keyword || keyword.trim().length < 2) {
+    const q = readQuery(req.query);
+    const { keyword } = q;
+    if (q.tokens.length === 0 && !hasFilters(q)) {
       return res.status(400).json({
-        error: 'Keyword is required and must be at least 2 characters'
+        error: 'Enter at least 2 characters, or choose a filter'
       });
     }
 
-    // Normalize for matching: lowercase, strip accents, collapse
-    // punctuation to spaces — "cote" finds "Côte", and parenthetical
-    // varietal forms like "Barolo (Nebbiolo)" tokenize cleanly.
-    const normalize = (s) => String(s ?? '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
-
-    const tokens = normalize(keyword).split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) {
-      return res.status(400).json({
-        error: 'Keyword is required and must be at least 2 characters'
-      });
-    }
-    const phrase = tokens.join(' ');
-
-    // C5 filters/sort (2026-12-02): btgOnly keeps wines with a glass price;
-    // maxGlassPrice keeps glass pours at or under the ceiling (implies
-    // by-the-glass); sort=price_asc|price_desc orders by effective price
-    // (glass price in a by-the-glass context, else bottle price).
-    const btgOnly = req.query.btgOnly === 'true';
-    const maxGlass = parseFloat(req.query.maxGlassPrice);
-    const hasMaxGlass = Number.isFinite(maxGlass) && maxGlass > 0;
+    // sort=price_asc|price_desc orders by effective price (glass price in a
+    // by-the-glass context, else bottle price). Text and filter matching
+    // live in utils/wineSearch.js.
     const sort = ['price_asc', 'price_desc'].includes(req.query.sort) ? req.query.sort : null;
-    const btgContext = btgOnly || hasMaxGlass;
+    const btgContext = q.btgOnly || !!q.maxGlass;
 
     const { wines, restaurantLastUpdated } = await getWineCache(db);
 
-    // A wine matches if EVERY token appears in at least one searchable
-    // field — tokens may live in different fields, so "barolo 2016" and
-    // "campillo tempranillo" match. Rank: exact-phrase field match first,
-    // then all-tokens-in-producer, then all-tokens-in-varietal, then rest.
     const matched = [];
     for (const wine of wines) {
-      const fields = {
-        producer: normalize(wine.producer),
-        varietal: normalize(wine.varietal),
-        region: normalize(wine.region),
-        year: normalize(wine.year),
-      };
-      const haystacks = [fields.producer, fields.varietal, fields.region, fields.year];
-      if (!tokens.every(t => haystacks.some(h => h.includes(t)))) continue;
-
-      const glass = typeof wine.glassPrice === 'number' ? wine.glassPrice : 0;
-      if (btgOnly && !(glass > 0)) continue;
-      if (hasMaxGlass && !(glass > 0 && glass <= maxGlass)) continue;
-
-      let rank = 3;
-      if (fields.producer.includes(phrase) || fields.varietal.includes(phrase) || fields.region.includes(phrase)) {
-        rank = 0;
-      } else if (tokens.every(t => fields.producer.includes(t))) {
-        rank = 1;
-      } else if (tokens.every(t => fields.varietal.includes(t))) {
-        rank = 2;
-      }
-      matched.push({ wine, rank });
+      if (matches(wine, q)) matched.push({ wine, rank: rankOf(wine, q) });
     }
     if (sort) {
       const dir = sort === 'price_asc' ? 1 : -1;
@@ -280,6 +235,11 @@ router.get('/search', async (req, res) => {
         if (pb === null) return -1;
         return ((pa - pb) * dir) || (a.rank - b.rank);
       });
+    } else if (q.tokens.length === 0) {
+      // Browsing by filter alone has no best match: keep each restaurant's
+      // wines together so pages read top to bottom.
+      matched.sort((a, b) => (a.wine.restaurantName || '').localeCompare(b.wine.restaurantName || '')
+        || (a.wine.producer || '').localeCompare(b.wine.producer || ''));
     } else {
       matched.sort((a, b) => a.rank - b.rank);
     }
@@ -290,6 +250,7 @@ router.get('/search', async (req, res) => {
     // identity attached. Fire-and-forget — never blocks or fails a search.
     db.collection('searchLogs').add({
       term: keyword,
+      ...(hasFilters(q) && { filters: q.filters }),
       resultCount: totalMatched,
       createdAt: new Date(),
     }).catch(() => {});
@@ -336,6 +297,8 @@ router.get('/search', async (req, res) => {
         flavorProfile: wine.flavorProfile || [],
         flagCount: wine.flagCount || 0,
         matchKey,
+        // The same wine in any vintage: vintages share a card, prices stay apart.
+        wineKey: wineIdentityKey({ ...wine, year: '' }),
       });
     }
 
@@ -351,6 +314,24 @@ router.get('/search', async (req, res) => {
   } catch (error) {
     console.error('Error searching wines:', error);
     res.status(500).json({ error: 'Wine search failed' });
+  }
+});
+
+// GET /api/wines/facets?field=grape|region|year|producer
+// The choices one search filter offers, with how many wines each would show
+// given the search text and the other filters. q narrows the choices by name.
+router.get('/facets', async (req, res) => {
+  try {
+    const { field } = req.query;
+    if (!FIELDS.includes(field)) {
+      return res.status(400).json({ error: `field must be one of: ${FIELDS.join(', ')}` });
+    }
+    const text = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
+    const { wines } = await getWineCache(db);
+    res.json({ field, ...facetOptions(wines, readQuery(req.query), field, { text }) });
+  } catch (error) {
+    console.error('Error getting search filters:', error);
+    res.status(500).json({ error: 'Could not load filter choices' });
   }
 });
 
