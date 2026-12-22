@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import '../styles/MenuDiff.css';
 import { matchWineLists, getChangedFields } from '../utils/wineMatching';
+import { keepSavedName } from '../utils/nameMatching';
 
 // A glass price typed on the review screen arrives as text.
 const withNumericGlass = (wine) => ({
@@ -16,26 +17,26 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
 
     // One-to-one: same-named wines at different bottle prices each match
     // their own saved row. See frontend/src/utils/wineMatching.js.
-    const { pairs, unmatchedExisting } = matchWineLists(existingWines, newWines);
-    pairs.forEach(({ wine, existing }) => {
+    const { pairs, possible, unmatchedExisting } = matchWineLists(existingWines, newWines);
+    pairs.forEach(({ wine, existing, newName }) => {
       if (!existing) {
         added.push({ wine, included: true });
         return;
       }
       const changes = getChangedFields(existing, wine);
       if (changes.length > 0) {
-        changed.push({ wine, existing, changes, included: true });
+        changed.push({ wine, existing, changes, newName, included: true });
       } else {
-        unchanged.push({ wine, existing });
+        unchanged.push({ wine, existing, newName });
       }
     });
     const removed = unmatchedExisting.map(wine => ({ wine, included: true }));
 
-    return { added, removed, changed, unchanged };
+    return { added, removed, changed, unchanged, possible };
   }, [newWines, existingWines]);
 
   const [sections, setSections] = useState({
-    added: true, removed: true, changed: true, unchanged: false
+    added: true, removed: true, changed: true, unchanged: false, possible: true
   });
 
   const [selections, setSelections] = useState(() => ({
@@ -43,6 +44,33 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
     removed: diff.removed.map(() => true),
     changed: diff.changed.map(() => true)
   }));
+
+  // One answer per possible match: '' undecided, 'new', or the index of the
+  // saved wine it is. Undecided wines are left exactly as saved.
+  const [answers, setAnswers] = useState(() => diff.possible.map(() => ''));
+  const answer = (index, value) => setAnswers(prev => prev.map((v, i) => (i === index ? value : v)));
+  const chosen = diff.possible.map((p, i) => (answers[i] === '' || answers[i] === 'new' ? null : p.options[answers[i]].existing));
+  const undecided = answers.filter(a => a === '').length;
+
+  const possibleOperations = () => {
+    const operations = [];
+    const keep = new Set(chosen.filter(Boolean));
+    diff.possible.forEach((p, i) => {
+      if (answers[i] === '') p.options.forEach(o => keep.add(o.existing));
+      if (answers[i] === 'new') operations.push({ action: 'add', wine: withNumericGlass(p.wine) });
+      if (chosen[i]) {
+        const wine = keepSavedName(chosen[i], p.wine);
+        if (getChangedFields(chosen[i], wine).length > 0) {
+          operations.push({ action: 'update', wineId: chosen[i].wineId, wine: withNumericGlass(wine) });
+        }
+      }
+    });
+    // A saved wine goes only when every wine it might have been is answered.
+    new Set(diff.possible.flatMap(p => p.options.map(o => o.existing))).forEach(e => {
+      if (!keep.has(e)) operations.push({ action: 'delete', wineId: e.wineId });
+    });
+    return operations;
+  };
 
   const toggleSection = (section) => {
     setSections(prev => ({ ...prev, [section]: !prev[section] }));
@@ -55,7 +83,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
     }));
   };
 
-  const hasNoChanges = diff.added.length === 0 && diff.removed.length === 0 && diff.changed.length === 0;
+  const hasNoChanges = diff.added.length === 0 && diff.removed.length === 0 && diff.changed.length === 0 && diff.possible.length === 0;
 
   const selectedCount = {
     added: selections.added.filter(Boolean).length,
@@ -63,7 +91,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
     changed: selections.changed.filter(Boolean).length
   };
 
-  const totalSelected = selectedCount.added + selectedCount.removed + selectedCount.changed;
+  const totalSelected = selectedCount.added + selectedCount.removed + selectedCount.changed + possibleOperations().length;
 
   const handleApply = () => {
     const operations = [];
@@ -96,7 +124,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
       }
     });
 
-    onApply(operations);
+    onApply([...operations, ...possibleOperations()]);
   };
 
   if (loading) {
@@ -186,8 +214,66 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
         {diff.changed.length > 0 && (
           <span className="diff-summary-item changed">{diff.changed.length} changed</span>
         )}
+        {diff.possible.length > 0 && (
+          <span className="diff-summary-item changed">{undecided} of {diff.possible.length} possible matches to decide</span>
+        )}
         <span className="diff-summary-item unchanged">{diff.unchanged.length} unchanged</span>
       </div>
+
+      {/* Possible matches */}
+      {diff.possible.length > 0 && (
+        <div className="diff-section">
+          <div className="diff-section-header changed" onClick={() => toggleSection('possible')}>
+            <h4>Possible Matches ({diff.possible.length})</h4>
+            <span className="diff-section-toggle">{sections.possible ? '▼' : '▶'}</span>
+          </div>
+          {sections.possible && (
+            <div className="diff-table-container">
+              <p className="possible-note">
+                Is this a wine you already have, worded differently? &quot;Same wine&quot; keeps your saved name.
+                Anything left undecided stays as saved and is not added.
+              </p>
+              <table className="diff-table">
+                <thead>
+                  <tr>
+                    <th>On this menu</th>
+                    <th>Already saved</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {diff.possible.map((p, i) => (
+                    <tr key={i} className="changed-row">
+                      <td>{renderWineLabel(p.wine)}</td>
+                      <td>
+                        <select
+                          className="possible-select"
+                          aria-label={`Match for ${p.wine.producer} ${p.wine.varietal}`}
+                          value={answers[i]}
+                          onChange={e => answer(i, e.target.value)}
+                        >
+                          <option value="">Decide…</option>
+                          {p.options.map((o, n) => (
+                            <option key={n} value={n} disabled={chosen.some((c, j) => j !== i && c === o.existing)}>
+                              Same wine: {o.existing.producer} — {o.existing.varietal} ({o.existing.region || 'no region'})
+                            </option>
+                          ))}
+                          <option value="new">Different wine: add it as new</option>
+                        </select>
+                        {p.options.map((o, n) => (
+                          <div key={n} className="possible-saved">
+                            {o.existing.producer} — {o.existing.varietal} | {o.existing.region || 'no region'}
+                            {o.doubts.length > 0 ? ` (${o.doubts.join(', ')})` : ''}
+                          </div>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Added wines */}
       {diff.added.length > 0 && (
@@ -310,7 +396,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
                           onChange={() => toggleSelection('changed', i)}
                         />
                       </td>
-                      <td>{renderWineLabel(item.wine)}</td>
+                      <td>{renderWineLabel(item.wine)}{item.newName && <div className="possible-saved">Menu wording: {item.newName}</div>}</td>
                       <td>{renderFieldDiff(item.changes)}</td>
                     </tr>
                   ))}
@@ -341,7 +427,7 @@ function MenuDiff({ newWines, existingWines, onApply, loading }) {
                 <tbody>
                   {diff.unchanged.map((item, i) => (
                     <tr key={i}>
-                      <td>{renderWineLabel(item.wine)}</td>
+                      <td>{renderWineLabel(item.wine)}{item.newName && <div className="possible-saved">Menu wording: {item.newName}</div>}</td>
                       <td>{item.wine.type}</td>
                       <td>${item.wine.price}</td>
                     </tr>

@@ -1,4 +1,5 @@
 import { wineIdentityKey, samePlace, couldBeSamePlace } from './wineIdentity';
+import { findNameMatches, keepSavedName } from './nameMatching';
 
 // Matching an uploaded list against the saved list. The identity key says
 // two rows share a name and vintage; Dale's rule is that different bottle
@@ -20,62 +21,75 @@ function groupByKey(wines) {
   return groups;
 }
 
-// Returns { pairs, unmatchedExisting }. pairs follows incoming order, with
-// existing null for a wine that is new. Within a shared name the order is:
-// same bottle price (same region first), then same region (a price change),
-// then the closest price.
+const samePrice = (e, w) => bottlePrice(e) === bottlePrice(w);
+const sameRegion = (e, w) => samePlace(e.region, w.region);
+
+// Returns { pairs, possible, unmatchedExisting }.
+//   pairs: every incoming wine in order, with existing null when it is new.
+//     nameKept marks a wine worded differently whose saved name is kept.
+//   possible: [{ wine, options: [{ existing, doubts }] }] for a person to
+//     decide. Their saved wines are not in unmatchedExisting.
+// Order: same name and price; then name matches (see nameMatching.js); then
+// the same name at a new price, by region and then by closest price.
 export function matchWineLists(existingWines, incomingWines) {
-  const existingGroups = groupByKey(existingWines);
   const matched = new Map();
-  const unmatchedExisting = new Set(existingWines);
+  const kept = new Set();
+  const free = new Set(existingWines);
+  const existingGroups = groupByKey(existingWines);
+  const groups = [...groupByKey(incomingWines)].map(([key, incoming]) => ({ incoming, saved: existingGroups.get(key) || [] }));
 
-  groupByKey(incomingWines).forEach((incoming, key) => {
-    const saved = existingGroups.get(key) || [];
-    const open = [...saved];
-    const pairWhere = (test) => {
-      incoming.forEach(w => {
-        if (matched.has(w)) return;
-        const i = open.findIndex(e => test(e, w));
-        if (i === -1) return;
-        matched.set(w, open[i]);
-        unmatchedExisting.delete(open[i]);
-        open.splice(i, 1);
-      });
-    };
-    const samePrice = (e, w) => bottlePrice(e) === bottlePrice(w);
-    const sameRegion = (e, w) => samePlace(e.region, w.region);
+  const pair = (w, e) => { matched.set(w, e); free.delete(e); };
+  const pairWhere = (test) => groups.forEach(({ incoming, saved }) => incoming.forEach(w => {
+    if (matched.has(w)) return;
+    const e = saved.find(x => free.has(x) && test(x, w));
+    if (e) pair(w, e);
+  }));
+  const isNew = () => incomingWines.filter(w => !matched.has(w));
 
-    pairWhere((e, w) => samePrice(e, w) && sameRegion(e, w));
-    pairWhere((e, w) => samePrice(e, w) && couldBeSamePlace(e.region, w.region));
-    pairWhere(samePrice);
-    pairWhere(sameRegion);
+  pairWhere((e, w) => samePrice(e, w) && sameRegion(e, w));
+  pairWhere((e, w) => samePrice(e, w) && couldBeSamePlace(e.region, w.region));
+  pairWhere(samePrice);
 
-    while (open.length > 0) {
+  // Exact repeats of a wine still on the menu are left alone, never matched
+  // to something else or proposed for removal.
+  groups.forEach(({ incoming, saved }) => saved.forEach(e => {
+    if (free.has(e) && bottlePrice(e) && incoming.some(w => samePrice(e, w) && couldBeSamePlace(e.region, w.region))) free.delete(e);
+  }));
+
+  findNameMatches([...free], isNew()).sure.forEach((e, w) => { pair(w, e); kept.add(w); });
+
+  pairWhere(sameRegion);
+  groups.forEach(({ incoming, saved }) => {
+    for (;;) {
       let best = null;
-      incoming.forEach(w => {
-        if (matched.has(w)) return;
-        open.forEach(e => {
-          const gap = Math.abs(bottlePrice(e) - bottlePrice(w));
-          if (!best || gap < best.gap) best = { e, w, gap };
-        });
-      });
+      incoming.filter(w => !matched.has(w)).forEach(w => saved.filter(e => free.has(e)).forEach(e => {
+        const gap = Math.abs(bottlePrice(e) - bottlePrice(w));
+        if (!best || gap < best.gap) best = { e, w, gap };
+      }));
       if (!best) break;
-      matched.set(best.w, best.e);
-      unmatchedExisting.delete(best.e);
-      open.splice(open.indexOf(best.e), 1);
+      pair(best.w, best.e);
     }
-
-    // A leftover saved row is only proposed for removal when its bottle
-    // price and place are no longer on the menu. Exact repeats and glass-only rows
-    // are left alone, as they always have been.
-    open.forEach(e => {
-      if (!bottlePrice(e) || incoming.some(w => samePrice(e, w) && couldBeSamePlace(e.region, w.region))) unmatchedExisting.delete(e);
-    });
+    // Leftover glass-only rows of a wine still on the menu are left alone.
+    saved.forEach(e => { if (!bottlePrice(e)) free.delete(e); });
   });
 
+  const { sure, possible } = findNameMatches([...free], isNew());
+  sure.forEach((e, w) => { pair(w, e); kept.add(w); });
+  const open = possible
+    .map(({ wine, options }) => ({ wine, options: options.filter(o => free.has(o.existing)) }))
+    .filter(p => p.options.length > 0);
+  open.forEach(({ options }) => options.forEach(o => free.delete(o.existing)));
+  const undecided = new Set(open.map(p => p.wine));
+
   return {
-    pairs: incomingWines.map(wine => ({ wine, existing: matched.get(wine) || null })),
-    unmatchedExisting: existingWines.filter(w => unmatchedExisting.has(w)),
+    pairs: incomingWines.filter(w => !undecided.has(w)).map(w => {
+      const existing = matched.get(w) || null;
+      return kept.has(w)
+        ? { wine: keepSavedName(existing, w), existing, nameKept: true, newName: `${w.producer} — ${w.varietal}` }
+        : { wine: w, existing };
+    }),
+    possible: open,
+    unmatchedExisting: existingWines.filter(w => free.has(w)),
   };
 }
 
@@ -83,13 +97,15 @@ export function matchWineLists(existingWines, incomingWines) {
 // with only a glass price still counts as already saved when the name is.
 export function winesNotInList(existingWines, incomingWines) {
   const existingGroups = groupByKey(existingWines);
-  return incomingWines.filter(w => {
-    const saved = existingGroups.get(wineIdentityKey(w)) || [];
-    return !saved.some(e =>
-      !bottlePrice(e) || !bottlePrice(w) ||
-      (bottlePrice(e) === bottlePrice(w) && couldBeSamePlace(e.region, w.region))
-    );
-  });
+  const isSaved = (w) => (existingGroups.get(wineIdentityKey(w)) || []).some(e =>
+    !bottlePrice(e) || !bottlePrice(w) ||
+    (samePrice(e, w) && couldBeSamePlace(e.region, w.region)));
+  const fresh = incomingWines.filter(w => !isSaved(w));
+  // Worded differently but clearly a saved wine: not new either.
+  const repeated = groupByKey(incomingWines);
+  const others = existingWines.filter(e => !(repeated.get(wineIdentityKey(e)) || []).some(w => samePrice(e, w)));
+  const { sure } = findNameMatches(others, fresh);
+  return fresh.filter(w => !sure.has(w));
 }
 
 // Factual fields the restaurant controls. AI-estimated sensory fields

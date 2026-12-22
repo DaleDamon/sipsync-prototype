@@ -297,3 +297,24 @@
     align-items: flex-start;
   }
 }
+
+/* Possible matches */
+.possible-note {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.possible-select {
+  width: 100%;
+  max-width: 420px;
+  min-height: 40px;
+  font-size: 16px;
+}
+
+.possible-saved {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: #666;
+}
