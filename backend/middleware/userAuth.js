@@ -1,4 +1,4 @@
-const jwt = require('jsonwebtoken');
+const { readUserToken } = require('../utils/userTokens');
 
 const userAuth = (req, res, next) => {
   try {
@@ -8,11 +8,7 @@ const userAuth = (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    if (!decoded.userId) {
-      return res.status(403).json({ error: 'Invalid token' });
-    }
+    const decoded = readUserToken(token);
 
     // Ensure the token owner matches the userId being written to
     // (req.body is undefined on bodyless requests under Express 5)
@@ -28,6 +24,7 @@ const userAuth = (req, res, next) => {
     }
 
     req.user = { userId: decoded.userId, phoneNumber: decoded.phoneNumber };
+    req.userToken = decoded;
     next();
   } catch (error) {
     if (error.name === 'TokenExpiredError') {

@@ -1,31 +1,33 @@
 const express = require('express');
 const router = express.Router();
 const { db, auth } = require('../firebase');
-const jwt = require('jsonwebtoken');
-const twilio = require('twilio');
 const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
+const { normalizePhone, toE164, accountIdsFor } = require('../utils/phone');
+const { sendCode, checkCode } = require('../utils/phoneVerify');
+const { signUserToken, needsRenewal, signSignupToken, readSignupToken } = require('../utils/userTokens');
 
-// Initialize Twilio client only if credentials are provided
-let twilioClient = null;
-if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_ACCOUNT_SID !== 'your_twilio_account_sid') {
-  twilioClient = twilio(
-    process.env.TWILIO_ACCOUNT_SID,
-    process.env.TWILIO_AUTH_TOKEN
-  );
+// Limits on the sign-in steps. Each text costs money, so sending is
+// limited per phone, per address (generous: a restaurant's guests share
+// one), and for the whole site per day.
+const HOUR = 60 * 60 * 1000;
+const byPhone = (req) => req.phone;
+
+// Runs first, so a mistyped number never uses up a limit.
+function needPhone(req, res, next) {
+  req.phone = normalizePhone(req.body && req.body.phoneNumber);
+  if (!req.phone) return res.status(400).json({ error: 'Enter a 10-digit US phone number.' });
+  return next();
 }
-
-// Verification codes live in Firestore (Phase 0 Batch 1, item 6) — the
-// previous process-global object vanished on every restart and would
-// have broken silently if the backend ever ran two instances. One doc
-// per phone number in the 'verificationCodes' collection:
-// { code, expiresAt (ms epoch), attempts, createdAt }.
-const verificationCodesRef = () => db.collection('verificationCodes');
-
-// Rate limits for the sensitive auth endpoints (Phase 0.5)
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
-const sendCodeLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, keyByPhone: true });
-const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, keyByPhone: true });
+const sendLimits = [
+  rateLimit({ windowMs: HOUR, max: 5, keyBy: byPhone, message: 'Too many codes sent to this number. Please try again in an hour.' }),
+  rateLimit({ windowMs: HOUR, max: 30 }),
+  rateLimit({ windowMs: 24 * HOUR, max: 500, keyBy: () => 'all', message: "We can't send more codes right now. Please try again tomorrow." }),
+];
+const checkLimits = [
+  rateLimit({ windowMs: HOUR / 4, max: 10, keyBy: byPhone, message: 'Too many tries. Please wait 15 minutes.' }),
+  rateLimit({ windowMs: HOUR / 4, max: 60 }),
+];
 
 // Quiz profiles and scoring matrix live in utils/quizData.js (shared
 // with the frontend's adaptive quiz through a generated copy).
@@ -33,174 +35,115 @@ const { scoreQuizAnswers, validateQuizAnswers, currentProfileName } = require('.
 
 const quizScoreLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 
-// POST /api/auth/login
-// Beta login — phone + name only, no code verification
-router.post('/login', loginLimiter, async (req, res) => {
+// The account for a phone, whichever way its number was first typed.
+async function findAccount(ten) {
+  const refs = accountIdsFor(ten).map(id => db.collection('users').doc(id));
+  const found = (await db.getAll(...refs)).filter(doc => doc.exists);
+  if (found.length > 1) console.warn(`[AUTH] ${found.length} accounts share one phone; using the first`);
+  return found[0] || null;
+}
+
+function signedIn(res, userId, ten, data) {
+  res.json({
+    token: signUserToken({ userId, phoneNumber: ten }),
+    userId,
+    phoneNumber: ten,
+    name: data.name || '',
+    isPortalAdmin: data.isPortalAdmin === true,
+  });
+}
+
+const UNAVAILABLE = "Sign-in isn't available right now. Please try again in a few minutes.";
+
+const SEND_ERRORS = {
+  bad_number: [400, "That number can't get texts. Check it, or try a mobile number."],
+  too_many: [429, 'Too many codes sent to this number. Please wait 10 minutes.'],
+  blocked: [400, "We can't text that number. SipSync works with US mobile numbers."],
+  unavailable: [503, UNAVAILABLE],
+};
+
+const CHECK_ERRORS = {
+  wrong: [401, "That code isn't right. Check the text and try again."],
+  expired: [401, 'That code has expired. Send a new one.'],
+  too_many: [429, 'Too many tries. Please wait 10 minutes, then send a new code.'],
+  unavailable: [503, UNAVAILABLE],
+};
+
+// The old sign-in took any number without checking it. A page left open
+// from before still calls this address, so tell it what to do.
+router.post('/login', (req, res) => {
+  res.status(410).json({ error: 'SipSync has been updated. Refresh this page to sign in.' });
+});
+
+// POST /api/auth/send-verification { phoneNumber }
+// Texts a code. Says nothing about whether the number has an account.
+router.post('/send-verification', needPhone, ...sendLimits, async (req, res) => {
+  const outcome = await sendCode(toE164(req.phone));
+  if (outcome === 'sent') return res.json({ sent: true });
+  const [status, error] = SEND_ERRORS[outcome];
+  return res.status(status).json({ error });
+});
+
+// POST /api/auth/verify { phoneNumber, code }
+// Signs in, or for a new number returns a sign-up token and asks for a name.
+router.post('/verify', needPhone, ...checkLimits, async (req, res) => {
   try {
-    const { phoneNumber, name } = req.body;
+    const ten = req.phone;
+    const code = String((req.body && req.body.code) || '').replace(/\s/g, '');
+    if (!/^\d{4,10}$/.test(code)) return res.status(400).json({ error: 'Enter the code from the text.' });
 
-    if (!phoneNumber) {
-      return res.status(400).json({ error: 'Phone number is required' });
+    const outcome = await checkCode(toE164(ten), code);
+    if (outcome !== 'approved') {
+      const [status, error] = CHECK_ERRORS[outcome];
+      return res.status(status).json({ error, expired: outcome === 'expired' });
     }
 
-    const userRef = db.collection('users').doc(phoneNumber);
-    const userDoc = await userRef.get();
-
-    let resolvedName = name;
-    if (!userDoc.exists) {
-      if (!name) {
-        return res.status(400).json({ error: 'Name is required for new users' });
-      }
-      await userRef.set({
-        phoneNumber,
-        name,
-        savedPreferences: [],
-        wineHistory: [],
-        createdAt: new Date(),
-      });
-    } else {
-      resolvedName = userDoc.data().name || name || '';
-    }
-
-    const userId = phoneNumber;
-    const isPortalAdmin = userDoc.exists && userDoc.data().isPortalAdmin === true;
-    const token = jwt.sign(
-      { userId, phoneNumber },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.json({ message: 'Logged in', token, userId, phoneNumber, name: resolvedName, isPortalAdmin });
+    const account = await findAccount(ten);
+    if (!account) return res.json({ needsName: true, signupToken: signSignupToken(ten) });
+    return signedIn(res, account.id, ten, account.data());
   } catch (error) {
-    console.error('Error during login:', error);
-    res.status(500).json({ error: 'Login failed' });
+    console.error('Error verifying code:', error.message);
+    return res.status(500).json({ error: UNAVAILABLE });
   }
 });
 
-// POST /api/auth/send-verification
-// Sends an SMS verification code to the user's phone
-router.post('/send-verification', sendCodeLimiter, async (req, res) => {
+// POST /api/auth/complete-signup { signupToken, name }
+router.post('/complete-signup', rateLimit({ windowMs: HOUR / 4, max: 60 }), async (req, res) => {
+  const { signupToken, name } = req.body || {};
+  let ten;
   try {
-    const { phoneNumber } = req.body;
-
-    if (!phoneNumber) {
-      return res.status(400).json({ error: 'Phone number is required' });
-    }
-
-    // Fail closed whenever Twilio is not configured: without a real SMS
-    // channel there is no safe way to deliver a code, and a fixed fallback
-    // code would work for every account. The fixed test code is available
-    // only when ALLOW_DEV_VERIFICATION_CODE=true is set explicitly (local
-    // development) — never by default, and never inferred from NODE_ENV.
-    const devCodeAllowed = process.env.ALLOW_DEV_VERIFICATION_CODE === 'true';
-    if (!twilioClient && !devCodeAllowed) {
-      return res.status(500).json({ error: 'Verification is not configured' });
-    }
-
-    // Generate a 6-digit verification code
-    const code = twilioClient
-      ? Math.floor(100000 + Math.random() * 900000).toString()
-      : '123456';
-
-    // Store the code (expires in 10 minutes, max 5 attempts)
-    await verificationCodesRef().doc(phoneNumber).set({
-      code,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      attempts: 0,
-      createdAt: new Date(),
-    });
-
-    // Send SMS via Twilio (if configured). Codes are never written to logs.
-    if (twilioClient) {
-      await twilioClient.messages.create({
-        body: `Your SipSync verification code is: ${code}`,
-        from: process.env.TWILIO_PHONE_NUMBER,
-        to: phoneNumber,
-      });
-    }
-
-    res.json({
-      message: 'Verification code sent',
-      phoneNumber,
-    });
+    ten = readSignupToken(signupToken);
   } catch (error) {
-    console.error('Error sending verification:', error);
-    res.status(500).json({ error: 'Failed to send verification code' });
+    return res.status(401).json({ error: 'That took a while, so please start again with a new code.', expired: true });
+  }
+  const cleanName = typeof name === 'string' ? name.trim().slice(0, 40) : '';
+  if (!cleanName) return res.status(400).json({ error: 'Enter your name.' });
+  try {
+    // A second tap, or a second tab, signs in to the account just made.
+    const existing = await findAccount(ten);
+    if (existing) return signedIn(res, existing.id, ten, existing.data());
+    const data = { phoneNumber: ten, name: cleanName, savedPreferences: [], wineHistory: [], createdAt: new Date() };
+    await db.collection('users').doc(ten).set(data);
+    return signedIn(res, ten, ten, data);
+  } catch (error) {
+    console.error('Error completing sign-up:', error.message);
+    return res.status(500).json({ error: UNAVAILABLE });
   }
 });
 
-// POST /api/auth/verify
-// Verifies the code and creates/logs in the user
-router.post('/verify', verifyLimiter, async (req, res) => {
+// POST /api/auth/refresh
+// Called when the app opens. Renews the sign-in at most once a day, so it
+// ends only after SESSION_DAYS without a visit. A deleted account is not
+// renewed.
+router.post('/refresh', userAuth, async (req, res) => {
   try {
-    const { phoneNumber, code, name } = req.body;
-
-    if (!phoneNumber || !code) {
-      return res.status(400).json({ error: 'Phone number and code are required' });
-    }
-
-    // Check if code is valid and not expired. Codes are never written to logs.
-    const codeDoc = await verificationCodesRef().doc(phoneNumber).get();
-    const storedData = codeDoc.exists ? codeDoc.data() : null;
-
-    if (!storedData || storedData.expiresAt < Date.now()) {
-      return res.status(401).json({ error: 'Invalid or expired verification code' });
-    }
-
-    if (storedData.code !== code) {
-      const attempts = (storedData.attempts || 0) + 1;
-      if (attempts >= 5) {
-        await codeDoc.ref.delete();
-        return res.status(401).json({ error: 'Too many incorrect attempts. Please request a new code.' });
-      }
-      await codeDoc.ref.update({ attempts });
-      return res.status(401).json({ error: 'Invalid or expired verification code' });
-    }
-
-    // Remove used code
-    await codeDoc.ref.delete();
-
-    // Check if user exists in Firestore
-    const userRef = db.collection('users').doc(phoneNumber);
-    const userDoc = await userRef.get();
-
-    let userId;
-    if (!userDoc.exists) {
-      // Create new user
-      if (!name) {
-        return res.status(400).json({ error: 'Name is required for new users' });
-      }
-
-      await userRef.set({
-        phoneNumber,
-        name,
-        savedPreferences: [],
-        wineHistory: [],
-        createdAt: new Date(),
-      });
-
-      userId = phoneNumber;
-    } else {
-      userId = phoneNumber;
-    }
-
-    // Generate JWT token
-    const token = jwt.sign(
-      { userId, phoneNumber },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.json({
-      message: 'User verified and logged in',
-      token,
-      userId,
-      phoneNumber,
-    });
+    if (!needsRenewal(req.userToken)) return res.json({ token: null });
+    const doc = await db.collection('users').doc(req.user.userId).get();
+    if (!doc.exists) return res.status(401).json({ error: 'Account not found' });
+    return res.json({ token: signUserToken(req.user) });
   } catch (error) {
-    console.error('Error verifying code:', error.message || error);
-    console.error('Full error:', error);
-    res.status(500).json({ error: 'Failed to verify code' });
+    console.error('Error renewing sign-in:', error.message);
+    return res.status(500).json({ error: 'Failed to renew sign-in' });
   }
 });
 

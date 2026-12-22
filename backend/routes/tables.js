@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { db } = require('../firebase');
 const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
+const { readUserToken } = require('../utils/userTokens');
 const { getWineCache } = require('../utils/wineCache');
 const { calculateMatchScoreDetailed, getWineDisplayName, effectivePrice } = require('../utils/wineScoring');
 
@@ -170,8 +171,7 @@ async function resolveParticipant(req, code) {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     try {
-      const jwt = require('jsonwebtoken');
-      const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+      const decoded = readUserToken(authHeader.split(' ')[1]);
       if (decoded && decoded.userId) {
         const found = await findParticipantByUserId(code, decoded.userId);
         if (found) return found;
@@ -469,8 +469,7 @@ router.post('/:code/join', joinLimiter, async (req, res) => {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       try {
-        const jwt = require('jsonwebtoken');
-        const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+        const decoded = readUserToken(authHeader.split(' ')[1]);
         if (decoded && decoded.userId) userId = decoded.userId;
       } catch (e) { /* anonymous participant */ }
     }

@@ -119,3 +119,38 @@
 .auth-privacy-link:hover {
   text-decoration: underline;
 }
+
+/* Code sign-in */
+.auth-card label {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: -9px;
+}
+
+.auth-card .auth-code-input {
+  font-size: 26px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-secondary {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.auth-card button.auth-link {
+  background: none;
+  color: var(--brand-text);
+  font-size: 14px;
+  min-height: 44px;
+  padding: 8px;
+}
+
+.auth-card button.auth-link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}

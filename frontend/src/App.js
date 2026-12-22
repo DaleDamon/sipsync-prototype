@@ -11,7 +11,7 @@ import FeedbackButton from './components/FeedbackButton';
 import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
 import { API_URL } from './config';
 import { logSession, trackGuestEvent, linkVisitor } from './hooks/useEventTracker';
-import { handleSessionExpired } from './utils/sessionExpiry';
+import { handleSessionExpired, renewSession } from './utils/sessionExpiry';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
 import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
 
@@ -187,6 +187,7 @@ function App() {
 
       // Log session start
       logSession(userId);
+      renewSession();
 
       // Open the screen (or restaurant) the URL names
       const destination = destinationForPath(window.location.pathname);

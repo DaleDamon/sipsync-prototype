@@ -105,6 +105,8 @@ export function PrivacyPage({ onBack }) {
       <p>
         Account data is stored with our hosting and database providers. A sign-in
         token is kept on your device so you stay signed in; signing out removes it.
+        When you sign in, your phone number goes to Twilio, the company that texts
+        you the code.
       </p>
 
       <h3>Your choices</h3>

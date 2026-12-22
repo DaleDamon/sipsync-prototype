@@ -1,8 +1,10 @@
 // Minimal in-memory fixed-window rate limiter (Phase 0.5).
 // The backend runs as a single instance, so per-process counters are
-// sufficient; keys are client IP plus an optional per-account component.
+// sufficient; keys are the client IP and path unless keyBy says otherwise.
 
-const rateLimit = ({ windowMs, max, keyByPhone = false, message } = {}) => {
+// keyBy(req) replaces the default key (the caller's address and path), for
+// limits that must hold however many addresses the requests come from.
+const rateLimit = ({ windowMs, max, keyBy, message } = {}) => {
   const hits = new Map();
 
   return (req, res, next) => {
@@ -15,10 +17,7 @@ const rateLimit = ({ windowMs, max, keyByPhone = false, message } = {}) => {
       }
     }
 
-    let key = `${req.ip}:${req.baseUrl || ''}${req.path || ''}`;
-    if (keyByPhone && req.body && req.body.phoneNumber) {
-      key += `:${req.body.phoneNumber}`;
-    }
+    const key = keyBy ? keyBy(req) : `${req.ip}:${req.baseUrl || ''}${req.path || ''}`;
 
     let entry = hits.get(key);
     if (!entry || now - entry.start >= windowMs) {
