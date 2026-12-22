@@ -36,6 +36,7 @@ stub('middleware/adminAuth', { adminAuth: pass, superAdminAuth: pass });
 const { PROFILES, callCost } = require('../services/parserModels');
 const { matchWines, scoreAgainstKey, pageEvidence, parseCsv, samePrices } = require('../services/parserComparison');
 
+const CHUNK_SIZE = 10; // pages at a time, as in POST /parse-menu
 const MEDIA = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function readArgs(argv) {
@@ -100,17 +101,19 @@ async function loadLists(folder, parser) {
   for (const file of files) {
     const buffer = fs.readFileSync(path.join(folder, file));
     const media = MEDIA[path.extname(file).toLowerCase()];
-    let pages = [`data:${media};base64,${buffer.toString('base64')}`];
+    let pageCount = 1;
+    let getPages = async () => [`data:${media};base64,${buffer.toString('base64')}`];
     let texts = [null];
     if (media === 'application/pdf') {
-      const { pageCount, srcBuffer } = await parser.getPdfPageCount(buffer.toString('base64'));
-      pages = await parser.splitPdfPageRange(srcBuffer, 0, pageCount);
+      ({ pageCount } = await parser.getPdfPageCount(buffer.toString('base64')));
+      // Split on demand: a long list held as single pages can exhaust memory.
+      getPages = (from, to) => parser.splitPdfPageRange(buffer, from, to);
       // Scanned pages have no text layer, so their rows can't be auto-checked.
-      texts = (await readPdfText(buffer).catch(() => pages.map(() => ''))).map(t => (t.trim().length > 40 ? t : null));
+      texts = (await readPdfText(buffer).catch(() => Array(pageCount).fill(''))).map(t => (t.trim().length > 40 ? t : null));
     }
     const keyFile = path.join(folder, `${path.parse(file).name}.key.csv`);
     const key = fs.existsSync(keyFile) ? parseCsv(fs.readFileSync(keyFile, 'utf8')) : null;
-    lists.push({ file, pages, texts, key });
+    lists.push({ file, pageCount, getPages, texts, key });
   }
   return lists;
 }
@@ -131,14 +134,19 @@ async function runList(list, profile, parser, budget) {
   };
 
   let structure = '';
-  if (list.pages.length > 1) {
-    structure = await parser.detectPricingStructure(list.pages[0], { profile, onCall: addCost });
+  if (list.pageCount > 1) {
+    const [firstPage] = await list.getPages(0, 1);
+    structure = await parser.detectPricingStructure(firstPage, { profile, onCall: addCost });
     if (!structure) run.warnings.push('glass/bottle column check failed');
   }
-  const byPage = await parser.processWithConcurrency(list.pages, 10, (page, i) => {
-    if (budget.spent >= budget.max) throw new Error(`stopped: reached the $${budget.max} limit`);
-    return parser.parseImageBatch([page], `page ${i + 1}/${list.pages.length}`, structure, stats, { profile, onCall });
-  });
+  const byPage = [];
+  for (let from = 0; from < list.pageCount; from += CHUNK_SIZE) {
+    const pages = await list.getPages(from, Math.min(from + CHUNK_SIZE, list.pageCount));
+    byPage.push(...await parser.processWithConcurrency(pages, CHUNK_SIZE, (page, i) => {
+      if (budget.spent >= budget.max) throw new Error(`stopped: reached the $${budget.max} limit`);
+      return parser.parseImageBatch([page], `page ${from + i + 1}/${list.pageCount}`, structure, stats, { profile, onCall });
+    }));
+  }
 
   // Check rows page by page, before duplicates across pages are merged.
   run.checkable = 0;
@@ -234,7 +242,7 @@ async function main() {
   const saved = await loadSaved(source);
   if (saved && lists.length > 1) throw new Error('Comparing with a saved extraction needs exactly one list file in the folder');
 
-  const pages = sum(lists, l => l.pages.length);
+  const pages = sum(lists, l => l.pageCount);
   console.log(`${lists.length} list(s), ${pages} page(s), ${models.length} model(s), ${runs} run(s). Stops near $${maxCost}.\n`);
 
   const budget = { spent: 0, max: maxCost };

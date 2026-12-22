@@ -154,6 +154,9 @@ NAMING — producer and varietal must be consistent across every menu:
   Wrong: "Pinot Noir (Gap's Crown)", "Cabernet Sauvignon Hillside Select", "Syrah 'La Chavaroche'"
 - If the wine has no name of its own, varietal is just the grape(s): "Cabernet Sauvignon", "Syrah/Grenache". Separate multiple grapes with "/". Use "Red Blend" or "White Blend" only when the grapes are not listed and you don't know them.
 - Do not put quotation marks around names.
+- Producer: copy the full producer name as printed. Do not shorten it ("Crossbarn by Paul Hobbs", not "Crossbarn") and do not replace it with a parent winery.
+- Keep every word that is part of the printed wine name, including Reserve, Riserva, Estate, Grand Cru and 1er Cru: "Daou, Reserve, Cabernet Sauvignon" is "Reserve (Cabernet Sauvignon)", never just "Cabernet Sauvignon".
+- If the menu prints both a cuvée or vineyard name and an appellation, varietal uses the cuvée or vineyard name and the appellation goes in region only: "Symphonie, Gevrey-Chambertin" is "Symphonie (Pinot Noir)". Use the appellation as the name only when the wine has no other name.
 - Second labels: when a menu lists a winery's second label or sister brand (e.g., "Far Niente Post & Beam", "Post & Beam by Far Niente"), the producer is the label on the bottle ("Post & Beam"), not the parent winery, and the label is not repeated in varietal: producer "Post & Beam", varietal "Cabernet Sauvignon".
 
 PRICING GUIDANCE — how to detect glass prices:

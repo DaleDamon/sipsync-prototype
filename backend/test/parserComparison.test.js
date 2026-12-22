@@ -138,6 +138,18 @@ test('full comparison run: same prompt, right settings, scores, costs and report
   assert.match(vs.stdout, /only in saved: 2020 Opus One/);
   assert.match(fs.readFileSync(`${vsReport}.html`, 'utf8'), /Opus One/);
 
+  // A list longer than one chunk: every page is parsed exactly once.
+  const long = await PDFDocument.create();
+  for (let i = 0; i < 23; i++) long.addPage();
+  const longDir = fs.mkdtempSync(path.join(os.tmpdir(), 'long-'));
+  t.after(() => fs.rmSync(longDir, { recursive: true }));
+  fs.writeFileSync(path.join(longDir, 'long.pdf'), await long.save());
+  const start = seen.length;
+  const longRun = await run('--lists', longDir, '--models', 'haiku-5.5');
+  const longReport = longRun.stdout.match(/Report: (.*)\.html/)[1];
+  for (const ext of ['.html', '.json']) t.after(() => fs.rmSync(longReport + ext, { force: true }));
+  assert.strictEqual(seen.slice(start).filter(b => b.stream).length, 23);
+
   const before = seen.length;
   const limited = await run('--max-cost', '0.001', '--models', 'sonnet-4.6');
   fs.rmSync(limited.stdout.match(/Report: (.*\.html)/)[1], { force: true });
