@@ -16,6 +16,8 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // onRequestSignIn(context): soft gate — a guest reached for something that
 // needs an account (keeping a wine, hosting a table…); App shows the
 // in-context sign-in screen.
+const countRestaurants = (list) => new Set(list.map(l => l.restaurantId)).size;
+
 function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(null);
@@ -836,10 +838,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       return (a.glassPrice || 0) - (b.glassPrice || 0);
     }));
 
-    // Only wines that appear in 2+ restaurants; a Set keeps the per-card
-    // lookup O(1) instead of an array scan.
+    // Only wines that appear in 2+ restaurants (one restaurant can list the
+    // same name at two bottle prices); a Set keeps the per-card lookup O(1)
+    // instead of an array scan.
     const duplicates = new Set(Object.keys(wineKeyMap).filter(
-      key => wineKeyMap[key].length > 1
+      key => countRestaurants(wineKeyMap[key]) > 1
     ));
 
     return { wineKeyMap, duplicates };
@@ -1239,7 +1242,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                     <div className="price-comparison-badge">
                       <span className="badge-icon">🏷️</span>
                       <span className="badge-text">
-                        Available at {wineKeyMap[wine.matchKey].length} restaurants
+                        Available at {countRestaurants(wineKeyMap[wine.matchKey])} restaurants
                       </span>
                       <div className="price-list">
                         {(() => {

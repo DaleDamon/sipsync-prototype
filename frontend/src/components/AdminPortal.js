@@ -10,6 +10,7 @@ import RestaurantForm from './RestaurantForm';
 import SearchableSelect from './SearchableSelect';
 import AdminAnalytics from './AdminAnalytics';
 import { wineIdentityKey } from '../utils/wineIdentity';
+import { winesNotInList } from '../utils/wineMatching';
 import { createParseSnapshot, downloadParseSnapshot } from '../utils/parseExport';
 
 function AdminPortal() {
@@ -232,10 +233,9 @@ function AdminPortal() {
   const handleReviewComplete = (wines) => {
     setParsedWines(wines);
     if (uploadMode === 'append') {
-      // Shared wine identity (Batch A): the same key search, the parser
-      // dedupe, and the diff matcher use — see utils/wineIdentity.js.
-      const existingKeys = new Set(existingWines.map(w => wineIdentityKey(w)));
-      const newOnly = wines.filter(w => !existingKeys.has(wineIdentityKey(w)));
+      // Same name at a different bottle price is a different wine, so it
+      // is offered for adding — see utils/wineMatching.js.
+      const newOnly = winesNotInList(existingWines, wines);
       setParsedWines(newOnly);
       setCurrentView('appendReview');
     } else if (existingWines.length > 0) {

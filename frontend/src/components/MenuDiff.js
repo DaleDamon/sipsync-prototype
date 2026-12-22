@@ -1,13 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import '../styles/MenuDiff.css';
-import { wineIdentityKey } from '../utils/wineIdentity';
-
-function wineKey(wine) {
-  // Shared wine identity (Batch A) — vintage is part of a wine's
-  // identity: different years are different wines and must never match
-  // the same existing record. See frontend/src/utils/wineIdentity.js.
-  return wineIdentityKey(wine);
-}
+import { matchWineLists } from '../utils/wineMatching';
 
 function getChangedFields(existing, incoming) {
   // Only compare factual fields that the restaurant controls.
@@ -27,44 +20,26 @@ function getChangedFields(existing, incoming) {
 
 function MenuDiff({ newWines, existingWines, onApply, loading }) {
   const diff = useMemo(() => {
-    const existingMap = new Map();
-    existingWines.forEach(w => {
-      existingMap.set(wineKey(w), w);
-    });
-
-    const newMap = new Map();
-    newWines.forEach(w => {
-      newMap.set(wineKey(w), w);
-    });
-
     const added = [];
     const changed = [];
     const unchanged = [];
-    const removed = [];
 
-    // Check each new wine against existing
-    newWines.forEach(w => {
-      const key = wineKey(w);
-      const existing = existingMap.get(key);
+    // One-to-one: same-named wines at different bottle prices each match
+    // their own saved row. See frontend/src/utils/wineMatching.js.
+    const { pairs, unmatchedExisting } = matchWineLists(existingWines, newWines);
+    pairs.forEach(({ wine, existing }) => {
       if (!existing) {
-        added.push({ wine: w, included: true });
+        added.push({ wine, included: true });
+        return;
+      }
+      const changes = getChangedFields(existing, wine);
+      if (changes.length > 0) {
+        changed.push({ wine, existing, changes, included: true });
       } else {
-        const changes = getChangedFields(existing, w);
-        if (changes.length > 0) {
-          changed.push({ wine: w, existing, changes, included: true });
-        } else {
-          unchanged.push({ wine: w, existing });
-        }
+        unchanged.push({ wine, existing });
       }
     });
-
-    // Check for removed wines (in existing but not in new)
-    existingWines.forEach(w => {
-      const key = wineKey(w);
-      if (!newMap.has(key)) {
-        removed.push({ wine: w, included: true });
-      }
-    });
+    const removed = unmatchedExisting.map(wine => ({ wine, included: true }));
 
     return { added, removed, changed, unchanged };
   }, [newWines, existingWines]);

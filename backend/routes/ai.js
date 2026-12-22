@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
-const { wineIdentityKey, normalizeIdentityText } = require('../utils/wineIdentity');
+const { normalizeIdentityText } = require('../utils/wineIdentity');
+const { mergeSameWineRows } = require('../utils/wineDedupe');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
 
@@ -401,30 +402,9 @@ function sanitizeWines(wines) {
 
 // Merge duplicate wine entries that appear in both BTG and bottle sections
 function deduplicateWines(wines) {
-  const map = new Map();
-
-  for (const wine of wines) {
-    // Shared wine identity (Batch A): the same key search and the portal
-    // use — see backend/utils/wineIdentity.js. (Region is not identity:
-    // a menu's by-the-glass page and bottle page often print it with
-    // different verbosity, and those rows must still merge into one.)
-    const key = wineIdentityKey(wine);
-
-    if (!map.has(key)) {
-      map.set(key, { ...wine });
-    } else {
-      const existing = map.get(key);
-      // Always take the highest non-zero price as the bottle price
-      const bottlePrice = Math.max(existing.price || 0, wine.price || 0);
-      // Take whichever entry has a glass price
-      const glassPrice = existing.glassPrice || wine.glassPrice || null;
-      if (bottlePrice > 0) existing.price = bottlePrice;
-      existing.glassPrice = glassPrice;
-      map.set(key, existing);
-    }
-  }
-
-  const deduped = Array.from(map.values());
+  // Rows with different bottle prices always stay separate — see
+  // backend/utils/wineDedupe.js.
+  const deduped = mergeSameWineRows(wines);
   if (deduped.length < wines.length) {
     console.log(`[AI] Deduplication: merged ${wines.length - deduped.length} duplicate wine entry(s) → ${deduped.length} unique wines`);
   }
