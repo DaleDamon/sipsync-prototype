@@ -232,7 +232,7 @@ function AuthScreen({ onLogin, title, subtitle }) {
           <p className="auth-disclosure">
             Wine lists are compiled from restaurants' published menus and checked
             periodically. Prices may vary at the restaurant. SipSync isn't affiliated
-            with the restaurants listed.
+            with the restaurants listed. SipSync is for people 21 and over.
           </p>
         )}
         <button type="button" className="auth-privacy-link" onClick={() => setShowPrivacy(true)}>

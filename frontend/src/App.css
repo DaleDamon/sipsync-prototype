@@ -283,6 +283,12 @@ body {
   text-decoration: underline;
 }
 
+.footer-age {
+  margin: 8px 0 0;
+  color: var(--text-aa);
+  font-size: 13px;
+}
+
 .footer-sep {
   color: var(--text-aa);
   font-size: 13.5px;

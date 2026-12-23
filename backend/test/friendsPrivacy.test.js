@@ -6,53 +6,7 @@ const assert = require('node:assert');
 process.env.JWT_SECRET = 'test-secret';
 process.env.ADMIN_JWT_SECRET = 'admin-secret';
 
-const store = new Map(); // full path -> data
-let reads = 0;
-const snapOf = (path) => ({ id: path.split('/').pop(), exists: store.has(path), data: () => store.get(path), ref: docAt(path) });
-const listed = (paths) => {
-  const docs = paths.map(snapOf);
-  return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) };
-};
-function query(paths) {
-  const q = {
-    where: (f, op, v) => query(() => paths().filter((p) => store.get(p)[f] === v)),
-    orderBy: () => q, limit: () => q, select: () => q,
-    get: async () => { reads++; return listed(paths()); },
-  };
-  return q;
-}
-function colAt(path) {
-  const inCol = () => [...store.keys()].filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes('/'));
-  return {
-    ...query(inCol),
-    doc: (id) => docAt(`${path}/${id}`),
-    add: async (d) => { store.set(`${path}/auto${store.size}`, d); },
-  };
-}
-function docAt(path) {
-  return {
-    path,
-    id: path.split('/').pop(),
-    collection: (name) => colAt(`${path}/${name}`),
-    get: async () => { reads++; return snapOf(path); },
-    set: async (d) => { store.set(path, d); },
-    update: async (d) => { store.set(path, { ...store.get(path), ...d }); },
-    delete: async () => { store.delete(path); },
-  };
-}
-const db = {
-  collection: colAt,
-  collectionGroup: (name) => query(() => [...store.keys()].filter((k) => k.split('/').at(-2) === name)),
-  batch: () => {
-    const ops = [];
-    return {
-      set: (r, d) => ops.push(() => r.set(d)), delete: (r) => ops.push(() => r.delete()),
-      update: (r, d) => ops.push(() => r.update(d)), commit: async () => { for (const op of ops) await op(); },
-    };
-  },
-};
-const id = require.resolve('../firebase');
-require.cache[id] = { id, filename: id, loaded: true, exports: { db, admin: {}, bucket: {} } };
+const { store, count } = require('./support/fakeFirestore');
 
 const jwt = require('jsonwebtoken');
 const { signUserToken } = require('../utils/userTokens');
@@ -135,12 +89,12 @@ test("a phone number, or someone else's code, opens nothing", async () => {
 });
 
 test('site-wide statistics need an admin and cost nothing without one', async () => {
-  reads = 0;
+  count.reads = 0;
   for (const page of ['trending', 'popular-wines', 'top-pairings', 'restaurant-stats', 'preference-trends']) {
     assert.equal((await call(null, 'GET', `analytics/${page}`)).status, 401);
     assert.equal((await call(ANA, 'GET', `analytics/${page}`)).status, 403);
   }
-  assert.equal(reads, 0);
+  assert.equal(count.reads, 0);
   const admin = `Bearer ${jwt.sign({ adminId: 'a', role: 'superadmin' }, 'admin-secret')}`;
   assert.equal((await call(null, 'GET', 'analytics/popular-wines', null, { Authorization: admin })).status, 200);
 });

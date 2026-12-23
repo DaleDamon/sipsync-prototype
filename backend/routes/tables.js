@@ -225,13 +225,15 @@ function wineForClient(wine) {
 // reused, so a veto means the type never appears). Hard filters first
 // (any participant's vetoed type, the table ceiling), then rank by the
 // lowest score at the table (maximin), group average, effective price.
+// Someone with no strong preference is happy with anything, so they get no
+// score and don't pull the ranking; their deal-breakers still count.
 function computeLanes(wines, participants, ceiling) {
-  const withPrefs = participants.filter((p) => p.preferences);
+  const withPrefs = participants.filter((p) => p.preferences && p.source !== 'none');
   const lanes = { greatForEveryone: [], goodCompromise: [], btgPicks: [] };
   if (withPrefs.length === 0) return lanes;
 
   const vetoed = new Set();
-  withPrefs.forEach((p) => {
+  participants.forEach((p) => {
     (p.dealBreakers?.excludedTypes || []).forEach((t) => vetoed.add(normType(t)));
   });
 

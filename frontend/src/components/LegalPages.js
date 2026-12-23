@@ -52,68 +52,102 @@ export function PrivacyPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Privacy Policy</h2>
-      <p className="legal-updated">Last updated December 18, 2026</p>
+      <p className="legal-updated">Last updated December 23, 2026</p>
 
-      <h3>What we collect</h3>
-      <p>
-        Your phone number, which you sign in with; your name, if you provide it; the
-        wines you save, rate, and pair; and your taste profile from the quiz. That's
-        what the app needs to work — we don't collect anything else on purpose.
-      </p>
+      <h3>What we collect when you sign in</h3>
+      <ul>
+        <li>Your phone number, which is also how we identify your account, and your name.</li>
+        <li>Your quiz answers and results, your taste settings, and any profiles you save.</li>
+        <li>The wines you save and rate, and problems you report with a wine.</li>
+        <li>Feedback you send us, and the screen you sent it from.</li>
+        <li>
+          How you use SipSync: for example, the restaurants you view, the filters you
+          set, the quiz questions you answer, the wines you save or show a server,
+          when you visit and for how long, and whether you're on a phone or a computer.
+        </li>
+      </ul>
 
       <h3>Browsing without an account</h3>
       <p>
-        You can use SipSync without signing in. Wines you save and quiz answers stay
-        on your device until you link your phone number, and then move into your
-        account. So we can tell whether the app is useful, a random ID stored on your
-        device records a few basic actions — such as viewing a restaurant, seeing
-        matches, or being asked to sign in. It isn't tied to your name or number
-        unless you sign in on that device, and we don't record your location.
+        Wines you save and quiz answers stay on your device until you sign in, and
+        then move into your account. We also store a random ID on your device and use
+        it to record a few basic actions, such as viewing a restaurant, seeing
+        matches, or being asked to sign in. If you later sign in on that device, we
+        link that ID, and what it recorded, to your account.
+      </p>
+
+      <h3>Wine searches</h3>
+      <p>
+        We keep the words and filters used in wine searches, and how many results they
+        gave, without your name, number or ID. Please don't type personal information
+        into the search box.
       </p>
 
       <h3>How we use it</h3>
       <p>
-        To run SipSync and personalize your matches. We don't sell your personal
-        information, and we don't share it with restaurants or advertisers.
+        To run SipSync, personalize your matches, fix problems, and see which parts of
+        the app are useful. We don't sell your personal information, and we don't
+        share it with restaurants or advertisers.
       </p>
 
       <h3>Table Mode</h3>
       <p>
-        When you start or join a table, the table session holds the display name you
-        choose and the taste preferences you submit, and shares them with the other
-        people at that table so the group can pick one bottle together. Table
-        sessions expire within a few hours and are then deleted.
+        When you start or join a table, the people at it can see the name you enter,
+        the wine types you rule out, how well each wine scores for you, and any pick
+        you make. A table stops working after about three hours, or when the host
+        ends it. We don't delete the record automatically yet, but we'll delete yours
+        if you ask.
       </p>
 
       <h3>Friends</h3>
       <p>
-        If you connect with friends inside SipSync, the connection stores each
-        person's account so you can find each other in the app. Sharing is off by
-        default: only if you turn it on can your friends see your wine type and
-        the wines you've saved. We never access your contacts, and connections
-        are never visible outside the app.
+        Anyone with your invite link can see your first name. People you connect with
+        can see your name. Sharing is off by default: if you turn it on, your friends
+        can also see your wine type, your taste profile, and the wines you've saved,
+        with the restaurants and dates. Friends never see your phone number, and we
+        never access your contacts.
       </p>
 
       <h3>Location</h3>
       <p>
         If you tap "Near me," your device may ask for your location so SipSync can
-        sort restaurants by distance. That check happens on your device only — your
-        location is never sent to us or stored.
+        sort restaurants by distance. That happens on your device. Your location isn't
+        sent to us or stored.
       </p>
 
-      <h3>Storage</h3>
+      <h3>Companies that help us run SipSync</h3>
+      <ul>
+        <li>Google Firebase stores our database.</li>
+        <li>Render hosts the site and server, and Cloudflare carries its traffic.</li>
+        <li>Twilio receives your phone number so it can text your sign-in code.</li>
+        <li>OpenStreetMap supplies the map pictures, so it can tell which area you're viewing.</li>
+      </ul>
       <p>
-        Account data is stored with our hosting and database providers. A sign-in
-        token is kept on your device so you stay signed in; signing out removes it.
-        When you sign in, your phone number goes to Twilio, the company that texts
-        you the code.
+        Like any website, these services receive your device's internet (IP) address.
+        Our server also uses it briefly to stop people from overloading or abusing
+        SipSync, and doesn't save it to our database.
+      </p>
+
+      <h3>What stays on your device</h3>
+      <p>
+        A sign-in token keeps you signed in for up to six months after your last visit;
+        signing out removes it. Your device also remembers small settings, such as your
+        last budget, dark mode, and tips you've closed.
       </p>
 
       <h3>Your choices</h3>
       <p>
-        You can ask us to delete your account and its data at any time — email
-        <a href="mailto:contact@sipsync.tech"> contact@sipsync.tech</a> — and we'll do
-        it. If this policy changes, we'll update this page and note the new date.
+        We keep your account information until you ask us to delete it. You can do that
+        at any time: email
+        <a href="mailto:contact@sipsync.tech"> contact@sipsync.tech</a> and we'll
+        delete your account and its data. If this policy changes, we'll update this
+        page and note the new date.
+      </p>
+
+      <h3>Age</h3>
+      <p>
+        SipSync is for people 21 and over. If you think someone younger has made an
+        account, email us and we'll remove it.
       </p>
     </div>
   );
@@ -124,7 +158,7 @@ export function TermsPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Terms of Use</h2>
-      <p className="legal-updated">Last updated December 2, 2026</p>
+      <p className="legal-updated">Last updated December 23, 2026</p>
 
       <h3>The service</h3>
       <p>
@@ -133,12 +167,30 @@ export function TermsPage({ onBack }) {
         to these terms.
       </p>
 
+      <h3>Age and alcohol</h3>
+      <p>
+        You must be 21 or older to use SipSync. SipSync doesn't sell or serve alcohol;
+        you order from the restaurant, which may ask for ID. Please drink responsibly,
+        and never drink and drive.
+      </p>
+
+      <h3>Your account</h3>
+      <p>
+        You sign in with a code we text to your phone. Use your own number, and don't
+        share your codes. Message and data rates may apply. We don't send marketing
+        texts.
+      </p>
+
       <h3>Accuracy</h3>
       <p>
         Lists are checked periodically, but menus and prices change without notice.
         Prices may vary at the restaurant, and availability is always the
         restaurant's call. SipSync isn't affiliated with the restaurants listed, and
         a listing isn't an endorsement by the restaurant.
+      </p>
+      <p>
+        Match percentages are estimates based on what you tell us and our description
+        of each wine. They aren't a promise that you'll like it.
       </p>
 
       <h3>Acceptable use</h3>

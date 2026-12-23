@@ -1,0 +1,58 @@
+// An in-memory stand-in for Firestore. Requiring this file puts it in place
+// of the real database for whatever is loaded afterwards.
+const store = new Map(); // full path -> data
+const count = { reads: 0 };
+let nextId = 1;
+const snapOf = (path) => ({ id: path.split('/').pop(), exists: store.has(path), data: () => store.get(path), ref: docAt(path) });
+const listed = (paths) => {
+  const docs = paths.map(snapOf);
+  return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) };
+};
+function query(paths) {
+  const q = {
+    where: (f, op, v) => query(() => paths().filter((p) => store.get(p)[f] === v)),
+    orderBy: () => q, limit: () => q, select: () => q,
+    get: async () => { count.reads++; return listed(paths()); },
+  };
+  return q;
+}
+function colAt(path) {
+  const inCol = () => [...store.keys()].filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes('/'));
+  return {
+    ...query(inCol),
+    doc: (id = `auto${nextId++}`) => docAt(`${path}/${id}`),
+    add: async (d) => { store.set(`${path}/auto${nextId++}`, d); },
+  };
+}
+// Enough of doc.ref.parent.parent for the wine catalog.
+const colRef = (docPath) => {
+  const parts = docPath.split('/');
+  return { parent: parts.length > 2 ? { id: parts.at(-3) } : null };
+};
+function docAt(path) {
+  return {
+    path,
+    parent: colRef(path),
+    id: path.split('/').pop(),
+    collection: (name) => colAt(`${path}/${name}`),
+    get: async () => { count.reads++; return snapOf(path); },
+    set: async (d) => { store.set(path, d); },
+    update: async (d) => { store.set(path, { ...store.get(path), ...d }); },
+    delete: async () => { store.delete(path); },
+  };
+}
+const db = {
+  collection: colAt,
+  collectionGroup: (name) => query(() => [...store.keys()].filter((k) => k.split('/').at(-2) === name)),
+  batch: () => {
+    const ops = [];
+    return {
+      set: (r, d) => ops.push(() => r.set(d)), delete: (r) => ops.push(() => r.delete()),
+      update: (r, d) => ops.push(() => r.update(d)), commit: async () => { for (const op of ops) await op(); },
+    };
+  },
+};
+const id = require.resolve('../../firebase');
+require.cache[id] = { id, filename: id, loaded: true, exports: { db, admin: {}, bucket: {} } };
+
+module.exports = { store, count };

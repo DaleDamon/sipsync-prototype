@@ -233,8 +233,11 @@ function TableConnect({ session, creds }) {
   );
 }
 
-function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfileLabel, initial, onExit, onStartQuiz }) {
+function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste, myProfileLabel: profileLabel, initial, onExit, onStartQuiz }) {
   const { trackEvent } = useEventTracker(user?.userId);
+  // Only a taste the person actually gave can be used as theirs; the
+  // untouched sliders are not one.
+  const myProfileLabel = hasTaste ? profileLabel : null;
   const [phase, setPhase] = useState('boot'); // boot | setup | join | table | ended | error
   const [creds, setCreds] = useState(null); // { code, participantId, secret }
   const [session, setSession] = useState(null);
@@ -248,6 +251,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
   const [nameInput, setNameInput] = useState(user?.name || '');
   const [joinKind, setJoinKind] = useState(myProfileLabel ? 'profile' : 'quick');
   const [joinQuickPickId, setJoinQuickPickId] = useState(null);
+  const [hostQuickPickId, setHostQuickPickId] = useState(null);
   const [dealBreakers, setDealBreakers] = useState([]);
   const [ceilingInput, setCeilingInput] = useState('');
 
@@ -255,7 +259,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
   const [justJoined, setJustJoined] = useState(new Set());
   const seenIdsRef = useRef(null);
   const [showMyTastes, setShowMyTastes] = useState(false);
-  const [myKind, setMyKind] = useState('profile');
+  const [myKind, setMyKind] = useState(hasTaste ? 'profile' : 'quick');
   const [myQuickPickId, setMyQuickPickId] = useState(null);
   const [myDealBreakers, setMyDealBreakers] = useState([]);
   const [ceilingDraft, setCeilingDraft] = useState('');
@@ -452,6 +456,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
     setError('');
     try {
       const ceiling = ceilingInput ? Number(ceilingInput) : null;
+      const { preferences, source } = prefsForSelection(hasTaste ? 'profile' : 'quick', hostQuickPickId, myPreferences);
       const response = await fetch(`${API_URL}/tables`, {
         method: 'POST',
         headers: authHeaders(),
@@ -460,9 +465,9 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
           ceiling: Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null,
           host: {
             displayName: nameInput,
-            preferences: myPreferences,
+            preferences,
             dealBreakers: { excludedTypes: dealBreakers },
-            source: 'profile',
+            source,
           },
         }),
       });
@@ -765,10 +770,11 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
             maxLength={40}
           />
         </div>
-        <p className="tm-note">
+        {!hasTaste && <QuickPick value={hostQuickPickId} onChange={setHostQuickPickId} />}
+        {hasTaste && <p className="tm-note">
           You'll join with {myProfileLabel ? <>your taste profile (<strong>{myProfileLabel}</strong>)</> : <>your current Find Wines settings</>}.
           You can change them at the table.
-        </p>
+        </p>}
         <DealBreakerChips value={dealBreakers} onChange={setDealBreakers} />
         <div className="tm-field">
           <label className="tm-label" htmlFor="tm-ceiling">Bottle ceiling (optional)</label>
@@ -784,7 +790,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
           />
         </div>
         {error && <p className="tm-error">{error}</p>}
-        <button type="button" className="tm-primary" onClick={handleCreate} disabled={busy}>
+        <button type="button" className="tm-primary" onClick={handleCreate} disabled={busy || (!hasTaste && !hostQuickPickId)}>
           {busy ? 'Starting…' : 'Start the table'}
         </button>
       </div>
@@ -920,7 +926,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
           <ServerCard
             wine={serverWine.wine}
             restaurantName={session?.restaurantName || ''}
-            preferences={myPreferences}
+            preferences={hasTaste ? myPreferences : null}
             backupPool={serverWine.backupPool}
             userId={user?.userId}
             onClose={() => setServerWine(null)}
@@ -981,7 +987,9 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
       )}
       {lanes.greatForEveryone.length === 0 && lanes.goodCompromise.length === 0 && (
         <p className="tm-note">
-          No bottle clears the table's filters yet — loosen a deal-breaker or the ceiling and the picks will land here.
+          {participants.every((p) => p.source === 'none')
+            ? "Nobody has said what they like yet. Tap Change my tastes and pick a style, and the table's matches will show here."
+            : <>No bottle clears the table's filters yet — loosen a deal-breaker or the ceiling and the picks will land here.</>}
         </p>
       )}
       {lanes.btgPicks.length > 0 && (
@@ -1074,7 +1082,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, myProfil
         <ServerCard
           wine={serverWine.wine}
           restaurantName={session.restaurantName || ''}
-          preferences={myPreferences}
+          preferences={hasTaste ? myPreferences : null}
           backupPool={serverWine.backupPool}
           userId={user?.userId}
           onClose={() => setServerWine(null)}

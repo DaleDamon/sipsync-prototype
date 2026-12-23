@@ -1405,6 +1405,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
           restaurantId={selectedRestaurant}
           restaurantName={restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || ''}
           myPreferences={preferences}
+          hasTaste={hasTaste}
           myProfileLabel={activeProfileName || quizProfile || null}
           initial={tableState}
           onExit={() => setTableState(null)}
