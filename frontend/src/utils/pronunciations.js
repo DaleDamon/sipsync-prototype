@@ -280,6 +280,7 @@ export const GRAPES_AND_PLACES = [
   ['Xinomavro', 'ksee-NOH-mah-vroh', 'D S T'],
   ['Agiorgitiko', 'ah-yor-YEE-tee-koh', 'N'],
   ['Moschofilero', 'mohs-koh-FEE-leh-roh', 'N D'],
+  ['Moscofilero', 'mohs-koh-FEE-leh-roh', 'N D'],
   // Wine names and styles
   ['Amarone', 'ah-mah-ROH-neh', 'S D N'],
   ['Valpolicella', 'vahl-poh-lee-CHEL-lah', 'S D W'],
