@@ -4,6 +4,7 @@ import '../styles/ServerCard.css';
 import { useEventTracker } from '../hooks/useEventTracker';
 import TasteRanges from './TasteRanges';
 import { wineNameParts, wineMeta, wineTypeLabel, sameWineType, matchBand, tellsTaste } from '../utils/wineDisplay';
+import { pronunciationsFor } from '../utils/pronunciations';
 
 // How far a backup's price may be from the chosen wine's, at the same
 // size (glass vs glass, bottle vs bottle).
@@ -132,6 +133,7 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
 
   const { producer, name, grapes, line } = wineNameParts(wine);
   const meta = wineMeta(wine);
+  const sayings = pronunciationsFor(wine);
   const defaultKey = (preferences?.btgOnly && wine.glassPrice > 0) ? 'g1' : (wine.price > 0 ? 'b' : 'g1');
   const chosen = options.find((o) => o.key === choice)
     || options.find((o) => o.key === defaultKey)
@@ -188,6 +190,16 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
           {grapes && <p className="sc-line">{grapes}</p>}
           {meta && <p className="sc-meta">{meta}</p>}
         </div>
+        {sayings.length > 0 && (
+          <div className="sc-say">
+            <p className="sc-label">Say it</p>
+            <ul>
+              {sayings.map(({ term, say }) => (
+                <li key={term}><b>{term}</b> {say}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {options.length === 1 && (
           <div className="sc-total sc-total--one">
             <span>{chosen.label}</span>

@@ -140,6 +140,31 @@
   margin-top: 0;
 }
 
+.sc-say .sc-label {
+  margin: 12px 0 2px;
+}
+
+.sc-say ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sc-say li {
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.sc-say b {
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.sc-say b::after {
+  content: ':';
+}
+
 .sc-qty {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
@@ -291,6 +316,7 @@
   .sc { max-width: 640px; padding: 10px 18px 14px; }
   .sc:not(.sc--asking) .sc-type,
   .sc:not(.sc--asking) .sc-meta,
+  .sc:not(.sc--asking) .sc-say,
   .sc:not(.sc--asking) .sc-backup,
   .sc:not(.sc--asking) .sc-ask,
   .sc:not(.sc--asking) .sc-label { display: none; }
