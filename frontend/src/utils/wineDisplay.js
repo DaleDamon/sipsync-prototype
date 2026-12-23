@@ -60,6 +60,10 @@ export function tastePosition(value) {
   return pos === undefined ? null : pos;
 }
 
+// Whether these preferences say anything about taste, not only price or size.
+export const tellsTaste = (preferences) =>
+  TASTE_RANGES.some((range) => tastePosition(preferences?.[range.prefKey]) !== null);
+
 const TYPE_LABELS = {
   red: { label: 'Red wine', swatch: '#8b0000' },
   white: { label: 'White wine', swatch: '#e2cf8c' },

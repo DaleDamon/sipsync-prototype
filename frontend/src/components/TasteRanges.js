@@ -1,5 +1,5 @@
 import React from 'react';
-import { TASTE_RANGES, tastePosition } from '../utils/wineDisplay';
+import { TASTE_RANGES, tastePosition, tellsTaste } from '../utils/wineDisplay';
 
 // The four labeled taste ranges. A ring marks the user's taste and a dot
 // the wine's. When they differ, the dot turns amber and a bar fills the
@@ -9,9 +9,10 @@ import { TASTE_RANGES, tastePosition } from '../utils/wineDisplay';
 const at = (pos) => `calc(10px + ${pos * 50}% - ${pos * 10}px)`;
 
 function TasteRanges({ wine, preferences, showKey = true }) {
+  const known = tellsTaste(preferences);
   return (
     <div className="taste-ranges">
-      {showKey && wine && (
+      {showKey && wine && known && (
         <div className="taste-key" aria-hidden="true">
           <span><i className="taste-key-you" />Your taste</span>
           <span><i className="taste-key-wine" />This wine</span>
@@ -23,7 +24,9 @@ function TasteRanges({ wine, preferences, showKey = true }) {
         const it = wine ? tastePosition(wine[range.wineKey]) : null;
         const off = you !== null && it !== null && you !== it;
         const label = wine
-          ? `${range.name}: ${it === null ? 'not listed' : off ? 'differs from your taste' : 'matches your taste'}`
+          ? `${range.name}: ${it === null ? 'not listed'
+            : you === null ? [range.low, 'in the middle', range.high][it]
+              : off ? 'differs from your taste' : 'matches your taste'}`
           : `${range.name}: your taste`;
         return (
           <div key={range.name} className="taste-range" role="img" aria-label={label}>

@@ -3,7 +3,7 @@ import '../styles/WineMatchCard.css';
 import '../styles/ServerCard.css';
 import { useEventTracker } from '../hooks/useEventTracker';
 import TasteRanges from './TasteRanges';
-import { wineNameParts, wineMeta, wineTypeLabel, sameWineType, matchBand } from '../utils/wineDisplay';
+import { wineNameParts, wineMeta, wineTypeLabel, sameWineType, matchBand, tellsTaste } from '../utils/wineDisplay';
 
 // How far a backup's price may be from the chosen wine's, at the same
 // size (glass vs glass, bottle vs bottle).
@@ -153,7 +153,7 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
             {money(Math.max(0, unitPrice - BACKUP_RANGE))} to {money(unitPrice + BACKUP_RANGE)} a {size}
           </p>
         )}
-        {preferences && <TasteRanges wine={null} preferences={preferences} />}
+        {tellsTaste(preferences) && <TasteRanges wine={null} preferences={preferences} />}
         {flavors.length > 0 && (
           <div className="match-card-flavors sc-flavors">
             {flavors.map((f) => (

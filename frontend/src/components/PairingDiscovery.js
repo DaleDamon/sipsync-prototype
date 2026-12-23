@@ -36,6 +36,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
 
 
   const [preferences, setPreferences] = useState(defaultPreferences);
+  // The sliders start in the middle, which is not a taste anyone chose.
+  // Until a quiz, a profile, a slider or a flavor says something real there
+  // is nothing to match, so no score is shown or saved. Wine type and price
+  // only filter the list.
+  const [tasteChosen, setTasteChosen] = useState(false);
+  const hasTaste = tasteChosen || preferences.flavorNotes?.length > 0;
   const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -186,7 +192,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         const pos = SCALE_POSITIONS[wineVal];
         return (
           <div key={scale.key} className="taste-scale-row">
-            {getMatchDot(wineVal, preferences[scale.key])}
+            {hasTaste && getMatchDot(wineVal, preferences[scale.key])}
             <span className="taste-scale-end">{scale.lowWord}</span>
             <span className="taste-scale-track">
               {pos !== undefined && (
@@ -389,6 +395,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
 
   const handleSliderChange = (key, value) => {
     setActiveProfileName(null);
+    setTasteChosen(true);
     setPreferences((prev) => ({
       ...prev,
       [key]: key === 'bodyWeight' ? bodyWeightValues[value] : sliderValues[value],
@@ -397,6 +404,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
 
   const handleSweetnessChange = (value) => {
     setActiveProfileName(null);
+    setTasteChosen(true);
     setPreferences((prev) => ({
       ...prev,
       sweetness: sweetnessValues[value],
@@ -422,6 +430,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
 
   const handleReset = () => {
     setPreferences(defaultPreferences);
+    setTasteChosen(false);
     setMatches([]);
     setMoreMatches([]);
     setError('');
@@ -439,12 +448,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       if (guestQuiz && guestQuiz.result && guestQuiz.result.preferences) {
         const quizPrefs = { ...defaultPreferences, ...guestQuiz.result.preferences };
         setPreferences(budget ? { ...quizPrefs, priceRange: budget } : quizPrefs);
+        setTasteChosen(true);
         setQuizProfile(currentProfileName(guestQuiz.result.profile) || null);
         setActiveProfileName(currentProfileName(guestQuiz.result.profile) || null);
         setHasQuiz(true);
         setShowQuizBanner(false);
       } else {
         setPreferences(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences);
+        setTasteChosen(false);
         setHasQuiz(false);
         setShowQuizBanner(!localStorage.getItem('sipsync_banner_dismissed_guest'));
       }
@@ -483,10 +494,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         const savedPrefs = data.savedPreferences[0];
         const budget = loadBudget();
         setPreferences(budget ? { ...savedPrefs, priceRange: budget } : savedPrefs);
+        setTasteChosen(true);
       } else {
         // No saved preferences, use defaults (but user may have quiz profile to apply)
         const budget = loadBudget();
         setPreferences(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences);
+        setTasteChosen(false);
       }
       setPrefsLoaded(true);
     } catch (err) {
@@ -517,6 +530,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       const profile = customProfiles.find(p => p.id === customId);
       if (profile) {
         setPreferences(keepBudget(profile.preferences));
+        setTasteChosen(true);
         setActiveProfileName(profile.name);
         setShowQuizBanner(false);
       }
@@ -526,6 +540,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     const option = profileOptions.find(p => p.id === profileId);
     if (profilePreferences && option) {
       setPreferences(keepBudget(profilePreferences));
+      setTasteChosen(true);
       setActiveProfileName(option.label);
       setShowQuizBanner(false);
     }
@@ -898,8 +913,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
             console.log(`     Score: ${exactScore} → ${roundedPercent}% (body: ${wine.bodyWeight})`);
           });
         }
-        setMatches(data.matches || []);
-        setMoreMatches(data.moreMatches || []);
+        const scored = (wines) => (hasTaste
+          ? wines || []
+          : (wines || []).map(({ matchScore, scoreBreakdown, ...wine }) => wine));
+        setMatches(scored(data.matches));
+        setMoreMatches(scored(data.moreMatches));
         if (data.matches.length === 0) {
           setError('No wines match your current preferences. Try loosening your filters — expand your price range, remove a flavor note, or adjust a slider.');
         } else {
@@ -913,7 +931,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     } finally {
       setLoading(false);
     }
-  }, [selectedRestaurant, preferences, trackEvent, user?.userId]);
+  }, [selectedRestaurant, preferences, hasTaste, trackEvent, user?.userId]);
 
   const savePairing = async (wine, restaurantIdOverride = null, restaurantNameOverride = null) => {
     const effectiveRestaurantId = restaurantIdOverride || selectedRestaurant;
@@ -1153,7 +1171,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     return byWine;
   }, [searchResults]);
 
-  const renderOffer = (offer, lowest, showYear) => (
+  const renderOffer = (offer, showYear) => (
     <div key={offer.wineId} className="price-item">
       <span>
         {offer.restaurantName}: {showYear && `${vintageLabel(offer)}, `}{offer.price > 0
@@ -1162,7 +1180,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
             ? `$${offer.glassPrice} / glass only`
             : 'price not listed'}
       </span>
-      {lowest && <span className="best-price">Lowest</span>}
     </div>
   );
 
@@ -1277,14 +1294,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                       </span>
                       {compare.thisYearRestaurants > 1 && (
                         <div className="price-list">
-                          {compare.thisYear.map((offer, i) => renderOffer(offer, i === 0 && offer.price > 0))}
+                          {compare.thisYear.map(offer => renderOffer(offer))}
                         </div>
                       )}
                       {compare.otherYears.length > 0 && (
                         <details className="other-vintages">
                           <summary>Show other vintages ({compare.otherYears.length})</summary>
                           <div className="price-list">
-                            {compare.otherYears.map(offer => renderOffer(offer, false, true))}
+                            {compare.otherYears.map(offer => renderOffer(offer, true))}
                           </div>
                         </details>
                       )}
@@ -1375,6 +1392,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     localStorage.setItem('sipsync_tour_seen', '1');
     setTourDismissed(true);
   };
+
+  // What the cards may call "your taste".
+  const tasteForCards = hasTaste ? preferences : { btgOnly: preferences.btgOnly };
 
   // Phase 2 Table Mode takes over the screen while a table is open.
   if (tableState) {
@@ -2076,7 +2096,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
       <div className={`results-panel${searchMode === 'matching' && !selectedRestaurant ? ' step-locked' : ''}`}>
         {searchMode === 'matching' ? (
           <>
-            <h3>Matching Wines</h3>
+            <h3>{hasTaste ? 'Matching Wines' : 'Wines on This List'}</h3>
+            {!hasTaste && matches.length > 0 && (
+              <div className="taste-hint">
+                <p>These aren't matched to you yet. Move a slider, pick a flavor, or {hasQuiz ? 'use your quiz result' : 'take the quiz'} to see how well each wine fits your taste.</p>
+                <button type="button" onClick={hasQuiz ? applyQuizProfile : onStartQuiz}>
+                  {hasQuiz ? 'Use my quiz result' : 'Take the quiz'}
+                </button>
+              </div>
+            )}
             {loading && <p className="loading-indicator">Searching...</p>}
             {matches.length > 0 ? (
           <div className={`wine-list${loading ? ' results-loading' : ''}`}>
@@ -2086,7 +2114,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                 <WineMatchCard
                   key={wine.wineId}
                   wine={wine}
-                  preferences={preferences}
+                  preferences={tasteForCards}
                   saved={savedWineIds.has(wine.wineId)}
                   onSave={() => savePairing(wine)}
                   onShowServer={() => openServerCard(wine, restaurantName, [...matches, ...moreMatches])}
@@ -2124,7 +2152,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         <ServerCard
           wine={serverWine.wine}
           restaurantName={serverWine.restaurantName}
-          preferences={preferences}
+          preferences={tasteForCards}
           backupPool={serverWine.backupPool}
           userId={user?.userId}
           onClose={() => {
