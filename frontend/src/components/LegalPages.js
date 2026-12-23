@@ -94,9 +94,8 @@ export function PrivacyPage({ onBack }) {
       <p>
         When you start or join a table, the people at it can see the name you enter,
         the wine types you rule out, how well each wine scores for you, and any pick
-        you make. A table stops working after about three hours, or when the host
-        ends it. We don't delete the record automatically yet, but we'll delete yours
-        if you ask.
+        you make. A table closes after three hours, or sooner if the host ends it.
+        We delete the table and everyone's details about a day later.
       </p>
 
       <h3>Friends</h3>

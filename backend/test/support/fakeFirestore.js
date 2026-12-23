@@ -10,7 +10,7 @@ const listed = (paths) => {
 };
 function query(paths) {
   const q = {
-    where: (f, op, v) => query(() => paths().filter((p) => store.get(p)[f] === v)),
+    where: (f, op, v) => query(() => paths().filter((p) => (op === '<' ? store.get(p)[f] < v : store.get(p)[f] === v))),
     orderBy: () => q, limit: () => q, select: () => q,
     get: async () => { count.reads++; return listed(paths()); },
   };
@@ -44,6 +44,9 @@ function docAt(path) {
 const db = {
   collection: colAt,
   collectionGroup: (name) => query(() => [...store.keys()].filter((k) => k.split('/').at(-2) === name)),
+  recursiveDelete: async (ref) => {
+    for (const k of [...store.keys()]) if (k === ref.path || k.startsWith(`${ref.path}/`)) store.delete(k);
+  },
   batch: () => {
     const ops = [];
     return {

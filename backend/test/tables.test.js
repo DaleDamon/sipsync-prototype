@@ -43,3 +43,20 @@ test('two people with tastes are both scored, as before', async () => {
   const { lanes } = await look(table);
   assert.deepEqual(lanes.greatForEveryone[0].perPerson.map((p) => p.displayName), ['Dee', 'Bo']);
 });
+
+test('old tables are deleted with their guests; current ones and everything else stay', async () => {
+  const { deleteOldTables } = require('../utils/tableCleanup');
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  for (const [code, expiresAt] of [['OLD111', now - DAY - 1000], ['NEW222', now - DAY + 60000]]) {
+    store.set(`tableSessions/${code}`, { expiresAt, status: 'closed' });
+    store.set(`tableSessions/${code}/participants/a`, { displayName: 'Ana' });
+    store.set(`userTables/${code}-host`, { code });
+  }
+  const table = await start({ displayName: 'Dee', preferences: BOLD, source: 'profile' });
+  const others = [...store.keys()].filter((k) => !k.includes('OLD111'));
+  assert.equal(await deleteOldTables(now), 1);
+  assert.deepEqual([...store.keys()], others);
+  assert.equal((await look(table)).status, 'open');
+  assert.equal(await deleteOldTables(now), 0);
+});

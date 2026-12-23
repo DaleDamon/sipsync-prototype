@@ -109,6 +109,7 @@ app.get('/api/test', (req, res) => {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`SipSync backend running on port ${PORT}`);
+    require('./utils/tableCleanup').startTableCleanup();
   });
 }
 
