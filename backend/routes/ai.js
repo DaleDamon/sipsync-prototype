@@ -171,7 +171,7 @@ NAMING — producer and varietal must be consistent across every menu:
 
 ORANGE WINE — its own type, separate from white and rosé. It is made from white grapes left on their skins:
 - type is "orange" when the page says so, in the wine's name, a note or the section heading: orange, skin contact, skin fermented, amber wine, ramato, maceration or macération (pelliculaire), qvevri, brisat, naranjo. Keep those words in varietal when they are printed as part of the wine's name.
-- The producers Gravner, Radikon, Skerk and Paolo Bea (Arboreus) make their white grapes this way, so their still white wines are "orange" even when the page doesn't say it.
+- The producers Gravner, Radikon, Skerk and Paolo Bea make their white grapes this way, so their still white wines are "orange" even when the page doesn't say it.
 - NOT orange: "Orange Label" (a Champagne), "vin gris" and "gris de gris" (rosé), a red or rosé aged in amphora, and any wine where the only clue is amphora, anfora or "natural". A sparkling wine is "sparkling" even if it is orange.
 - When nothing on the page and none of those producers points to orange, use white or rosé as usual.
 - Orange wine has more tannin than white: tannins are usually "medium", rarely "low".
