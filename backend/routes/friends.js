@@ -6,6 +6,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { currentProfileName } = require('../utils/quizData');
+const { friendCode, accountForCode } = require('../utils/friendIds');
 
 // Friends / invites (Phase 2). Invite-link connections with mutual
 // accept; sharing is OFF by default and global (one friendSharing flag
@@ -19,6 +20,8 @@ const { currentProfileName } = require('../utils/quizData');
 // userAuth alone does not authorize reading another user: every
 // endpoint derives the requester from the token and checks the
 // connection doc server-side before returning anything about a friend.
+// A friend or requester is named by friendCode (utils/friendIds.js), never
+// by their account ID.
 
 const inviteLookupLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -75,6 +78,14 @@ async function writeConnection(a, b, source) {
   batch.delete(requestsRef(a).doc(String(b)));
   batch.delete(requestsRef(b).doc(String(a)));
   await batch.commit();
+}
+
+// The accounts behind the codes a client sends back.
+async function friendFromCode(me, code) {
+  return accountForCode(me, code, (await friendsRef(me).get()).docs);
+}
+async function requesterFromCode(me, code) {
+  return accountForCode(me, code, (await requestsRef(me).get()).docs);
 }
 
 async function blockedEitherWay(a, b) {
@@ -192,7 +203,7 @@ router.post('/invite/:token/request', userAuth, requestLimiter, async (req, res)
 
 // GET /api/friends/requests — connection requests waiting for me.
 // Each payload is the requester's first name, source, and time — the
-// request doc's ID is the handle the accept/decline calls take.
+// requester's code is the handle the accept/decline calls take.
 router.get('/requests', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
@@ -201,7 +212,7 @@ router.get('/requests', userAuth, async (req, res) => {
     for (const doc of snap.docs) {
       const data = await userData(doc.id);
       requests.push({
-        requestId: doc.id,
+        requestId: friendCode(me, doc.id),
         firstName: firstName(data && data.name),
         source: doc.data().source || 'invite',
         createdAt: doc.data().createdAt?.toDate?.()?.toISOString?.() || null,
@@ -218,9 +229,9 @@ router.get('/requests', userAuth, async (req, res) => {
 router.post('/requests/:id/accept', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    const otherId = req.params.id;
-    const requestDoc = await requestsRef(me).doc(otherId).get();
-    if (!requestDoc.exists) {
+    const otherId = await requesterFromCode(me, req.params.id);
+    const requestDoc = otherId && await requestsRef(me).doc(otherId).get();
+    if (!requestDoc || !requestDoc.exists) {
       return res.status(404).json({ error: 'Request not found' });
     }
     if (await blockedEitherWay(me, otherId)) {
@@ -238,7 +249,8 @@ router.post('/requests/:id/accept', userAuth, async (req, res) => {
 router.post('/requests/:id/decline', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    await requestsRef(me).doc(req.params.id).delete();
+    const otherId = await requesterFromCode(me, req.params.id);
+    if (otherId) await requestsRef(me).doc(otherId).delete();
     res.json({ status: 'declined' });
   } catch (error) {
     console.error('Error declining request:', error);
@@ -260,7 +272,7 @@ router.get('/', userAuth, async (req, res) => {
       if (!data) continue; // account gone — skip the dangling connection
       const sharing = data.friendSharing === true;
       friends.push({
-        friendUserId: doc.id,
+        friendUserId: friendCode(me, doc.id), // a code, not the account ID
         name: data.name || 'Friend',
         connectedAt: doc.data().connectedAt?.toDate?.()?.toISOString?.() || null,
         source: doc.data().source || 'invite',
@@ -282,8 +294,8 @@ router.get('/', userAuth, async (req, res) => {
 router.get('/:friendId/shared', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    const friendId = req.params.friendId;
-    if (!(await areFriends(me, friendId))) {
+    const friendId = await friendFromCode(me, req.params.friendId);
+    if (!friendId) {
       return res.status(403).json({ error: 'You are not connected with this person' });
     }
     const data = await userData(friendId);
@@ -322,7 +334,8 @@ router.get('/:friendId/shared', userAuth, async (req, res) => {
 router.delete('/:friendId', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    const friendId = req.params.friendId;
+    const friendId = await friendFromCode(me, req.params.friendId);
+    if (!friendId) return res.status(404).json({ error: 'Friend not found' });
     const batch = db.batch();
     batch.delete(friendsRef(me).doc(friendId));
     batch.delete(friendsRef(friendId).doc(me));
@@ -339,7 +352,8 @@ router.delete('/:friendId', userAuth, async (req, res) => {
 router.post('/:friendId/block', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    const friendId = req.params.friendId;
+    const friendId = await friendFromCode(me, req.params.friendId);
+    if (!friendId) return res.status(404).json({ error: 'Friend not found' });
     const batch = db.batch();
     batch.delete(friendsRef(me).doc(friendId));
     batch.delete(friendsRef(friendId).doc(me));

@@ -2,22 +2,27 @@ import React, { useState } from 'react';
 import '../styles/FeedbackButton.css';
 import { API_URL } from '../config';
 
+const FAILED = 'Something went wrong. Please try again.';
+
 function FeedbackButton({ user, currentScreen }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const handleSubmit = async () => {
     if (!text.trim()) return;
     setSubmitting(true);
-    setSubmitError(false);
+    setSubmitError('');
     try {
       const sessionId = sessionStorage.getItem('sipsync_session') || null;
       const res = await fetch(`${API_URL}/analytics/feedback`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
+        },
         body: JSON.stringify({
           userId: user.userId,
           text: text.trim(),
@@ -33,10 +38,11 @@ function FeedbackButton({ user, currentScreen }) {
           setSubmitted(false);
         }, 1800);
       } else {
-        setSubmitError(true);
+        const data = await res.json().catch(() => ({}));
+        setSubmitError(res.status === 429 && data.error ? data.error : FAILED);
       }
     } catch {
-      setSubmitError(true);
+      setSubmitError(FAILED);
     } finally {
       setSubmitting(false);
     }
@@ -84,7 +90,7 @@ function FeedbackButton({ user, currentScreen }) {
                 />
 
                 {submitError && (
-                  <p className="feedback-error">Something went wrong. Please try again.</p>
+                  <p className="feedback-error">{submitError}</p>
                 )}
                 <button
                   className="feedback-submit"

@@ -19,6 +19,20 @@ app.use((req, res, next) => {
   next();
 });
 
+// Pages anyone can open that read the database. Generous enough for a full
+// restaurant sharing one Wi-Fi address; a stop for scripts. Reading a whole
+// wine list costs up to a few thousand database reads, so it gets less.
+const { rateLimit, clientAddress } = require('./middleware/rateLimit');
+const QUARTER_HOUR = 15 * 60 * 1000;
+app.use(
+  ['/api/restaurants', '/api/wines', '/api/pairings', '/api/food-items'],
+  rateLimit({ windowMs: QUARTER_HOUR, max: 1500, keyBy: clientAddress })
+);
+app.get(
+  '/api/wines/restaurant/:restaurantId',
+  rateLimit({ windowMs: QUARTER_HOUR, max: 200, keyBy: clientAddress })
+);
+
 // Import routes
 console.log('[SERVER.JS] Starting to import routes');
 const authRoutes = require('./routes/auth');
@@ -91,7 +105,11 @@ app.get('/api/test', (req, res) => {
   res.json({ message: 'Test endpoint working' });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`SipSync backend running on port ${PORT}`);
-});
+// Start server (tests load the app without starting it)
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`SipSync backend running on port ${PORT}`);
+  });
+}
+
+module.exports = app;

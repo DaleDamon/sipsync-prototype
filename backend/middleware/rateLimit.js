@@ -1,6 +1,23 @@
 // Minimal in-memory fixed-window rate limiter (Phase 0.5).
 // The backend runs as a single instance, so per-process counters are
-// sufficient; keys are the client IP and path unless keyBy says otherwise.
+// sufficient; keys are the visitor's address and path unless keyBy says otherwise.
+
+// The visitor's own address. On Render every request arrives through
+// Cloudflare and then one of many internal proxies, so req.ip is the proxy's
+// address and changes from one request to the next. Cloudflare names the
+// visitor in CF-Connecting-IP and overwrites whatever the visitor sent there.
+// One home or phone on IPv6 holds a whole /64 of addresses, so those count
+// as one visitor.
+const clientAddress = (req) => {
+  const address = String(req.headers['cf-connecting-ip'] || req.ip || 'unknown').trim();
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [head, tail = ''] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const gap = address.includes('::') ? 8 - left.length - right.length : 0;
+  return [...left, ...Array(Math.max(gap, 0)).fill('0'), ...right]
+    .slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(':');
+};
 
 // keyBy(req) replaces the default key (the caller's address and path), for
 // limits that must hold however many addresses the requests come from.
@@ -17,7 +34,7 @@ const rateLimit = ({ windowMs, max, keyBy, message } = {}) => {
       }
     }
 
-    const key = keyBy ? keyBy(req) : `${req.ip}:${req.baseUrl || ''}${req.path || ''}`;
+    const key = keyBy ? keyBy(req) : `${clientAddress(req)}:${req.baseUrl || ''}${req.path || ''}`;
 
     let entry = hits.get(key);
     if (!entry || now - entry.start >= windowMs) {
@@ -35,4 +52,4 @@ const rateLimit = ({ windowMs, max, keyBy, message } = {}) => {
   };
 };
 
-module.exports = { rateLimit };
+module.exports = { rateLimit, clientAddress };

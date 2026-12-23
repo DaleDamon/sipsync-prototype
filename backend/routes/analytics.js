@@ -3,6 +3,12 @@ const router = express.Router();
 const { db } = require('../firebase');
 const { calculateMatchScore, getWineDisplayName } = require('../utils/wineScoring');
 const { getWineCache } = require('../utils/wineCache');
+const { adminAuth } = require('../middleware/adminAuth');
+const { userAuth } = require('../middleware/userAuth');
+const { rateLimit } = require('../middleware/rateLimit');
+const { FieldValue } = require('firebase-admin/firestore');
+
+// Site-wide statistics read whole collections, so they are for admins only.
 
 // ─── Trending page cache ───────────────────────────────────
 const TRENDING_TTL_MS = 5 * 60 * 1000;
@@ -10,7 +16,7 @@ let trendingCache = { data: null, fetchedAt: null };
 
 // GET /api/analytics/trending
 // Combined endpoint for the Trending tab — reuses wine cache, single pairing_history scan, 5-min TTL
-router.get('/trending', async (req, res) => {
+router.get('/trending', adminAuth, async (req, res) => {
   try {
     if (trendingCache.data && (Date.now() - trendingCache.fetchedAt) < TRENDING_TTL_MS) {
       return res.json(trendingCache.data);
@@ -103,7 +109,7 @@ router.get('/trending', async (req, res) => {
 
 // GET /api/analytics/popular-wines
 // Get the most selected wines based on user pairing history
-router.get('/popular-wines', async (req, res) => {
+router.get('/popular-wines', adminAuth, async (req, res) => {
   try {
     const wineSelectionCount = {};
 
@@ -152,7 +158,7 @@ router.get('/popular-wines', async (req, res) => {
 
 // GET /api/analytics/top-pairings
 // Get the highest-scoring food and wine pairings
-router.get('/top-pairings', async (req, res) => {
+router.get('/top-pairings', adminAuth, async (req, res) => {
   try {
     const restaurantsSnapshot = await db.collection('restaurants').get();
     const allPairings = [];
@@ -220,7 +226,7 @@ router.get('/top-pairings', async (req, res) => {
 
 // GET /api/analytics/restaurant-stats
 // Get overall restaurant and wine statistics
-router.get('/restaurant-stats', async (req, res) => {
+router.get('/restaurant-stats', adminAuth, async (req, res) => {
   try {
     const winesByType = { red: 0, white: 0, rosé: 0, sparkling: 0, other: 0 };
 
@@ -258,7 +264,7 @@ router.get('/restaurant-stats', async (req, res) => {
 
 // GET /api/analytics/preference-trends
 // Get preference trends based on actual wine selections (Confirm Selection clicks)
-router.get('/preference-trends', async (req, res) => {
+router.get('/preference-trends', adminAuth, async (req, res) => {
   try {
     const trends = {
       acidity: { low: 0, medium: 0, high: 0 },
@@ -311,11 +317,6 @@ router.get('/preference-trends', async (req, res) => {
 // ─────────────────────────────────────────────────────────
 // RESTAURANT ANALYTICS
 // ─────────────────────────────────────────────────────────
-
-const { adminAuth } = require('../middleware/adminAuth');
-const { userAuth } = require('../middleware/userAuth');
-const { FieldValue } = require('firebase-admin/firestore');
-
 
 // Batch E2: the B2B wine-list analytics routes (per-restaurant metrics,
 // system benchmarks, wine-list CSV export) are mothballed — removed
@@ -548,8 +549,6 @@ router.post('/session', userAuth, async (req, res) => {
 // log a small, fixed set of events against a random visitor id stored on
 // their device. No phone number, name or location is involved, and the
 // IP address is used only by the rate limiter, never stored.
-
-const { rateLimit } = require('../middleware/rateLimit');
 
 const GUEST_EVENT_TYPES = new Set([
   'restaurant_view',
@@ -1265,18 +1264,30 @@ router.get('/user/:userId/wine-origins', userAuth, async (req, res) => {
   }
 });
 
-// POST /api/analytics/feedback
-router.post('/feedback', async (req, res) => {
+const FEEDBACK_MAX = 500; // same as the form
+const feedbackLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  keyBy: (req) => req.user.userId,
+  message: "Thanks, that's plenty for now. Please send more in an hour.",
+});
+
+// POST /api/analytics/feedback — signed-in people only, under the account
+// they are signed in to.
+router.post('/feedback', userAuth, feedbackLimiter, async (req, res) => {
   try {
-    const { userId, rating, text, currentScreen, sessionId } = req.body;
-    if (!userId) return res.status(400).json({ error: 'userId required' });
+    const { rating, currentScreen, sessionId } = req.body || {};
+    const { userId } = req.user;
+    const text = shortString(String(req.body?.text || '').trim(), FEEDBACK_MAX) || '';
+    const stars = Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null;
+    if (!text && !stars) return res.status(400).json({ error: 'Write something first' });
 
     await db.collection('feedback').add({
       userId,
-      rating: rating || null,
-      text: (text || '').trim(),
-      currentScreen: currentScreen || null,
-      sessionId: sessionId || null,
+      rating: stars,
+      text,
+      currentScreen: shortString(currentScreen, 64),
+      sessionId: shortString(sessionId, 64),
       timestamp: FieldValue.serverTimestamp(),
     });
 
