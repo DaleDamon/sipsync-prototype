@@ -1161,7 +1161,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
     setServedWine(null);
   };
 
-  const wineTypes = ['red', 'white', 'rosé', 'sparkling', 'dessert'];
+  const wineTypes = ['red', 'white', 'rosé', 'orange', 'sparkling', 'dessert'];
   const flavorOptions = ['oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral', 'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit', 'butter'];
 
   // Memoized at component level so it only recomputes when search results change

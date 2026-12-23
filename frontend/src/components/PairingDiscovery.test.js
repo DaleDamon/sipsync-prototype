@@ -105,3 +105,11 @@ test('search lists every price for a wine and calls none the lowest', async () =
   expect(screen.queryByText('Lowest')).toBeNull();
   expect(screen.queryByLabelText('Matches your preference')).toBeNull();
 });
+
+test('Orange is always offered, and a list without one says so', async () => {
+  open();
+  await card();
+  global.fetch.mockImplementation(async (url) => ({ ok: true, status: 200, json: async () => (url.includes('/pairings/find') ? { matches: [], moreMatches: [], typeOnList: false } : respond(url)) }));
+  fireEvent.click(screen.getByText('Orange'));
+  expect(await screen.findByText("This restaurant's list has no orange wine. Try another type.")).toBeTruthy();
+});
