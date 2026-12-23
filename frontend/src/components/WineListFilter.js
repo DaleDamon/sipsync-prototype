@@ -66,7 +66,7 @@ function WineListFilter({ wines, onFilterChange }) {
         <option value="red">Red</option>
         <option value="white">White</option>
         <option value="rosé">Rosé</option>
-        <option value="rose">Rose</option>
+        <option value="orange">Orange</option>
         <option value="sparkling">Sparkling</option>
         <option value="dessert">Dessert</option>
       </select>

@@ -6,7 +6,7 @@ const APPROVED_FLAVORS = [
   'chocolate', 'earthy', 'tropical', 'herbal', 'honey', 'pear', 'biscuit', 'butter'
 ];
 
-const TYPE_OPTIONS = ['red', 'white', 'rosé', 'sparkling', 'dessert'];
+const TYPE_OPTIONS = ['red', 'white', 'rosé', 'orange', 'sparkling', 'dessert'];
 const ACIDITY_OPTIONS = ['low', 'medium', 'high'];
 const TANNINS_OPTIONS = ['low', 'medium', 'high'];
 const BODY_OPTIONS = ['light', 'medium', 'full'];

@@ -69,6 +69,7 @@ const TYPE_LABELS = {
   white: { label: 'White wine', swatch: '#e2cf8c' },
   rose: { label: 'Rosé', swatch: '#f0a3b1' },
   'rosé': { label: 'Rosé', swatch: '#f0a3b1' },
+  orange: { label: 'Orange wine', swatch: '#e08a2e' },
   sparkling: { label: 'Sparkling', swatch: '#cfdcea' },
   dessert: { label: 'Dessert wine', swatch: '#c98a2b' },
 };

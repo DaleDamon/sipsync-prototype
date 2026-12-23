@@ -1,5 +1,5 @@
 import { wineIdentityKey, samePlace, couldBeSamePlace, bottleSize } from './wineIdentity';
-import { findNameMatches, keepSavedName } from './nameMatching';
+import { findNameMatches, keepSavedName, withSavedOrange } from './nameMatching';
 
 // Matching an uploaded list against the saved list. The identity key says
 // two rows share a name and vintage; Dale's rule is that different bottle
@@ -86,7 +86,7 @@ export function matchWineLists(existingWines, incomingWines) {
       const existing = matched.get(w) || null;
       return kept.has(w)
         ? { wine: keepSavedName(existing, w), existing, nameKept: true, newName: `${w.producer} — ${w.varietal}` }
-        : { wine: w, existing };
+        : { wine: existing ? withSavedOrange(existing, w) : w, existing };
     }),
     possible: open,
     unmatchedExisting: existingWines.filter(w => free.has(w)),

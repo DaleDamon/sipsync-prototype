@@ -5,6 +5,7 @@ const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
 const { wineIdentityKey } = require('../utils/wineIdentity');
+const { WINE_TYPES } = require('../utils/wineTypes');
 const { FIELDS } = require('../utils/wineFacets');
 const { readQuery, hasFilters, matches, rankOf, facetOptions } = require('../utils/wineSearch');
 const { HISTORY_COLLECTION, buildEntry, cleanSource } = require('../utils/wineHistory');
@@ -59,10 +60,9 @@ router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (r
     }
 
     // Validate wine type
-    const validTypes = ['red', 'white', 'rosé', 'sparkling', 'dessert'];
-    if (!validTypes.includes(type)) {
+    if (!WINE_TYPES.includes(type)) {
       return res.status(400).json({
-        error: `Invalid wine type "${type}". Must be one of: ${validTypes.join(', ')}`
+        error: `Invalid wine type "${type}". Must be one of: ${WINE_TYPES.join(', ')}`
       });
     }
 

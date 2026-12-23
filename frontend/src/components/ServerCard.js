@@ -31,12 +31,14 @@ const priceAt = (wine, size) => Number((size === 'glass' ? wine.glassPrice : win
 export function pickBackup(wine, pool, size) {
   const mine = priceAt(wine, size);
   if (!pool || !mine) return null;
-  return pool.find((other) =>
+  const find = (type) => pool.find((other) =>
     other.wineId !== wine.wineId
-    && sameWineType(other.type, wine.type)
+    && sameWineType(other.type, type)
     && priceAt(other, size) > 0
     && Math.abs(priceAt(other, size) - mine) <= BACKUP_RANGE
   ) || null;
+  // Most lists have only one or two orange wines, so a white is next.
+  return find(wine.type) || (sameWineType(wine.type, 'orange') ? find('white') : null);
 }
 
 const money = (n) => `$${Number.isInteger(n) ? n : Number(n).toFixed(2)}`;

@@ -116,7 +116,7 @@ const namedGrapes = memo((varietal) => {
 });
 const impliedGrapes = memo((key) => {
   const [text, type] = key.split('\n');
-  const rule = PLACE_GRAPES.find(([words, only]) => (!only || only === type) && words.test(text));
+  const rule = PLACE_GRAPES.find(([words, only]) => (!only || only === type || (only === 'white' && type === 'orange')) && words.test(text));
   return rule ? [rule[2]] : [];
 });
 function grapesOf(wine) {
@@ -201,7 +201,9 @@ function facetsOf(wine) {
       region: regionIdsOf(String(wine.region || '')),
       year: [yearOf(wine)],
       producer: [producerKeyOf(String(wine.producer || ''))].filter(Boolean),
-      text: [plain(wine.producer), plain(wine.varietal), plain(wine.region), plain(wine.year)],
+      text: [plain(wine.producer), plain(wine.varietal), plain(wine.region), plain(wine.year),
+        // So a search for "orange" finds one the menu doesn't call orange.
+        ...(wine.type === 'orange' ? ['orange wine skin contact'] : [])],
     };
     cached.set(wine, f);
   }

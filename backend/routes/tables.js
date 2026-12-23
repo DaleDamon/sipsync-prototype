@@ -6,6 +6,7 @@ const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { readUserToken } = require('../utils/userTokens');
 const { getWineCache } = require('../utils/wineCache');
+const { WINE_TYPES } = require('../utils/wineTypes');
 const { calculateMatchScoreDetailed, getWineDisplayName, effectivePrice } = require('../utils/wineScoring');
 
 // Table Mode (Phase 2): a host opens a table at a restaurant, tablemates
@@ -20,7 +21,6 @@ const { calculateMatchScoreDetailed, getWineDisplayName, effectivePrice } = requ
 
 const SESSION_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours, lazy expiry on read
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
-const WINE_TYPES = ['red', 'white', 'rosé', 'sparkling', 'dessert', 'orange'];
 const FLOOR = 0.6; // the same per-person floor /find uses
 
 const createLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
@@ -221,8 +221,7 @@ function wineForClient(wine) {
 
 // Group scoring: score every wine for every participant separately with
 // the shared scorer (wineScoring.js is NOT modified and its type match
-// is exact — /find's "red admits rosé" filter is deliberately not
-// reused, so a veto means the type never appears). Hard filters first
+// is exact, so a veto means the type never appears). Hard filters first
 // (any participant's vetoed type, the table ceiling), then rank by the
 // lowest score at the table (maximin), group average, effective price.
 // Someone with no strong preference is happy with anything, so they get no

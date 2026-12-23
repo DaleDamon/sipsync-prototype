@@ -16,7 +16,7 @@ import { addGuestSave } from '../utils/guestStore';
 
 const STORAGE_KEY = 'sipsync_table';
 const POLL_MS = 5000;
-const DEAL_TYPES = ['red', 'white', 'rosé', 'sparkling', 'dessert', 'orange'];
+const DEAL_TYPES = ['red', 'white', 'rosé', 'orange', 'sparkling', 'dessert'];
 const NEUTRAL_PREFS = {
   wineType: 'any', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium',
   flavorNotes: [], sweetness: 'medium', priceRange: { min: 0, max: 1000 },

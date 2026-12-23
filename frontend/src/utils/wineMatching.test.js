@@ -41,3 +41,12 @@ test('glass price changes are reported; equal or empty values are not', () => {
   expect(g(undefined, '')).toEqual([]);
   expect(g(18, '18.00')).toEqual([]);
 });
+
+test('a wine saved as orange stays orange when a new menu reads as white; other changes still count', () => {
+  const o = { ...saved('a', 60), type: 'orange' };
+  const [pair] = matchWineLists([o], [w(60, 'Napa Valley', { type: 'white', glassPrice: 15 })]).pairs;
+  expect(pair.wine.type).toBe('orange');
+  expect(getChangedFields(pair.existing, pair.wine).map(c => c.field)).toEqual(['glassPrice']);
+  const [back] = matchWineLists([{ ...o, type: 'white' }], [w(60, 'Napa Valley', { type: 'orange' })]).pairs;
+  expect(getChangedFields(back.existing, back.wine)).toEqual([{ field: 'type', oldVal: 'white', newVal: 'orange' }]);
+});

@@ -32,7 +32,7 @@ router.get('/trending', adminAuth, async (req, res) => {
     ]);
 
     // Stats — derived from wine cache
-    const winesByType = { red: 0, white: 0, rosé: 0, sparkling: 0, other: 0 };
+    const winesByType = { red: 0, white: 0, rosé: 0, orange: 0, sparkling: 0, other: 0 };
     const restaurantIds = new Set();
     const cities = new Set();
     wines.forEach(w => {
@@ -228,7 +228,7 @@ router.get('/top-pairings', adminAuth, async (req, res) => {
 // Get overall restaurant and wine statistics
 router.get('/restaurant-stats', adminAuth, async (req, res) => {
   try {
-    const winesByType = { red: 0, white: 0, rosé: 0, sparkling: 0, other: 0 };
+    const winesByType = { red: 0, white: 0, rosé: 0, orange: 0, sparkling: 0, other: 0 };
 
     // Run all three collection-level queries in parallel
     const [restaurantsSnapshot, winesSnapshot, foodSnapshot] = await Promise.all([

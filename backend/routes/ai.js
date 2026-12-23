@@ -3,6 +3,7 @@ const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { normalizeIdentityText, bottleSize } = require('../utils/wineIdentity');
+const { wineTypeOf } = require('../utils/wineTypes');
 const { mergeSameWineRows, sameWordsMoved } = require('../utils/wineDedupe');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
@@ -104,7 +105,7 @@ Return a JSON array where each wine object has these fields:
 - producer: string (keep as provided)
 - varietal: string (keep as provided)
 - region: string (keep as provided)
-- type: string (keep as provided: red, white, rose, sparkling, or dessert)
+- type: string (keep as provided: red, white, rose, orange, sparkling, or dessert)
 - price: number (keep as provided)
 - acidity: "low", "medium", or "high"
 - tannins: "low", "medium", or "high"
@@ -122,6 +123,7 @@ Important guidelines for accuracy:
 - California Chardonnay and Italian house whites often have perceived sweetness ("medium" not "dry")
 - Use menu section hints if provided (e.g., "Light Whites" means bodyWeight should be "light")
 - Sparkling wines typically have "medium" body weight, not "light"
+- Orange (skin-contact) wines have more tannin than whites: usually "medium", rarely "low"
 - Select 2-5 flavor notes that best characterize each wine
 - When in doubt about sweetness, lean toward "medium" for fruit-forward whites and value reds
 
@@ -155,7 +157,7 @@ For each wine, extract:
 - producer: string (the winery/producer name — see NAMING below)
 - varietal: string — the wine's own name followed by its grapes in parentheses, or just the grapes if the wine has no name of its own — see NAMING below
 - region: string (format as "Area, Country", e.g., "Tuscany, Italy", "Napa Valley, California")
-- type: string (one of: red, white, rose, sparkling, dessert)
+- type: string (one of: red, white, rose, orange, sparkling, dessert — see ORANGE WINE below)
 - price: number (the bottle price as a number, no dollar sign) — set to null if no bottle price exists
 - glassPrice: number or null — read the pricing guidance below carefully before filling this field
 
@@ -166,6 +168,13 @@ NAMING — producer and varietal must be consistent across every menu:
 - If the wine has no name of its own, varietal is just the grape(s): "Cabernet Sauvignon", "Syrah/Grenache". Separate multiple grapes with "/". Use "Red Blend" or "White Blend" only when the grapes are not listed and you don't know them.
 - Do not put quotation marks around names.
 - Second labels: when a menu lists a winery's second label or sister brand (e.g., "Far Niente Post & Beam", "Post & Beam by Far Niente"), the producer is the label on the bottle ("Post & Beam"), not the parent winery, and the label is not repeated in varietal: producer "Post & Beam", varietal "Cabernet Sauvignon".
+
+ORANGE WINE — its own type, separate from white and rosé. It is made from white grapes left on their skins:
+- type is "orange" when the page says so, in the wine's name, a note or the section heading: orange, skin contact, skin fermented, amber wine, ramato, maceration or macération (pelliculaire), qvevri, brisat, naranjo. Keep those words in varietal when they are printed as part of the wine's name.
+- The producers Gravner, Radikon, Skerk and Paolo Bea (Arboreus) make their white grapes this way, so their still white wines are "orange" even when the page doesn't say it.
+- NOT orange: "Orange Label" (a Champagne), "vin gris" and "gris de gris" (rosé), a red or rosé aged in amphora, and any wine where the only clue is amphora, anfora or "natural". A sparkling wine is "sparkling" even if it is orange.
+- When nothing on the page and none of those producers points to orange, use white or rosé as usual.
+- Orange wine has more tannin than white: tannins are usually "medium", rarely "low".
 
 PRICING GUIDANCE — how to detect glass prices:
 Some menus use a column table with headers like "6oz", "Glass", "BTL", or "Bottle" at the top of a wine section. When you see these column headers, the left/first column is the glass price and the right/second column is the bottle price. Apply this column mapping consistently to ALL wines within that section — do not abandon it partway through. Within the same section, some wines may only appear in the bottle column (no glass price) — give those glassPrice: null based on visual alignment, not just by counting numbers.
@@ -384,7 +393,7 @@ function sanitizeWines(wines) {
     producer: wine.producer || '',
     varietal: wine.varietal || '',
     region: wine.region || '',
-    type: ['red', 'white', 'rosé', 'rose', 'sparkling', 'dessert'].includes(wine.type) ? (wine.type === 'rose' ? 'rosé' : wine.type) : 'red',
+    type: wineTypeOf(wine.type) || 'red',
     price: resolvedBottlePrice,
     glassPrice,
     acidity: ['low', 'medium', 'high'].includes(wine.acidity) ? wine.acidity : 'medium',
@@ -601,6 +610,7 @@ router.post('/parse-csv', adminAuth, superAdminAuth, async (req, res) => {
     const CONFIDENCE_FIELDS = ['acidity', 'tannins', 'bodyWeight', 'sweetnessLevel', 'flavorProfile'];
     enrichedWines = enrichedWines.map(wine => ({
       ...wine,
+      type: wineTypeOf(wine.type) || wine.type,
       acidity: ['low', 'medium', 'high'].includes(wine.acidity) ? wine.acidity : 'medium',
       tannins: ['low', 'medium', 'high'].includes(wine.tannins) ? wine.tannins : 'low',
       bodyWeight: ['light', 'medium', 'full'].includes(wine.bodyWeight) ? wine.bodyWeight : 'medium',

@@ -76,6 +76,11 @@ const pricesAgree = (a, b) => {
   return pa || pb ? pa === pb : money(a.glassPrice) > 0 && money(a.glassPrice) === money(b.glassPrice);
 };
 
+// Menus often don't say a wine is orange, so a new reading as white or rosé
+// is no reason to change one already saved as orange.
+const keepsOrange = (saved, incoming) => fold(saved.type) === 'orange' && ['white', 'rose'].includes(fold(incoming.type));
+export const withSavedOrange = (saved, incoming) => (keepsOrange(saved, incoming) ? { ...incoming, type: saved.type } : incoming);
+
 // null when the two can't be the same wine; otherwise the reasons a person
 // should decide (empty means everything agrees).
 export function nameMatchDoubts(saved, incoming) {
@@ -94,7 +99,7 @@ export function nameMatchDoubts(saved, incoming) {
   const gb = grapesOf(withoutSize(incoming.varietal));
   const bothKnown = ga.found.size > 0 && gb.found.size > 0;
   if (bothKnown && ![...ga.found].some(g => gb.found.has(g))) doubts.push('different grape');
-  else if (saved.type && incoming.type && fold(saved.type) !== fold(incoming.type)) doubts.push('different type');
+  else if (saved.type && incoming.type && fold(saved.type) !== fold(incoming.type) && !keepsOrange(saved, incoming)) doubts.push('different type');
 
   const known = [...words(saved.region), ...words(incoming.region)];
   const ownWords = (wine, g) => [...producerWords(wine), ...g.rest].filter(w => !FILLER.has(w));
@@ -136,7 +141,7 @@ const withSize = (saved, incoming) => {
 };
 
 export const keepSavedName = (saved, incoming) => ({
-  ...incoming,
+  ...withSavedOrange(saved, incoming),
   year: vintage(saved) === vintage(incoming) ? saved.year : incoming.year, // blank and NV are the same
   producer: saved.producer,
   varietal: withSize(saved, incoming),

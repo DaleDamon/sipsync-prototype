@@ -3,6 +3,7 @@ const router = express.Router();
 const { db } = require('../firebase');
 const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
 const { getWineCache } = require('../utils/wineCache');
+const { wineTypeOf } = require('../utils/wineTypes');
 const { userAuth } = require('../middleware/userAuth');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 
@@ -47,10 +48,7 @@ router.post('/find', async (req, res) => {
         }
         // If wine type is specified, filter to only that type
         if (userPreferences.wineType && userPreferences.wineType !== 'any') {
-          if (userPreferences.wineType === 'red') {
-            return wine.type === 'red' || wine.type === 'rosé' || wine.type === 'rose';
-          }
-          return wine.type === userPreferences.wineType;
+          return wineTypeOf(wine.type) === wineTypeOf(userPreferences.wineType);
         }
         return true; // If no type specified, include all wines
       })
@@ -76,6 +74,9 @@ router.post('/find', async (req, res) => {
       userPreferences,
       matches: matchedWines,
       totalMatches: matchedWines.length,
+      // Tells an empty result apart: none of this type on the list, or none
+      // that fit the other choices.
+      typeOnList: wines.some((w) => wineTypeOf(w.type) === wineTypeOf(userPreferences.wineType)),
       moreMatches,
     });
   } catch (error) {

@@ -24,7 +24,7 @@ Return a JSON array where each wine object has these fields:
 - producer: string (keep as provided)
 - varietal: string (keep as provided)
 - region: string (keep as provided)
-- type: string (keep as provided: red, white, rose, sparkling, or dessert)
+- type: string (keep as provided: red, white, rose, orange, sparkling, or dessert)
 - acidity: "low", "medium", or "high"
 - lowConfidence: array of field names (from: acidity) where your confidence is LOW. If confident, return [].
 

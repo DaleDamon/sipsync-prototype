@@ -23,6 +23,7 @@ function PolarGraph({ preferences, profileName }) {
     const colors = {
       'red': '#8b0000',
       'white': '#4169e1',
+      'orange': '#d9822b',
       'sparkling': '#d4a500',
       'dessert': '#d4a574',
     };

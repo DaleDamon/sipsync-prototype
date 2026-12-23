@@ -919,7 +919,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         setMatches(scored(data.matches));
         setMoreMatches(scored(data.moreMatches));
         if (data.matches.length === 0) {
-          setError('No wines match your current preferences. Try loosening your filters — expand your price range, remove a flavor note, or adjust a slider.');
+          const type = preferences.wineType;
+          setError(type !== 'any' && data.typeOnList === false
+            ? `This restaurant's list has no ${type} wine. Try another type.`
+            : 'No wines match your current preferences. Try loosening your filters — expand your price range, remove a flavor note, or adjust a slider.');
         } else {
           trackEvent('pairing_result_viewed', { restaurantId: selectedRestaurant });
         }

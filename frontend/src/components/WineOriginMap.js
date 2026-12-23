@@ -131,6 +131,7 @@ const TYPE_COLORS = {
   white: '#c5a84f',
   'rosé': '#c97a94',
   rose: '#c97a94',
+  orange: '#d9822b',
   sparkling: '#5a9fc0',
   dessert: '#9e6b3c',
 };
