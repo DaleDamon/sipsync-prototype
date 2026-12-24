@@ -1030,6 +1030,25 @@
 .friends-error { color: var(--danger); font-size: 14px; margin: 8px 0; }
 .friends-notice { color: var(--brand-text); font-size: 14px; margin: 8px 0; }
 
+.friends-link {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--surface-muted);
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--text);
+}
+.friends-ask {
+  margin: 10px 0;
+  padding: 12px;
+  background: var(--surface-muted);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+}
+.friends-ask p { margin: 0; }
 .friends-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 
 .friends-primary {

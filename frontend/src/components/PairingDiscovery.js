@@ -10,6 +10,7 @@ import ServerCard from './ServerCard';
 import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
+import { OFFLINE } from '../utils/messages';
 import { restaurantLink, shareContent } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
@@ -93,6 +94,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const [searchResults, setSearchResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [didYouMean, setDidYouMean] = useState('');
   const [searchPending, setSearchPending] = useState(false);
   const searchRequestId = useRef(0);
   // Pagination (Phase 1.2): first page of 100 wines, then "Show more"
@@ -118,6 +120,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const [lastUpdated, setLastUpdated] = useState(null);
   // Matches after the top 8, used only for the Server Card's backup pick.
   const [moreMatches, setMoreMatches] = useState([]);
+  const [moreShown, setMoreShown] = useState(0); // how many of those are on screen
   // Wines saved this session, so the heart stays filled.
   const [savedWineIds, setSavedWineIds] = useState(new Set());
   // After the Server Card closes, its result card asks "Did you get it?"
@@ -692,7 +695,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       setSaveStatus('saved');
       setTimeout(() => setSaveStatus(''), 2000); // Clear status after 2 seconds
     } catch (err) {
-      setError('Failed to save preferences: ' + err.message);
+      setError("We couldn't save your preferences. Please try again.");
       setSaveStatus('');
     }
   };
@@ -728,7 +731,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       setNewProfileName('');
       setReplaceTargetId('');
     } catch (err) {
-      setError('Failed to save custom profile: ' + err.message);
+      setError("We couldn't save that profile. Please try again.");
     }
   };
 
@@ -825,18 +828,19 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         const groups = data.results || [];
         setSearchResults(groups);
         setSearchTotal(data.totalWines || 0);
+        setDidYouMean(data.didYouMean || '');
         setSearchShown(groups.reduce((n, g) => n + g.wines.length, 0));
         searchFetchedTerm.current = keyword;
         searchFetchedParams.current = suffix;
       } else {
-        setSearchError(data.error || 'Search failed');
+        setSearchError('Something went wrong with that search.');
         setSearchResults([]);
         setSearchTotal(0);
         setSearchShown(0);
       }
     } catch (err) {
       if (err.name === 'AbortError') return; // superseded by newer search — ignore
-      setSearchError('Network error: ' + err.message);
+      setSearchError(OFFLINE);
       setSearchResults([]);
     } finally {
       // Only the latest request may clear the loading/pending flags — a
@@ -974,6 +978,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           : (wines || []).map(({ matchScore, scoreBreakdown, ...wine }) => wine));
         setMatches(scored(data.matches));
         setMoreMatches(scored(data.moreMatches));
+        setMoreShown(0);
         if (data.matches.length === 0) {
           const type = preferences.wineType;
           setError(type !== 'any' && data.typeOnList === false
@@ -983,10 +988,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           trackEvent('pairing_result_viewed', { restaurantId: selectedRestaurant });
         }
       } else {
-        setError(data.error || 'Failed to find matches');
+        setError("We couldn't find matches just now. Please try again.");
       }
     } catch (err) {
-      if (openRestaurantRef.current === selectedRestaurant) setError('Network error: ' + err.message);
+      if (openRestaurantRef.current === selectedRestaurant) setError(OFFLINE);
     } finally {
       setLoading(false);
     }
@@ -1103,10 +1108,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         setFlagNote('');
       } else {
         const data = await response.json();
-        setError(data.error || 'Failed to submit report');
+        setError(data.error || "We couldn't send that report. Please try again.");
       }
     } catch (err) {
-      setError('Network error: ' + err.message);
+      setError(OFFLINE);
     }
   };
 
@@ -1251,17 +1256,26 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     if (searchError && !searchLoading) {
       return (
         <div className="search-error-state">
-          <p className="empty-state">⚠️ Search failed — {searchError}</p>
-          <p className="empty-state-hint">Check your connection, then try your search again.</p>
+          <p className="empty-state">{searchError}</p>
+          <button type="button" className="show-more-btn" onClick={() => performCrossRestaurantSearch(searchKeyword)}>Try again</button>
         </div>
       );
     }
 
     if (searchResults.length === 0 && !searchLoading) {
       return (
+        <>
         <p className="empty-state">
           No wines found{searchKeyword.trim() ? ` matching "${searchKeyword}"` : ''}{hasFilters(searchFilters) ? ' with these filters. Try removing one.' : ''}
         </p>
+        {didYouMean && (
+          <div className="search-show-more">
+            <button type="button" className="show-more-btn" onClick={() => { setSearchKeyword(didYouMean); performCrossRestaurantSearch(didYouMean); }}>
+              Did you mean {didYouMean}?
+            </button>
+          </div>
+        )}
+        </>
       );
     }
 
@@ -1523,7 +1537,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         </div>
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div className="error-message">
+          {error}
+          {error === OFFLINE && selectedRestaurant && searchMode === 'matching' && (
+            <> <button type="button" className="error-retry" onClick={handleFindMatches}>Try again</button></>
+          )}
+        </div>
+      )}
 
       {/* Wine Selection Confirmation Modal */}
       {confirmationModal && (
@@ -1616,7 +1637,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           <div className="banner-content">
             <div className="banner-text">
               <h3>🎯 Discover Your Wine Profile</h3>
-              <p>Answer a few quick questions to get personalized wine recommendations based on your taste preferences.</p>
+              <p>Answer about 12 quick questions to get personalized wine recommendations based on your taste preferences.</p>
             </div>
             <div className="banner-actions">
               <button className="quiz-prompt-btn" onClick={onStartQuiz}>
@@ -1691,6 +1712,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 value={selectedRestaurant || ''}
                 onChange={setSelectedRestaurant}
                 placeholder="Choose a restaurant..."
+                loadingText="Loading restaurants…"
                 openSignal={pickerOpenSignal}
               />
             )}
@@ -1856,22 +1878,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
         <div className="pref-row sliders-row">
           <div className="pref-item slider-item">
-            <label>
-              Acidity
-              <span
-                className="info-icon"
-                onClick={() => toggleInfoModal('acidity')}
-                title="Learn about acidity"
-              >
+            <div className="slider-heading">
+              <label htmlFor="slider-acidity">Acidity</label>
+              <button type="button" className="info-icon" onClick={() => toggleInfoModal('acidity')} aria-label="Learn about acidity" title="Learn about acidity">
                 ℹ️
-              </span>
-            </label>
+              </button>
+            </div>
             <div className="slider-container">
               <span className="slider-label">Soft</span>
               <input
                 type="range"
                 min="1"
                 max="3"
+                id="slider-acidity"
+                aria-valuetext={{ low: 'Soft', medium: 'Balanced', high: 'Zesty' }[preferences.acidity]}
                 value={reverseSlider[preferences.acidity]}
                 onChange={(e) => handleSliderChange('acidity', e.target.value)}
                 className="slider"
@@ -1882,22 +1902,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           </div>
 
           <div className="pref-item slider-item">
-            <label>
-              Tannins
-              <span
-                className="info-icon"
-                onClick={() => toggleInfoModal('tannins')}
-                title="Learn about tannins"
-              >
+            <div className="slider-heading">
+              <label htmlFor="slider-tannins">Tannins</label>
+              <button type="button" className="info-icon" onClick={() => toggleInfoModal('tannins')} aria-label="Learn about tannins" title="Learn about tannins">
                 ℹ️
-              </span>
-            </label>
+              </button>
+            </div>
             <div className="slider-container">
               <span className="slider-label">Smooth</span>
               <input
                 type="range"
                 min="1"
                 max="3"
+                id="slider-tannins"
+                aria-valuetext={{ low: 'Smooth', medium: 'Balanced', high: 'Grippy' }[preferences.tannins]}
                 value={reverseSlider[preferences.tannins]}
                 onChange={(e) => handleSliderChange('tannins', e.target.value)}
                 className="slider"
@@ -1908,22 +1926,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           </div>
 
           <div className="pref-item slider-item">
-            <label>
-              Body Weight
-              <span
-                className="info-icon"
-                onClick={() => toggleInfoModal('body')}
-                title="Learn about body weight"
-              >
+            <div className="slider-heading">
+              <label htmlFor="slider-body">Body Weight</label>
+              <button type="button" className="info-icon" onClick={() => toggleInfoModal('body')} aria-label="Learn about body weight" title="Learn about body weight">
                 ℹ️
-              </span>
-            </label>
+              </button>
+            </div>
             <div className="slider-container">
               <span className="slider-label">Light</span>
               <input
                 type="range"
                 min="1"
                 max="3"
+                id="slider-body"
+                aria-valuetext={{ light: 'Light', medium: 'Medium-bodied', full: 'Full' }[preferences.bodyWeight]}
                 value={reverseBodyWeight[preferences.bodyWeight] || 2}
                 onChange={(e) => handleSliderChange('bodyWeight', e.target.value)}
                 className="slider"
@@ -1934,22 +1950,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           </div>
 
           <div className="pref-item slider-item">
-            <label>
-              Sweetness
-              <span
-                className="info-icon"
-                onClick={() => toggleInfoModal('sweetness')}
-                title="Learn about sweetness"
-              >
+            <div className="slider-heading">
+              <label htmlFor="slider-sweetness">Sweetness</label>
+              <button type="button" className="info-icon" onClick={() => toggleInfoModal('sweetness')} aria-label="Learn about sweetness" title="Learn about sweetness">
                 ℹ️
-              </span>
-            </label>
+              </button>
+            </div>
             <div className="slider-container">
               <span className="slider-label">Dry</span>
               <input
                 type="range"
                 min="1"
                 max="3"
+                id="slider-sweetness"
+                aria-valuetext={{ dry: 'Dry', medium: 'A touch sweet', sweet: 'Sweet' }[preferences.sweetness]}
                 value={reverseSweetness[preferences.sweetness]}
                 onChange={(e) => handleSweetnessChange(e.target.value)}
                 className="slider"
@@ -2180,8 +2194,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
             )}
             {loading && <p className="loading-indicator">Searching...</p>}
             {matches.length > 0 ? (
+          <>
           <div className={`wine-list${loading ? ' results-loading' : ''}`}>
-            {matches.map((wine) => {
+            {[...matches, ...moreMatches.slice(0, moreShown)].map((wine) => {
               const restaurantName = restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '';
               return (
                 <WineMatchCard
@@ -2206,6 +2221,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               );
             })}
           </div>
+          {moreShown < moreMatches.length && (
+            <div className="search-show-more">
+              <button type="button" className="show-more-btn" onClick={() => setMoreShown(n => n + 8)}>
+                Show more {hasTaste ? 'matches' : 'wines'}
+              </button>
+            </div>
+          )}
+          </>
         ) : (
           <p className="empty-state">
             {selectedRestaurant ? 'Adjust your preferences to find wines' : 'Select a restaurant to get started'}

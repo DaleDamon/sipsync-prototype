@@ -1163,7 +1163,8 @@ function AdminPortal() {
           />
 
           <WineReviewTable
-            wines={filteredWines || parsedWines}
+            wines={parsedWines}
+            shown={filteredWines}
             onConfirm={handleManualEditSave}
           />
         </>

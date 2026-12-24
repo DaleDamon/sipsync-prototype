@@ -7,7 +7,7 @@ const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
 const { wineIdentityKey } = require('../utils/wineIdentity');
 const { WINE_TYPES } = require('../utils/wineTypes');
 const { FIELDS } = require('../utils/wineFacets');
-const { readQuery, hasFilters, matches, rankOf, facetOptions } = require('../utils/wineSearch');
+const { readQuery, hasFilters, matches, rankOf, facetOptions, didYouMean } = require('../utils/wineSearch');
 const { HISTORY_COLLECTION, buildEntry, cleanSource } = require('../utils/wineHistory');
 
 // POST /api/wines/restaurant/:restaurantId/add
@@ -309,7 +309,10 @@ router.get('/search', async (req, res) => {
     const results = (sort ? grouped : grouped.sort((a, b) => (a.bestRank - b.bestRank) || a.restaurantName.localeCompare(b.restaurantName)))
       .map(({ bestRank, ...rest }) => rest);
 
-    res.json({ results, totalWines: totalMatched, searchTerm: keyword });
+    res.json({
+      results, totalWines: totalMatched, searchTerm: keyword,
+      ...(totalMatched === 0 && { didYouMean: didYouMean(wines, q) }),
+    });
 
   } catch (error) {
     console.error('Error searching wines:', error);

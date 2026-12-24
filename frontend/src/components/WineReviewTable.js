@@ -12,14 +12,16 @@ const TANNINS_OPTIONS = ['low', 'medium', 'high'];
 const BODY_OPTIONS = ['light', 'medium', 'full'];
 const SWEETNESS_OPTIONS = ['dry', 'medium', 'sweet'];
 
-function WineReviewTable({ wines, onConfirm }) {
+// `shown`: the wines a filter lets through (null: all). Filtering only hides
+// rows. Saving deletes any wine missing from the list, so every row stays in it.
+function WineReviewTable({ wines, onConfirm, shown = null }) {
   const [rows, setRows] = useState(() =>
     wines.map((w, i) => ({ ...w, _id: i }))
   );
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState('asc');
 
-  const nextId = () => Math.max(0, ...rows.map(r => r._id)) + 1;
+  const nextId = () => Math.max(wines.length - 1, ...rows.map(r => r._id)) + 1;
 
   const updateRow = (id, field, value) => {
     setRows(prev => prev.map(r => r._id === id ? { ...r, [field]: value } : r));
@@ -69,9 +71,18 @@ function WineReviewTable({ wines, onConfirm }) {
     }
   };
 
+  const visibleRows = useMemo(() => {
+    if (!shown) return rows;
+    const ids = new Set();
+    const kept = new Set(shown);
+    wines.forEach((w, i) => { if (kept.has(w)) ids.add(i); });
+    // Rows added or copied here have no original wine; keep them in view.
+    return rows.filter(r => r._id >= wines.length || ids.has(r._id));
+  }, [rows, wines, shown]);
+
   const sortedRows = useMemo(() => {
-    if (!sortCol) return rows;
-    return [...rows].sort((a, b) => {
+    if (!sortCol) return visibleRows;
+    return [...visibleRows].sort((a, b) => {
       let aVal = a[sortCol] || '';
       let bVal = b[sortCol] || '';
       if (sortCol === 'price') {
@@ -85,7 +96,7 @@ function WineReviewTable({ wines, onConfirm }) {
       if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [rows, sortCol, sortDir]);
+  }, [visibleRows, sortCol, sortDir]);
 
   // Validation
   const validationErrors = useMemo(() => {
@@ -137,6 +148,10 @@ function WineReviewTable({ wines, onConfirm }) {
           </button>
         </div>
       </div>
+
+      {visibleRows.length < rows.length && (
+        <p className="filter-note">Showing {visibleRows.length} of {rows.length}. Confirm saves all {rows.length}, including the hidden ones.</p>
+      )}
 
       {validationErrors.length > 0 && (
         <div className="validation-summary">

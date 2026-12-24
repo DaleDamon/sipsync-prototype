@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { facetsOf, regionNode } = require('../utils/wineFacets');
-const { readQuery, hasFilters, matches, facetOptions } = require('../utils/wineSearch');
+const { readQuery, hasFilters, matches, facetOptions, didYouMean } = require('../utils/wineSearch');
 
 const w = (producer, varietal, region, x = {}) => ({ producer, varietal, region, year: '2020', type: 'red', price: 80, ...x });
 const grapes = (varietal, region = '', type = 'red') => facetsOf(w('P', varietal, region, { type })).grape;
@@ -61,4 +61,16 @@ test('the grape list matches the one the wine cards use', () => {
   const source = fs.readFileSync(path.join(__dirname, '../../frontend/src/utils/wineLabels.js'), 'utf8');
   const block = source.slice(source.indexOf('const GRAPES = ['), source.indexOf('].sort('));
   require('../data/grapeNames.json').forEach(n => assert.ok(block.includes(n.replace(/'/g, "\\'")) || block.includes(`"${n}"`), n));
+});
+
+test('spelling: offers the nearest word that finds wines, written as menus do', () => {
+  const mean = (keyword, more) => didYouMean(wines, readQuery({ keyword, ...more }));
+  assert.equal(mean('zinfandle'), 'Zinfandel');
+  assert.equal(mean('berreche'), 'Bérêche');
+  assert.equal(mean('gaja borolo'), 'Gaja Barolo');
+  assert.equal(mean('ridge zinfandal'), 'Ridge Zinfandel');
+  assert.equal(mean('xylophone'), null);
+  assert.equal(mean('barolo ridge'), null); // both spelled right, just no such wine
+  assert.equal(mean('gaja zinfandle'), null); // the fix would find nothing either
+  assert.equal(mean('borolo', { btgOnly: 'true' }), null);
 });

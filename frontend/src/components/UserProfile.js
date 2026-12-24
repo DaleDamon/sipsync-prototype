@@ -26,6 +26,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [profileSaving, setProfileSaving] = useState(false);
   const [pendingProfile, setPendingProfile] = useState(null);
   const [userAnalytics, setUserAnalytics] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [recommendations, setRecommendations] = useState([]);
   const [recsLoading, setRecsLoading] = useState(true);
   const [ratingModal, setRatingModal] = useState(null);
@@ -46,6 +47,8 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [mySharing, setMySharing] = useState(false);
   const [friendsBusy, setFriendsBusy] = useState(false);
   const [friendsError, setFriendsError] = useState('');
+  const [askReset, setAskReset] = useState(false);
+  const [askFriend, setAskFriend] = useState(null); // { id, action: 'remove' | 'block' }
   const [friendsNotice, setFriendsNotice] = useState('');
   const [sharedView, setSharedView] = useState(null);
   const [pendingInvite, setPendingInvite] = useState(null); // { token, inviterFirstName }
@@ -199,44 +202,51 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     }
   };
 
+  const copyInvite = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${invitePath}`);
+      trackEvent('friend_invite_shared', {});
+      setFriendsNotice('Invite link copied');
+    } catch (e) {
+      setFriendsNotice("Couldn't copy it. Press and hold the link to copy it yourself.");
+    }
+    setTimeout(() => setFriendsNotice(''), 4000);
+  };
+
   const resetInvite = async () => {
+    setAskReset(false);
+    setFriendsError('');
     setFriendsBusy(true);
     try {
       const res = await fetch(`${API_URL}/friends/invite-link/reset`, {
         method: 'POST',
         headers: friendsHeaders(),
       });
-      if (res.ok) {
-        const d = await res.json();
-        setInvitePath(d.path || null);
-        setFriendsNotice('New invite link created — the old one no longer works');
-        setTimeout(() => setFriendsNotice(''), 4000);
-      }
-    } catch (e) { /* non-fatal */ }
+      if (!res.ok) throw new Error('reset failed');
+      const d = await res.json();
+      setInvitePath(d.path || null);
+      setFriendsNotice('New invite link created. The old one no longer works.');
+      setTimeout(() => setFriendsNotice(''), 4000);
+    } catch (e) {
+      setFriendsError("We couldn't make a new link. Your old one still works.");
+    }
     setFriendsBusy(false);
   };
 
-  const removeFriend = async (friend) => {
+  const endFriendship = async (friend, action) => {
+    setAskFriend(null);
+    setFriendsError('');
     setFriendsBusy(true);
     try {
-      await fetch(`${API_URL}/friends/${friend.friendUserId}`, {
-        method: 'DELETE',
+      const res = await fetch(`${API_URL}/friends/${friend.friendUserId}${action === 'block' ? '/block' : ''}`, {
+        method: action === 'block' ? 'POST' : 'DELETE',
         headers: friendsHeaders(),
       });
+      if (!res.ok) throw new Error('not saved');
       await loadFriends();
-    } catch (e) { /* non-fatal */ }
-    setFriendsBusy(false);
-  };
-
-  const blockFriend = async (friend) => {
-    setFriendsBusy(true);
-    try {
-      await fetch(`${API_URL}/friends/${friend.friendUserId}/block`, {
-        method: 'POST',
-        headers: friendsHeaders(),
-      });
-      await loadFriends();
-    } catch (e) { /* non-fatal */ }
+    } catch (e) {
+      setFriendsError(`We couldn't ${action} ${friend.name}. Please try again.`);
+    }
     setFriendsBusy(false);
   };
 
@@ -393,6 +403,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     try {
       setLoading(true);
       setError('');
+      setLoadFailed(false);
 
       const [userResponse, historyResponse, restaurantsResponse] = await Promise.all([
         fetch(`${API_URL}/auth/user/${user.userId}`, {
@@ -440,7 +451,8 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         .catch(() => {});
 
     } catch (err) {
-      setError('Failed to load profile data: ' + err.message);
+      setError("We couldn't load your profile.");
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -457,7 +469,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       if (!response.ok) throw new Error('Failed to delete');
       setCustomProfiles(updated);
     } catch (err) {
-      setError('Failed to delete profile: ' + err.message);
+      setError("We couldn't delete that profile. Please try again.");
     }
   };
 
@@ -477,7 +489,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       setEditingProfileId(null);
       setEditingProfileName('');
     } catch (err) {
-      setError('Failed to rename profile: ' + err.message);
+      setError("We couldn't rename that profile. Please try again.");
     }
   };
 
@@ -509,7 +521,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       setQuizProfile(newName);
       setSavedPreferences(newPreferences);
     } catch (err) {
-      setError('Failed to update profile: ' + err.message);
+      setError("We couldn't switch your profile. Please try again.");
     } finally {
       setProfileSaving(false);
     }
@@ -631,7 +643,12 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         )}
       </div>
 
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div className="error-message" role="alert">
+          {error}
+          {loadFailed && <> <button type="button" className="error-retry" onClick={fetchUserData}>Try again</button></>}
+        </div>
+      )}
 
       {quizProfile && savedPreferences && (
         <PolarGraph preferences={savedPreferences} profileName={quizProfile} />
@@ -675,14 +692,27 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
             <div className="friends-block">
               <p className="friends-label">Your invite link</p>
               <p className="friends-note">Anyone with your link can ask to connect. Nothing is shared until you accept, and connecting only ever happens inside SipSync.</p>
+              {invitePath && <p className="friends-link">{`${window.location.origin}${invitePath}`}</p>}
               <div className="friends-actions">
                 <button type="button" className="friends-primary" onClick={shareInvite} disabled={!invitePath}>
                   Invite a friend
                 </button>
-                <button type="button" className="friends-quiet" onClick={resetInvite} disabled={friendsBusy}>
+                <button type="button" className="friends-quiet" onClick={copyInvite} disabled={!invitePath}>
+                  Copy link
+                </button>
+                <button type="button" className="friends-quiet" onClick={() => setAskReset(true)} disabled={friendsBusy || askReset}>
                   Reset link
                 </button>
               </div>
+              {askReset && (
+                <div className="friends-ask" role="alert">
+                  <p>Make a new link? The old one will stop working for anyone you've sent it to. Friends you already have stay connected.</p>
+                  <div className="friends-actions">
+                    <button type="button" className="friends-quiet danger" onClick={resetInvite}>Make a new link</button>
+                    <button type="button" className="friends-quiet" onClick={() => setAskReset(false)}>Keep this one</button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {friendRequests.length > 0 && (
@@ -718,7 +748,19 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
             {friendsList.length > 0 ? (
               <div className="friends-block">
-                {friendsList.map((f) => (
+                {friendsList.map((f) => (askFriend?.id === f.friendUserId ? (
+                  <div key={f.friendUserId} className="friends-ask" role="alert">
+                    <p>{askFriend.action === 'block'
+                      ? `Block ${f.name}? You'll be disconnected, and they won't be able to connect with you again. You can't undo this in the app.`
+                      : `Remove ${f.name}? You won't see each other's wines anymore. You can connect again later with an invite link.`}</p>
+                    <div className="friends-actions">
+                      <button type="button" className="friends-quiet danger" onClick={() => endFriendship(f, askFriend.action)}>
+                        {askFriend.action === 'block' ? 'Block' : 'Remove'} {f.name}
+                      </button>
+                      <button type="button" className="friends-quiet" onClick={() => setAskFriend(null)}>Cancel</button>
+                    </div>
+                  </div>
+                ) : (
                   <div key={f.friendUserId} className="friends-row">
                     <span>
                       <strong>{f.name}</strong>
@@ -730,11 +772,11 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                       {f.sharing && (
                         <button type="button" className="friends-quiet" onClick={() => openShared(f)}>Shared wines</button>
                       )}
-                      <button type="button" className="friends-quiet" disabled={friendsBusy} onClick={() => removeFriend(f)}>Remove</button>
-                      <button type="button" className="friends-quiet danger" disabled={friendsBusy} onClick={() => blockFriend(f)}>Block</button>
+                      <button type="button" className="friends-quiet" disabled={friendsBusy} onClick={() => setAskFriend({ id: f.friendUserId, action: 'remove' })}>Remove</button>
+                      <button type="button" className="friends-quiet danger" disabled={friendsBusy} onClick={() => setAskFriend({ id: f.friendUserId, action: 'block' })}>Block</button>
                     </span>
                   </div>
-                ))}
+                )))}
               </div>
             ) : (
               <p className="friends-note">No friends yet — send your invite link to someone you drink wine with.</p>
@@ -1154,7 +1196,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
             ) : (
               <p className="rating-sheet-prompt">{sharedView.name} isn’t sharing right now.</p>
             )}
-            <button className="rating-skip" onClick={() => setSharedView(null)}>close</button>
+            <button className="rating-skip" onClick={() => setSharedView(null)}>Close</button>
           </div>
         </div>
       )}
@@ -1179,7 +1221,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                 <span className="rating-btn-desc">Absolutely loved it</span>
               </button>
             </div>
-            <button className="rating-skip" onClick={() => { setRatingModal(null); setRatingError(''); }}>cancel</button>
+            <button className="rating-skip" onClick={() => { setRatingModal(null); setRatingError(''); }}>Cancel</button>
           </div>
         </div>
       )}

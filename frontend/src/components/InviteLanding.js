@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { API_URL } from '../config';
 import '../styles/InviteLanding.css';
+import { useRestaurantCount } from '../utils/restaurantCount';
 
 // Phase 2 Friends: the signed-out invite landing. Names the inviter
 // (first name only, from the public invite endpoint) and hands off to
@@ -8,6 +9,7 @@ import '../styles/InviteLanding.css';
 // Profile's Friends section.
 export default function InviteLanding({ token, onSignIn }) {
   const [inviterName, setInviterName] = useState(null);
+  const count = useRestaurantCount();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function InviteLanding({ token, onSignIn }) {
           <>
             <h2>{inviterName ? `${inviterName} invited you to SipSync` : 'You’re invited to SipSync'}</h2>
             <p>
-              SipSync matches your taste to the wine list at 100+ Chicago restaurants,
+              SipSync matches your taste to the wine lists at {count ? `${count} ` : ''}Chicago restaurants,
               so the right bottle is an easy call. Connect with {inviterName || 'your friend'} to
               pick bottles together.
             </p>

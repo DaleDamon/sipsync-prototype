@@ -1,11 +1,13 @@
 import React from 'react';
 import '../styles/LegalPages.css';
+import { useRestaurantCount } from '../utils/restaurantCount';
 
 // Static trust-layer pages (Phase 1.3). Disclosure wording is the minimal
 // option Dale approved on 2026-12-02. Privacy/Terms are plain-language
 // drafts pending attorney review.
 
 export function AboutPage({ onBack }) {
+  const count = useRestaurantCount();
   return (
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
@@ -13,7 +15,7 @@ export function AboutPage({ onBack }) {
       <p>
         SipSync helps you find a wine you'll love at Chicago restaurants. Tell us what
         you're in the mood for — or what you usually like — and we match it against the
-        actual wine lists of about 100 Chicago restaurants.
+        actual wine lists of {count ? `${count} ` : ''}Chicago restaurants.
       </p>
 
       <h3>How the lists work</h3>

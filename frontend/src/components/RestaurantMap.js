@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import '../styles/RestaurantMap.css';
 import { API_URL } from '../config';
 import { formatListDate, isStaleList } from '../utils/freshness';
+import { OFFLINE } from '../utils/messages';
 import neighborhoodsData from '../data/chicagoNeighborhoods.json';
 import { getCurrentPosition, haversineMiles, formatDistance, formatWalkTime, restaurantCoords } from '../utils/geo';
 
@@ -335,15 +336,16 @@ function RestaurantMap({ onRestaurantSelect }) {
   const fetchRestaurants = async () => {
     try {
       setLoading(true);
+      setError('');
       const response = await fetch(`${API_URL}/restaurants`);
       if (response.ok) {
         const data = await response.json();
         setRestaurants(data.restaurants || []);
       } else {
-        setError('Failed to fetch restaurants');
+        setError("We couldn't load the restaurants.");
       }
     } catch (err) {
-      setError('Error fetching restaurants: ' + err.message);
+      setError(OFFLINE);
     } finally {
       setLoading(false);
     }
@@ -406,6 +408,11 @@ function RestaurantMap({ onRestaurantSelect }) {
     ? [...visibleRestaurants].sort((a, b) => (distanceById.get(a.id) ?? Infinity) - (distanceById.get(b.id) ?? Infinity))
     : visibleRestaurants;
 
+  // Older records keep the neighborhood beside the address, not in it, and a
+  // few have none saved: those take the one their location falls in.
+  const areaOf = (restaurant) => restaurant.address?.neighborhood || restaurant.neighborhood
+    || getNeighborhood(...getCoords(restaurant)) || restaurant.address?.city || restaurant.city;
+
   return (
     <div className="map-container">
       <h2>🗺️ Restaurants Across Chicago</h2>
@@ -449,7 +456,11 @@ function RestaurantMap({ onRestaurantSelect }) {
         </div>
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div className="error-message" role="alert">
+          {error} <button type="button" className="error-retry" onClick={fetchRestaurants}>Try again</button>
+        </div>
+      )}
 
       {/* Search Bar */}
       {restaurantsWithCoords.length > 0 && (
@@ -565,11 +576,7 @@ function RestaurantMap({ onRestaurantSelect }) {
                 >
                   <div className="restaurant-info">
                     <h4>{restaurant.name}</h4>
-                    {restaurant.address?.street ? (
-                      <p className="city">{restaurant.address.neighborhood || restaurant.address.city}</p>
-                    ) : (
-                      <p className="city">{restaurant.city}</p>
-                    )}
+                    <p className="city">{areaOf(restaurant)}</p>
                     <p className="wine-count">
                       {restaurant.wineCount || 0} wines
                     </p>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import '../styles/AdminLogin.css';
+import { OFFLINE } from '../utils/messages';
 import { API_URL } from '../config';
 
 function AdminLogin({ onAdminLogin }) {
@@ -34,7 +35,7 @@ function AdminLogin({ onAdminLogin }) {
         setError(data.error || 'Login failed');
       }
     } catch (err) {
-      setError('Network error: ' + err.message);
+      setError(OFFLINE);
     } finally {
       setLoading(false);
     }

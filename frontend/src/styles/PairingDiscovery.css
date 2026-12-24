@@ -1037,11 +1037,25 @@
 }
 
 /* Info Icons */
+.slider-heading {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.pref-item .slider-heading label {
+  margin-bottom: 0;
+}
+
 .info-icon {
+  background: none;
+  border: none;
+  padding: 4px;
+  line-height: 1;
   cursor: pointer;
-  margin-left: 8px;
+  margin-left: 4px;
   font-size: 16px;
-  opacity: 0.6;
+  opacity: 0.75;
   transition: opacity 0.2s, transform 0.2s;
   display: inline-block;
   user-select: none;

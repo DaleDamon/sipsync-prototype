@@ -23,10 +23,10 @@
   --text-emphasis: #444444;
   --text-secondary: #555555;
   --text-muted: #666666;
-  --text-aa: #767676;
-  --text-subtle: #777777;
-  --text-faint: #888888;
-  --text-ghost: #bbbbbb;
+  --text-aa: #6b6b6b;
+  --text-subtle: #6b6b6b;
+  --text-faint: #6b6b6b;
+  --text-ghost: #6b6b6b;
   --text-faintest: #dddddd;
   --text-deep: #2b0a0a;
   --tan-text: #9e8878;
@@ -135,8 +135,8 @@
   --text-muted: #cdb69c;
   --text-aa: #c2ab8e;
   --text-subtle: #b3a189;
-  --text-faint: #a08e76;
-  --text-ghost: #8a7a66;
+  --text-faint: #b3a189;
+  --text-ghost: #b3a189;
   --text-faintest: #776855;
   --text-deep: #f3e9dc;
   --tan-text: #c8a583;
@@ -225,4 +225,16 @@ body {
 code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
+}
+
+/* "Try again" inside an error message */
+.error-retry {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

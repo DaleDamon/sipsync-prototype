@@ -918,7 +918,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
           <p className="tm-note">
             Liked your quick pick?{' '}
             <button type="button" className="tm-link" onClick={onStartQuiz}>
-              Keep your wine type — take the 2-minute quiz
+              Keep your wine type — take the quiz (about 12 quick questions)
             </button>
           </p>
         )}

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import '../styles/SearchableSelect.css';
 
-function SearchableSelect({ options, value, onChange, placeholder = 'Select...', disabled = false, openSignal = 0 }) {
+function SearchableSelect({ options, value, onChange, placeholder = 'Select...', disabled = false, openSignal = 0, loadingText = '' }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -198,7 +198,7 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
                 ))
               ) : (
                 <div className="searchable-select-no-results">
-                  No matches found
+                  {options.length === 0 && loadingText ? loadingText : 'No matches found'}
                 </div>
               )}
             </div>
