@@ -9,7 +9,7 @@ for(const r of d){if(r.from=='OSM')continue;
 if(r.from=='typed'&&(r.censusMoves==null||r.censusMoves>45)){skip.push(r.name);continue}
 let at,street,source='census';
 if(X[r.name]){at=X[r.name];source='census streets'}else if(A[r.name]){street=A[r.name][0];at=A[r.name].slice(1)}
-else{at=r.census&&r.census.at;const n=r.street.match(/^(\d+)\s+([NSEW])\w*\.?\s+(\w+)/);if(!at||!n||!r.census.matched.startsWith(n[1]+' '+n[2]+' '+n[3].toUpperCase())){skip.push('CHECK '+r.name+' '+r.street+' > '+(r.census&&r.census.matched));continue}}
+else{at=r.census&&r.census.at;const n=r.street.match(/^(\d+)\s+([NSEW])\w*\.?\s+(\w+)/);if(!at||!n||!r.census.matched.replace(/^(\d+) [NSEW] /,'$1 ').startsWith(n[1]+' '+n[3].toUpperCase())||(/^\d+ [NSEW] /.test(r.census.matched)&&r.census.matched.split(' ')[1]!==n[2])){skip.push('CHECK '+r.name+' '+r.street+' > '+(r.census&&r.census.matched));continue}}
 if(!(at[0]>41.8&&at[0]<42&&at[1]>-87.75&&at[1]<-87.6)){skip.push('BOX '+r.name);continue}
 todo.push({r,at,street,source,moves:m(at,r.here)})}
 const c={};todo.forEach(t=>{const k=t.r.from;c[k]=(c[k]||0)+1});
