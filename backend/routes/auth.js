@@ -240,7 +240,7 @@ router.get('/user/:userId/pairing-history', userAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('Error getting pairing history:', error);
-    res.status(500).json({ error: 'Failed to get pairing history' });
+    res.status(500).json({ error: 'Failed to get saved wines' });
   }
 });
 

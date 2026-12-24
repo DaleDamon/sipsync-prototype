@@ -605,7 +605,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
             </div>
           )}
           <p className="user-stats">
-            {pairingHistory.length} saved pairings • {visitedRestaurants.length} restaurants
+            {pairingHistory.length} saved {pairingHistory.length === 1 ? 'wine' : 'wines'} from {visitedRestaurants.length} {visitedRestaurants.length === 1 ? 'restaurant' : 'restaurants'}
           </p>
           <div className="appearance-setting">
             <span className="appearance-setting-label">Appearance</span>
@@ -783,10 +783,10 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       )}
 
       <div className="profile-content">
-        {/* Recent Pairings Section */}
+        {/* Saved Wines Section */}
         <div className="section">
           <div className="section-header-row">
-            <h3>Recent Pairings</h3>
+            <h3>Saved Wines</h3>
             {pairingHistory.length > 5 && (
               <button className="see-all-btn" onClick={() => setShowAllPairings(v => !v)}>
                 {showAllPairings ? 'Show less' : `See all (${pairingHistory.length})`}
@@ -871,7 +871,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
             </div>
           ) : (
             <p className="empty-state">
-              No saved pairings yet. Find some wines and save your favorites!
+              No saved wines yet. Find some wines and save your favorites!
             </p>
           )}
         </div>
@@ -895,7 +895,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                       <h4>{restaurant.restaurantName}</h4>
                       <p className="restaurant-city">{restaurant.city}</p>
                     </div>
-                    <span className="pairing-count">{restaurant.pairingCount} pairings</span>
+                    <span className="pairing-count">{restaurant.pairingCount} saved {restaurant.pairingCount === 1 ? 'wine' : 'wines'}</span>
                   </div>
                   <p className="last-visit">Last visited {formatDate(restaurant.lastVisit)}</p>
                 </div>
@@ -911,7 +911,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         {/* My Analytics Section */}
         {(() => {
           const totalPairings = userAnalytics?.totalPairings ?? pairingHistory.length;
-          const restaurantsExplored = userAnalytics?.restaurantsExplored ?? visitedRestaurants.length;
+          const restaurantsExplored = userAnalytics?.restaurantsExplored ?? '—';
           // Batch 1 item 4: wines saved from Search carry no score (stored
           // as 0) — leave them out so they don't drag the average down.
           const scoredPairings = pairingHistory.filter(p => typeof p.matchScore === 'number' && p.matchScore > 0);
@@ -972,7 +972,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
               <div className="user-analytics-stats">
                 <div className="user-analytics-stat">
                   <div className="user-analytics-stat-value">{totalPairings}</div>
-                  <div className="user-analytics-stat-label">Saved Pairings</div>
+                  <div className="user-analytics-stat-label">Saved Wines</div>
                 </div>
                 <div className="user-analytics-stat">
                   <div className="user-analytics-stat-value">{restaurantsExplored}</div>

@@ -11,6 +11,19 @@
   font-size: 32px;
 }
 
+.discovery-intro {
+  margin: -28px 0 32px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .discovery-intro {
+    margin: -8px 0 16px;
+    font-size: 15px;
+  }
+}
+
 .error-message {
   background-color: var(--danger-bg);
   color: var(--brand-text);

@@ -272,8 +272,20 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   useEffect(() => {
     if (!openRestaurantName) return undefined;
     document.title = `${openRestaurantName} wine list | SipSync`;
-    return () => { document.title = 'SipSync - Wine Pairing Discovery'; };
+    return () => { document.title = 'SipSync - Chicago Restaurant Wine Lists'; };
   }, [openRestaurantName]);
+
+  // A view counts however the restaurant was opened: the list, the map, a link
+  // or Near me. Coming back to the one already open isn't a second view.
+  useEffect(() => {
+    if (!openRestaurantName) return;
+    const view = `${user?.userId || 'guest'}:${selectedRestaurant}`;
+    try {
+      if (sessionStorage.getItem('sipsync_last_view') === view) return;
+      sessionStorage.setItem('sipsync_last_view', view);
+    } catch (e) { /* storage blocked: count it */ }
+    trackEvent('restaurant_view', { restaurantId: selectedRestaurant });
+  }, [openRestaurantName, selectedRestaurant, trackEvent, user?.userId]);
 
   const handleShareRestaurant = async () => {
     const outcome = await shareContent({
@@ -1041,7 +1053,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         // already in the user's saved pairings — no new save happened,
         // so don't count it as one and say so in the modal.
         if (!data.alreadySaved) {
-          trackEvent('wine_saved', { wineId: wine.wineId, restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) });
+          trackEvent('wine_saved', { wineId: wine.wineId, restaurantId: effectiveRestaurantId, wineName: getWineDisplayName(wine) });
           // Phase 1 item 4: after the FIRST saved wine on this device,
           // show the one-time Add to Home Screen tip — unless it was
           // already dismissed or the app is already running installed.
@@ -1057,10 +1069,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
         setTimeout(() => setConfirmationModal(null), 4000);
       } else {
-        setError('Failed to save pairing');
+        setError("Couldn't save that wine. Please try again.");
       }
     } catch (err) {
-      setError('Network error saving pairing: ' + err.message);
+      setError("Couldn't save that wine. Check your connection and try again.");
     }
   };
 
@@ -1121,11 +1133,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       <>
         <button
           className="flag-btn"
-          onClick={() => {
-            setFlaggingWineId(isOpen ? null : wine.wineId);
-            setFlagType('');
-            setFlagNote('');
-          }}
+          onClick={() => toggleFlag(wine)}
         >
           ⚑ Report issue
         </button>
@@ -1465,6 +1473,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   return (
     <div className="discovery-container">
       <h2>Find Your Perfect Wine</h2>
+      <p className="discovery-intro">
+        Real wine lists from {restaurants.length > 1 ? `${restaurants.length} ` : ''}Chicago restaurants, prices included.
+      </p>
 
       {/* Phase 2 Table Mode: the way back to a table this device is
           already seated at. */}
@@ -1547,7 +1558,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 <>
                   <p className="modal-message">
                     {confirmationModal.alreadySaved
-                      ? "This wine is already in your saved pairings — you'll find it in your Profile."
+                      ? "This wine is already in your saved wines. You'll find it in your Profile."
                       : "Once you've tried it, head to your Profile to give it a rating."}
                   </p>
                   <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
@@ -1678,10 +1689,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               <SearchableSelect
                 options={restaurantOptions}
                 value={selectedRestaurant || ''}
-                onChange={(val) => {
-                  setSelectedRestaurant(val);
-                  if (val) trackEvent('restaurant_view', { restaurantId: val });
-                }}
+                onChange={setSelectedRestaurant}
                 placeholder="Choose a restaurant..."
                 openSignal={pickerOpenSignal}
               />
@@ -1731,7 +1739,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               className="at-prompt-yes"
               onClick={() => {
                 setSelectedRestaurant(atPrompt.restaurant.restaurantId);
-                trackEvent('restaurant_view', { restaurantId: atPrompt.restaurant.restaurantId });
                 setAtPrompt(null);
               }}
             >

@@ -75,6 +75,11 @@ export function PrivacyPage({ onBack }) {
         matches, or being asked to sign in. If you later sign in on that device, we
         link that ID, and what it recorded, to your account.
       </p>
+      <p>
+        Each time you visit, with or without an account, we record with that ID where
+        you came from: the name of the site or app whose link you followed, or a label
+        in the link itself, such as the name of one of our ads or posts.
+      </p>
 
       <h3>Wine searches</h3>
       <p>

@@ -7,6 +7,10 @@ const { adminAuth } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { FieldValue } = require('firebase-admin/firestore');
+const { chicago, dayRange } = require('../utils/chicagoTime');
+const { pct, activationFor, sourceTable } = require('../utils/usageStats');
+
+const millis = (t) => (t?.toDate ? t.toDate().getTime() : (t ? new Date(t).getTime() : null));
 
 // Site-wide statistics read whole collections, so they are for admins only.
 
@@ -389,7 +393,11 @@ router.get('/user/:userId', userAuth, async (req, res) => {
       .collection('events')
       .where('userId', '==', userId)
       .where('eventType', '==', 'restaurant_view').get();
-    const restaurantIds = new Set(eventsSnap.docs.map(d => d.data().restaurantId).filter(Boolean));
+    // A wine saved from Search counts too: its restaurant was never "viewed".
+    const restaurantIds = new Set([
+      ...eventsSnap.docs.map(d => d.data().restaurantId),
+      ...pairings.map(p => p.restaurantId),
+    ].filter(Boolean));
     const restaurantsExplored = restaurantIds.size;
 
     // ── Wine type breakdown ──
@@ -551,6 +559,7 @@ router.post('/session', userAuth, async (req, res) => {
 // IP address is used only by the rate limiter, never stored.
 
 const GUEST_EVENT_TYPES = new Set([
+  'visit',
   'restaurant_view',
   'pairing_result_viewed',
   'server_card_opened',
@@ -564,12 +573,14 @@ const SIGNIN_CONTEXTS = new Set(['save', 'quiz', 'profile', 'table', 'preference
 const VISITOR_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const guestEventLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300 });
 
+// Where a visit came from: a tag in the link or the site's name, nothing more.
+const sourceString = (v) => (typeof v === 'string' && /^[\w .+-]{1,60}$/.test(v.trim()) ? v.trim().toLowerCase() : null);
 const shortString = (v, max) => (typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null);
 
 // POST /api/analytics/guest-event
 router.post('/guest-event', guestEventLimiter, async (req, res) => {
   try {
-    const { visitorId, eventType, restaurantId, context, sessionId } = req.body || {};
+    const { visitorId, eventType, restaurantId, context, sessionId, source, medium, campaign, signedIn } = req.body || {};
     if (!visitorId || !VISITOR_ID_RE.test(visitorId)) return res.status(400).json({ error: 'visitorId required' });
     if (!GUEST_EVENT_TYPES.has(eventType)) return res.status(400).json({ error: 'Unknown event type' });
 
@@ -579,6 +590,12 @@ router.post('/guest-event', guestEventLimiter, async (req, res) => {
       restaurantId: shortString(restaurantId, 128),
       context: SIGNIN_CONTEXTS.has(context) ? context : null,
       sessionId: shortString(sessionId, 64),
+      ...(eventType === 'visit' ? {
+        source: sourceString(source),
+        medium: sourceString(medium),
+        campaign: sourceString(campaign),
+        signedIn: signedIn === true,
+      } : {}),
       timestamp: FieldValue.serverTimestamp(),
     });
     res.json({ ok: true });
@@ -633,6 +650,7 @@ router.get('/guest-funnel', adminAuth, async (req, res) => {
     eventsSnap.forEach((doc) => {
       const e = doc.data();
       if (!e.visitorId || !e.eventType) return;
+      if (e.signedIn) return; // someone who arrived with an account isn't a guest
       if (!visitors[e.visitorId]) visitors[e.visitorId] = new Set();
       visitors[e.visitorId].add(e.eventType);
       if (e.eventType === 'signin_prompt_shown' && e.context) {
@@ -649,7 +667,6 @@ router.get('/guest-funnel', adminAuth, async (req, res) => {
     const reachedRestaurant = ids.filter((id) => has(id, 'restaurant_view') || has(id, 'pairing_result_viewed'));
     const reachedMatch = ids.filter((id) => has(id, 'pairing_result_viewed'));
     const matchThenLinked = reachedMatch.filter(linked);
-    const pct = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0);
 
     const prompts = Object.entries(promptShown)
       .map(([context, set]) => {
@@ -678,6 +695,26 @@ router.get('/guest-funnel', adminAuth, async (req, res) => {
   }
 });
 
+// GET /api/analytics/sources?from=&to=
+// Where visitors came from, and how many saw matches, saved and signed up.
+router.get('/sources', adminAuth, async (req, res) => {
+  try {
+    const { fromDate, toDate } = dayRange(req.query);
+    const inRange = (name) => db.collection(name)
+      .where('timestamp', '>=', fromDate).where('timestamp', '<=', toDate).get();
+    const [guestSnap, userSnap, linksSnap] = await Promise.all([
+      inRange('guest_events'), inRange('events'), db.collection('visitor_links').get(),
+    ]);
+    const read = (snap) => snap.docs.map((d) => ({ ...d.data(), at: millis(d.data().timestamp) }));
+    const links = {};
+    linksSnap.forEach((d) => { links[d.id] = d.data(); });
+    res.json({ sources: sourceTable({ guestEvents: read(guestSnap), userEvents: read(userSnap), links }) });
+  } catch (err) {
+    console.error('[Analytics] sources error:', err);
+    res.status(500).json({ error: 'Failed to load visitor sources' });
+  }
+});
+
 // GET /api/analytics/activation-funnel
 // Phase 0 Batch 1 (item 7, plan 0.3): the activation chain, per user —
 // quiz started -> quiz completed -> restaurant viewed -> first wine
@@ -687,72 +724,57 @@ router.get('/guest-funnel', adminAuth, async (req, res) => {
 // it happens at or after the previous step in the chain.
 router.get('/activation-funnel', adminAuth, async (req, res) => {
   try {
-    const [eventsSnap, usersSnap] = await Promise.all([
+    const [eventsSnap, guestSnap, linksSnap, usersSnap] = await Promise.all([
       db.collection('events').orderBy('timestamp', 'asc').get(),
+      db.collection('guest_events').get(),
+      db.collection('visitor_links').get(),
       db.collection('users').get(),
     ]);
 
     const names = {};
     usersSnap.forEach(d => { names[d.id] = d.data().name || ''; });
+    const links = {};
+    linksSnap.forEach(d => { links[d.id] = d.data(); });
 
-    const first = {}; // userId -> { eventType: firstTimestampMs }
-    eventsSnap.forEach(doc => {
-      const e = doc.data();
-      if (!e.userId || !e.eventType) return;
-      const ts = e.timestamp?.toDate ? e.timestamp.toDate().getTime()
-        : (e.timestamp ? new Date(e.timestamp).getTime() : null);
-      if (!ts) return;
-      if (!first[e.userId]) first[e.userId] = {};
-      if (first[e.userId][e.eventType] === undefined) first[e.userId][e.eventType] = ts;
-    });
+    // A quiz begun as a guest and finished signed in is one quiz, so a linked
+    // visitor's guest events join the account's.
+    const byUser = {};
+    const add = (userId, e) => {
+      const at = millis(e.timestamp);
+      if (userId && e.eventType && at) (byUser[userId] ||= []).push({ eventType: e.eventType, at });
+    };
+    eventsSnap.forEach(d => add(d.data().userId, d.data()));
+    guestSnap.forEach(d => add(links[d.data().visitorId]?.userId, d.data()));
 
     const DAY_MS = 24 * 60 * 60 * 1000;
     const stepUsers = { quiz_started: 0, quiz_completed: 0, restaurant_view: 0, wine_saved: 0 };
-    let completers = 0;
     let savedWithin14Days = 0;
     const users = [];
+    const iso = (ms) => (ms === null ? null : new Date(ms).toISOString());
 
-    Object.entries(first).forEach(([userId, f]) => {
-      const started = f.quiz_started ?? null;
-      const completed = f.quiz_completed ?? null;
-      const viewed = f.restaurant_view ?? null;
-      const saved = f.wine_saved ?? null;
+    Object.entries(byUser).forEach(([userId, events]) => {
+      const { started, completed, viewed, saved, firstSave } = activationFor(events);
+      if (started === null) return;
+      stepUsers.quiz_started++;
+      if (completed !== null) stepUsers.quiz_completed++;
+      if (viewed !== null) stepUsers.restaurant_view++;
+      if (saved !== null) stepUsers.wine_saved++;
 
-      const reachedStarted = started !== null;
-      const reachedCompleted = completed !== null && (started === null || completed >= started);
-      const viewAnchor = completed ?? started;
-      const reachedViewed = reachedCompleted && viewed !== null && (viewAnchor === null || viewed >= viewAnchor);
-      const saveAnchor = viewed ?? completed ?? started;
-      const reachedSaved = reachedViewed && saved !== null && (saveAnchor === null || saved >= saveAnchor);
-
-      if (reachedStarted) stepUsers.quiz_started++;
-      if (reachedCompleted) stepUsers.quiz_completed++;
-      if (reachedViewed) stepUsers.restaurant_view++;
-      if (reachedSaved) stepUsers.wine_saved++;
-
-      let daysToSave = null;
-      let within14Days = false;
-      if (reachedCompleted) {
-        completers++;
-        if (saved !== null && saved >= completed) {
-          daysToSave = Math.round(((saved - completed) / DAY_MS) * 10) / 10;
-          within14Days = daysToSave <= 14;
-          if (within14Days) savedWithin14Days++;
-        }
-      }
-
-      const iso = (ms) => (ms === null ? null : new Date(ms).toISOString());
+      const daysToSave = firstSave === null ? null : Math.round(((firstSave - completed) / DAY_MS) * 10) / 10;
+      const within14Days = firstSave !== null && firstSave - completed <= 14 * DAY_MS;
+      if (within14Days) savedWithin14Days++;
       users.push({
         userId,
         name: names[userId] || '',
         quizStarted: iso(started),
         quizCompleted: iso(completed),
         restaurantViewed: iso(viewed),
-        firstSave: iso(saved),
+        firstSave: iso(firstSave),
         daysToSave,
         within14Days,
       });
     });
+    const completers = stepUsers.quiz_completed;
 
     users.sort((a, b) => (b.quizCompleted || '').localeCompare(a.quizCompleted || ''));
 
@@ -783,9 +805,7 @@ router.get('/activation-funnel', adminAuth, async (req, res) => {
 router.get('/engagement', adminAuth, async (req, res) => {
   try {
     const { from, to } = req.query;
-    const fromDate = from ? new Date(from) : (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d; })();
-    const toDate = to ? new Date(to) : new Date();
-    toDate.setHours(23, 59, 59, 999);
+    const { fromDate, toDate } = dayRange({ from, to });
 
     // Query top-level events collection by time range
     const snap = await db.collection('events')
@@ -847,12 +867,12 @@ router.get('/engagement', adminAuth, async (req, res) => {
       const ts = e.timestamp?.toDate ? e.timestamp.toDate() : new Date(e.timestamp);
 
       // Daily breakdown
-      const day = ts.toISOString().split('T')[0];
+      const { day, hour } = chicago(ts);
       if (!daily[day]) daily[day] = { restaurant_view: 0, filter_applied: 0, pairing_result_viewed: 0 };
       if (daily[day][type] !== undefined) daily[day][type]++;
 
       // Peak hours
-      hourCounts[ts.getHours()]++;
+      hourCounts[hour]++;
 
       // Session depth
       if (e.sessionId) sessionEventCount[e.sessionId] = (sessionEventCount[e.sessionId] || 0) + 1;
@@ -869,9 +889,12 @@ router.get('/engagement', adminAuth, async (req, res) => {
       // Per-restaurant conversion
       if (e.restaurantId) {
         if (!restaurantConversion[e.restaurantId]) {
-          restaurantConversion[e.restaurantId] = { views: 0, results: 0, saves: 0 };
+          restaurantConversion[e.restaurantId] = { views: 0, results: 0, saves: 0, viewers: new Set(), savers: new Set() };
         }
-        if (type === 'restaurant_view')       restaurantConversion[e.restaurantId].views++;
+        if (type === 'restaurant_view') {
+          restaurantConversion[e.restaurantId].views++;
+          if (e.userId) restaurantConversion[e.restaurantId].viewers.add(e.userId);
+        }
         if (type === 'pairing_result_viewed') restaurantConversion[e.restaurantId].results++;
       }
 
@@ -946,7 +969,10 @@ router.get('/engagement', adminAuth, async (req, res) => {
         // Per-restaurant saves
         histSnap.docs.forEach(pDoc => {
           const rId = pDoc.data().restaurantId;
-          if (rId && restaurantConversion[rId]) restaurantConversion[rId].saves++;
+          if (rId && restaurantConversion[rId]) {
+            restaurantConversion[rId].saves++;
+            restaurantConversion[rId].savers.add(userDoc.id);
+          }
         });
       }
     }));
@@ -964,7 +990,9 @@ router.get('/engagement', adminAuth, async (req, res) => {
         views: c.views,
         results: c.results,
         saves: c.saves,
-        conversionRate: c.views > 0 ? Math.round((c.saves / c.views) * 1000) / 10 : 0,
+        // Of the people who viewed it, how many saved a wine there. Saves made
+        // from Search have no view, so saves over views could pass 100%.
+        conversionRate: pct([...c.viewers].filter((id) => c.savers.has(id)).length, c.viewers.size),
       }))
       .sort((a, b) => b.views - a.views);
 
@@ -974,12 +1002,18 @@ router.get('/engagement', adminAuth, async (req, res) => {
       avgEventsPerSession,
       returningUsers,
       returningUsersPct,
+      // continuedPct: the share of this step's people who also did the next one.
       funnel: [
-        { step: 'Restaurant Viewed', count: funnel.restaurant_view, users: funnelUsers.restaurant_view.size },
-        { step: 'Filters Applied', count: funnel.filter_applied, users: funnelUsers.filter_applied.size },
-        { step: 'Results Viewed', count: funnel.pairing_result_viewed, users: funnelUsers.pairing_result_viewed.size },
-        { step: 'Wine Saved', count: totalSaves, users: saveUsers.size },
-      ],
+        { step: 'Restaurant Viewed', count: funnel.restaurant_view, people: funnelUsers.restaurant_view },
+        { step: 'Filters Applied', count: funnel.filter_applied, people: funnelUsers.filter_applied },
+        { step: 'Results Viewed', count: funnel.pairing_result_viewed, people: funnelUsers.pairing_result_viewed },
+        { step: 'Wine Saved', count: totalSaves, people: saveUsers },
+      ].map(({ people, ...step }, i, all) => ({
+        ...step,
+        users: people.size,
+        continuedPct: all[i + 1] && people.size
+          ? Math.round(pct([...people].filter((id) => all[i + 1].people.has(id)).length, people.size)) : null,
+      })),
       dailyActivity: dailyArray,
       topRestaurants,
       peakHours: hourCounts.map((count, hour) => ({ hour, count })),
@@ -1013,9 +1047,7 @@ router.get('/engagement', adminAuth, async (req, res) => {
 router.get('/events/export.csv', adminAuth, async (req, res) => {
   try {
     const { from, to } = req.query;
-    const fromDate = from ? new Date(from) : (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d; })();
-    const toDate = to ? new Date(to) : new Date();
-    toDate.setHours(23, 59, 59, 999);
+    const { fromDate, toDate } = dayRange({ from, to });
 
     // Fetch events + lookup data in parallel
     const [snap, wineCache, usersSnap] = await Promise.all([
@@ -1051,19 +1083,19 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
     const EVENT_LABELS = {
       restaurant_view: 'Restaurant View',
       filter_applied: 'Filter Applied',
-      pairing_result_viewed: 'Pairing Result Viewed',
+      pairing_result_viewed: 'Matches Viewed',
     };
 
     const headers = [
-      'Date', 'Time (UTC)', 'Event', 'User Name', 'User Phone',
+      'Date', 'Time (Chicago)', 'Event', 'User Name', 'User Phone',
       'Restaurant', 'Wine', 'Session ID', 'Filters Applied',
     ];
 
     const rows = snap.docs.map(d => {
       const e = d.data();
       const ts = e.timestamp?.toDate ? e.timestamp.toDate() : null;
-      const date = ts ? ts.toISOString().slice(0, 10) : '';
-      const time = ts ? ts.toISOString().slice(11, 19) : '';
+      const date = ts ? chicago(ts).day : '';
+      const time = ts ? chicago(ts).time : '';
       const eventLabel = EVENT_LABELS[e.eventType] || e.eventType || '';
       const userName = userMap[e.userId] || '';
       const restaurantName = restaurantMap[e.restaurantId] || e.restaurantId || '';

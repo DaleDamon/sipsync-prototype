@@ -81,7 +81,7 @@ router.post('/find', async (req, res) => {
     });
   } catch (error) {
     console.error('Error finding pairings:', error);
-    res.status(500).json({ error: 'Failed to find wine pairings' });
+    res.status(500).json({ error: 'Failed to find matching wines' });
   }
 });
 
@@ -220,7 +220,7 @@ router.post('/save-pairing', userAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('Error saving pairing:', error);
-    res.status(500).json({ error: 'Failed to save pairing' });
+    res.status(500).json({ error: 'Failed to save wine' });
   }
 });
 
@@ -240,14 +240,14 @@ router.delete('/save-pairing/:pairingId', userAuth, async (req, res) => {
 
     const pairingDoc = await pairingRef.get();
     if (!pairingDoc.exists) {
-      return res.status(404).json({ error: 'Saved pairing not found' });
+      return res.status(404).json({ error: 'Saved wine not found' });
     }
 
     await pairingRef.delete();
     res.json({ message: 'Pairing removed successfully', pairingHistoryId: pairingId });
   } catch (error) {
     console.error('Error removing pairing:', error);
-    res.status(500).json({ error: 'Failed to remove pairing' });
+    res.status(500).json({ error: 'Failed to remove wine' });
   }
 });
 

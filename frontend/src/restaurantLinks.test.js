@@ -71,7 +71,7 @@ test('choosing and changing restaurants moves the address, and Back follows', as
   expect(path()).toBe('/restaurant/r1');
   await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 50)); });
   expect(path()).toBe('/find');
-  expect(document.title).toBe('SipSync - Wine Pairing Discovery');
+  expect(document.title).toBe('SipSync - Chicago Restaurant Wine Lists');
   expect(screen.queryByRole('button', { name: /^Share / })).toBeNull();
 });
 
@@ -131,4 +131,34 @@ test('Share hands over the restaurant link, or copies it', async () => {
   navigator.share = jest.fn(async () => {});
   fireEvent.click(button);
   await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1.html' })));
+});
+
+const views = () => global.fetch.mock.calls
+  .filter(([url]) => String(url).endsWith('/analytics/guest-event')).map(([, o]) => JSON.parse(o.body))
+  .filter((e) => e.eventType === 'restaurant_view').map((e) => e.restaurantId);
+
+test('a view counts once from a link, the map or the list', async () => {
+  const { unmount } = openAt('/restaurant/r1');
+  await screen.findByRole('button', { name: 'Share Aba' });
+  await waitFor(() => expect(views()).toEqual(['r1']));
+  await pick(/^Aba/, /Boka/);
+  await waitFor(() => expect(views()).toEqual(['r1', 'r2']));
+  unmount();
+  openAt('/map');
+  fireEvent.click(await screen.findByText('map pick Boka'));
+  await screen.findByRole('button', { name: 'Share Boka' });
+  expect(views()).toEqual(['r1', 'r2']);
+});
+
+test('a missing restaurant is not a view, and one visit is recorded', async () => {
+  openAt('/restaurant/gone');
+  await screen.findByRole('alert');
+  expect(views()).toEqual([]);
+  const visits = global.fetch.mock.calls.filter(([, o]) => o?.body && JSON.parse(o.body).eventType === 'visit');
+  expect(visits).toHaveLength(1);
+});
+
+test('the page says what SipSync is', async () => {
+  openAt('/find');
+  expect(await screen.findByText(/Real wine lists from 2 Chicago restaurants, prices included/)).toBeTruthy();
 });

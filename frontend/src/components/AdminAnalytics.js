@@ -5,14 +5,16 @@ import {
 import { API_URL } from '../config';
 import '../styles/AdminAnalytics.css';
 
+const chicagoDay = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+
 function getDefaultFrom() {
   const d = new Date();
   d.setDate(d.getDate() - 30);
-  return d.toISOString().split('T')[0];
+  return chicagoDay(d);
 }
 
 function getDefaultTo() {
-  return new Date().toISOString().split('T')[0];
+  return chicagoDay(new Date());
 }
 
 export default function AdminAnalytics({ restaurantId, token }) {
@@ -112,6 +114,27 @@ export default function AdminAnalytics({ restaurantId, token }) {
     fetchGuestFunnel();
   }, [fetchGuestFunnel]);
 
+  // Where visitors came from, for the dates above.
+  const [sources, setSources] = useState(null);
+  const [sourcesError, setSourcesError] = useState('');
+
+  const fetchSources = useCallback(async () => {
+    setSourcesError('');
+    try {
+      const res = await fetch(`${API_URL}/analytics/sources?from=${from}&to=${to}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load sources');
+      setSources((await res.json()).sources);
+    } catch {
+      setSourcesError('Could not load where visitors came from. Please try again.');
+    }
+  }, [token, from, to]);
+
+  useEffect(() => {
+    fetchSources();
+  }, [fetchSources]);
+
   if (!restaurantId) {
     return <div className="analytics-empty">Select a restaurant to view analytics.</div>;
   }
@@ -130,6 +153,38 @@ export default function AdminAnalytics({ restaurantId, token }) {
           onClick={() => downloadCsv(`${API_URL}/analytics/events/export.csv?from=${from}&to=${to}`, 'events.csv')}>
           ↓ Export Events CSV
         </button>
+      </div>
+
+      {/* ── WHERE VISITORS CAME FROM ── */}
+      <div className="analytics-section">
+        <div className="analytics-chart-wrap">
+          <h3 style={{ marginTop: 0 }}>Where Visitors Came From</h3>
+          <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+            For the dates above, counted per device since December 23, 2026. To track an ad or post, add a
+            label to its link: <code>sipsync.tech/?utm_source=instagram&amp;utm_campaign=restaurant-week</code>.
+            Links without a label often show as direct.
+          </p>
+          {sourcesError && <div className="admin-error-msg" style={{ marginBottom: 16 }}>{sourcesError}</div>}
+          {sources && (sources.length === 0 ? (
+            <div className="analytics-empty">No visits recorded for these dates.</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="analytics-history-table">
+                <thead>
+                  <tr><th>Source</th><th>Campaign</th><th>Visitors</th><th>Visits</th><th>Saw matches</th><th>Saved a wine</th><th>New accounts</th></tr>
+                </thead>
+                <tbody>
+                  {sources.map((s) => (
+                    <tr key={`${s.source}|${s.campaign}`}>
+                      <td>{s.source}</td><td>{s.campaign || '—'}</td><td>{s.visitors}</td><td>{s.visits}</td>
+                      <td>{s.sawMatches}</td><td>{s.saved}</td><td>{s.signedUp}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* ── GUEST FUNNEL (soft gate) ── */}
@@ -320,9 +375,9 @@ export default function AdminAnalytics({ restaurantId, token }) {
                   ) : (
                     <>
                       <div className="funnel-steps">
-                        {engagement.funnel.map((step, i) => {
-                          const topCount = engagement.funnel[0].count || 1;
-                          const pct = Math.round((step.count / topCount) * 100);
+                        {engagement.funnel.map((step) => {
+                          const most = Math.max(...engagement.funnel.map(s => s.users), 1);
+                          const pct = Math.round((step.users / most) * 100);
                           return (
                             <div key={step.step} className="funnel-step">
                               <div className="funnel-step-label">
@@ -332,9 +387,9 @@ export default function AdminAnalytics({ restaurantId, token }) {
                               <div className="funnel-bar-track">
                                 <div className="funnel-bar-fill" style={{ width: `${pct}%` }} />
                               </div>
-                              {i < engagement.funnel.length - 1 && engagement.funnel[i + 1].users > 0 && step.users > 0 && (
+                              {step.continuedPct !== null && (
                                 <div className="funnel-dropoff">
-                                  ↓ {Math.round((engagement.funnel[i + 1].users / step.users) * 100)}% continued
+                                  ↓ {step.continuedPct}% also did the next step
                                 </div>
                               )}
                             </div>
@@ -470,7 +525,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
                   <div className="analytics-chart-wrap">
                     <h3 style={{ marginTop: 0 }}>Restaurant Conversion</h3>
                     <p style={{ fontSize: 12, color: '#888', marginTop: 0, marginBottom: 12 }}>
-                      Highlighted rows (light red) have high views but low save rate — potential discovery friction.
+                      Save rate is the share of signed-in viewers who saved a wine there. Highlighted rows have many views but few saves.
                     </p>
                     <div style={{ overflowX: 'auto' }}>
                       <table className="analytics-history-table">

@@ -10,7 +10,7 @@ import AdminPortal from './components/AdminPortal';
 import FeedbackButton from './components/FeedbackButton';
 import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
 import { API_URL } from './config';
-import { logSession, trackGuestEvent, linkVisitor } from './hooks/useEventTracker';
+import { logSession, logVisit, trackGuestEvent, linkVisitor } from './hooks/useEventTracker';
 import { handleSessionExpired, renewSession } from './utils/sessionExpiry';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
 import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
@@ -256,6 +256,8 @@ function App() {
       }
     }
   }, []);
+
+  useEffect(() => { logVisit(); }, []);
 
   // Keep the address in step with the screen as the user taps around, so
   // a refresh or a bookmark restores the screen they were on.

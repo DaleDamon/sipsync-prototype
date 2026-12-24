@@ -26,6 +26,7 @@ function authHeaders() {
 // against a random id kept on their device (no phone, name or location).
 // The backend rejects any event type not on its own list too.
 const GUEST_EVENT_TYPES = new Set([
+  'visit',
   'restaurant_view',
   'pairing_result_viewed',
   'server_card_opened',
@@ -65,8 +66,46 @@ export function trackGuestEvent(eventType, extra = {}) {
       sessionId: getSessionId(),
       restaurantId: extra.restaurantId || null,
       context: extra.context || null,
+      ...(eventType === 'visit' ? extra : {}),
     }),
   }).catch(err => console.warn(`[analytics] failed to log guest ${eventType}:`, err));
+}
+
+// Where this visit came from: a tag in the link (?utm_source=instagram) or,
+// without one, the site it was opened from. Only the site's name is kept.
+const SITE_NAMES = { ig: 'instagram', fb: 'facebook', 't.co': 'x', 'twitter.com': 'x', twitter: 'x' };
+const OWN_SITES = /(^|\.)(sipsync\.tech|sipsync\.onrender\.com|sipsync-b400e\.web\.app|localhost)$/;
+const KNOWN_SITES = /^((google|bing|yahoo|duckduckgo)\..+|(instagram|facebook|linkedin|reddit|tiktok|threads|youtube)\.(com|net))$/;
+export function visitSource(search, referrer) {
+  const params = new URLSearchParams(search || '');
+  const clean = (v) => (v || '').trim().toLowerCase().replace(/[^\w .+-]/g, '').slice(0, 60);
+  let source = clean(params.get('utm_source'));
+  if (!source && referrer) {
+    try {
+      const host = new URL(referrer).hostname.toLowerCase().replace(/^(www|l|lm|m|out)\./, '');
+      if (!OWN_SITES.test(host)) source = KNOWN_SITES.test(host) ? host.split('.')[0] : host;
+    } catch (e) { /* not an address */ }
+  }
+  return {
+    source: SITE_NAMES[source] || source || null,
+    medium: clean(params.get('utm_medium')) || null,
+    campaign: clean(params.get('utm_campaign')) || null,
+  };
+}
+
+// Read when the page opens: the app rewrites the address soon after.
+const landing = { search: window.location.search, referrer: document.referrer };
+
+// One visit per browser tab, signed in or not.
+export function logVisit() {
+  try {
+    if (sessionStorage.getItem('sipsync_visit_logged')) return;
+    sessionStorage.setItem('sipsync_visit_logged', '1');
+    trackGuestEvent('visit', {
+      ...visitSource(landing.search, landing.referrer),
+      signedIn: !!localStorage.getItem('sipsyncToken'),
+    });
+  } catch (e) { /* storage blocked: the visit isn't counted */ }
 }
 
 // Right after sign-in: tie this device's visitor id to the account so the
