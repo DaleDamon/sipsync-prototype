@@ -12,9 +12,6 @@ async function testGeocoding() {
   console.log('Geocoding Service Test');
   console.log('========================================\n');
 
-  console.log(`Provider: ${process.env.GEOCODING_PROVIDER || 'google'}`);
-  console.log(`API Key configured: ${process.env.GOOGLE_MAPS_API_KEY ? 'Yes' : 'No'}\n`);
-
   // Test with Quartino Ristorante's actual address
   const testAddress = {
     street: '626 N State St',
@@ -56,10 +53,6 @@ async function testGeocoding() {
     console.log('========================================\n');
   } catch (error) {
     console.error('✗ Geocoding failed:', error.message);
-    console.error('\nPlease check:');
-    console.error('1. GOOGLE_MAPS_API_KEY is set in backend/.env');
-    console.error('2. Geocoding API is enabled in Google Cloud Console');
-    console.error('3. API key has proper permissions\n');
     process.exit(1);
   }
 }

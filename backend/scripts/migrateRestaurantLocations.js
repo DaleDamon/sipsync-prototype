@@ -82,7 +82,7 @@ async function migrateRestaurants() {
             latitude: coords.latitude,
             longitude: coords.longitude,
             accuracy: coords.accuracy,
-            source: process.env.GEOCODING_PROVIDER || 'google',
+            source: coords.source,
             lastUpdated: new Date().toISOString()
           },
           city: address.city,

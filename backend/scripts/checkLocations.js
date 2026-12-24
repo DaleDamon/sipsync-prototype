@@ -73,9 +73,7 @@ async function website(url, street) {
     const street = (r.address && r.address.street) || '';
     const c = r.coordinates || {};
     const here = [r.latitude ?? c.latitude, r.longitude ?? c.longitude];
-    // ROOFTOP is Google's own grade. The OpenStreetMap lookup that replaced
-    // it on 2026-12-02 was saved with the word "google" too, as APPROXIMATE.
-    const from = c.accuracy === 'ROOFTOP' ? 'Google' : c.source === 'manual' ? 'typed' : 'OSM';
+    const from = c.source || 'unknown';
     const clean = street.replace(/\s*#.*$/, '').replace(/\./g, '');
     const fail = () => null;
     const [us, map, site] = await Promise.all([

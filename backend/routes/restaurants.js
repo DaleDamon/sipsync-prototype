@@ -155,7 +155,7 @@ router.post('/', adminAuth, superAdminAuth, async (req, res) => {
         latitude: coords.latitude,
         longitude: coords.longitude,
         accuracy: coords.accuracy,
-        source: process.env.GEOCODING_PROVIDER || 'google',
+        source: coords.source,
         lastUpdated: new Date().toISOString()
       };
     } catch (geocodeError) {
@@ -270,7 +270,7 @@ router.put('/:restaurantId', adminAuth, superAdminAuth, async (req, res) => {
           latitude: coords.latitude,
           longitude: coords.longitude,
           accuracy: coords.accuracy,
-          source: process.env.GEOCODING_PROVIDER || 'google',
+          source: coords.source,
           lastUpdated: new Date().toISOString()
         };
 
