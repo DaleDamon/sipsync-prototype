@@ -262,21 +262,18 @@ function App() {
   useEffect(() => {
     // 'auth' is only the pre-mount placeholder now that guests browse too.
     if (currentScreen === 'auth') return;
+    const target = pathForScreen(currentScreen, preSelectedRestaurant);
+    const path = window.location.pathname.replace(/(.)\/$/, '$1');
     if (!addressSyncReady.current) {
       addressSyncReady.current = true;
+      // A shared link, written as the plain address without adding an entry.
+      if (path === `${target}.html`) window.history.replaceState({}, document.title, target);
       return;
     }
     if (showQuiz || anonQuizOpen) return;
-    const target = pathForScreen(currentScreen, preSelectedRestaurant);
-    const path = window.location.pathname.replace(/(.)\/$/, '$1');
     if (!target || path === target) return;
     // "/" is Find Wines too: Back to it must not add a new entry.
     if (target === '/find' && path === '/') return;
-    if (path === `${target}.html`) {
-      // A shared link, written as the plain address without adding an entry.
-      window.history.replaceState({}, document.title, target);
-      return;
-    }
     if (target === '/find' && path.startsWith('/restaurant/')) {
       // The restaurant was closed or never existed: Back shouldn't return to it.
       window.history.replaceState({}, document.title, target);

@@ -100,6 +100,19 @@ test('an unknown restaurant says so and offers the list', async () => {
   expect(path()).toBe('/restaurant/r1');
 });
 
+test('late results for a missing restaurant are dropped', async () => {
+  const base = global.fetch;
+  let finish;
+  global.fetch = jest.fn((url, opts) => (String(url).endsWith('/pairings/find')
+    ? new Promise(r => { finish = () => r({ ok: true, status: 200, json: async () => ({ matches: [], moreMatches: [] }) }); })
+    : new Promise(r => setTimeout(() => r(base(url, opts)), String(url).endsWith('/restaurants') ? 1200 : 0))));
+  openAt('/restaurant/gone');
+  await waitFor(() => expect(finish).toBeTruthy(), { timeout: 1100 });
+  await screen.findByRole('alert', {}, { timeout: 3000 });
+  await act(async () => { finish(); await new Promise(r => setTimeout(r, 50)); });
+  expect(screen.queryByText(/No wines match/)).toBeNull();
+});
+
 test('a failed load is not called a missing restaurant', async () => {
   failList = true;
   openAt('/restaurant/r1');

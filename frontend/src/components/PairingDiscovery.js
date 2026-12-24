@@ -253,6 +253,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRestaurant]);
 
+  // Results that arrive after the restaurant was changed or closed are dropped.
+  const openRestaurantRef = useRef(selectedRestaurant);
+  openRestaurantRef.current = selectedRestaurant;
+
   // A link can name a restaurant that was removed, or be cut short. Say so
   // once the list has loaded; a failed load has its own message.
   useEffect(() => {
@@ -940,6 +944,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       });
 
       const data = await response.json();
+      if (openRestaurantRef.current !== selectedRestaurant) return;
 
       if (response.ok) {
         console.log('[PAIRING] Received', data.matches?.length, 'matches');
@@ -969,7 +974,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         setError(data.error || 'Failed to find matches');
       }
     } catch (err) {
-      setError('Network error: ' + err.message);
+      if (openRestaurantRef.current === selectedRestaurant) setError('Network error: ' + err.message);
     } finally {
       setLoading(false);
     }
