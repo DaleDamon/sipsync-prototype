@@ -3,7 +3,7 @@ import '../styles/UserProfile.css';
 import PolarGraph from './PolarGraph';
 import ServerCard from './ServerCard';
 import { useEventTracker } from '../hooks/useEventTracker';
-import { shareContent } from '../utils/share';
+import { restaurantLink, shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { QUIZ_PROFILES, currentProfileName } from '../utils/quizProfiles';
@@ -849,7 +849,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                         const outcome = await shareContent({
                           title: 'SipSync',
                           text: `${pairing.wineName} at ${pairing.restaurantName} — a wine I found on SipSync:`,
-                          url: `https://sipsync.tech/restaurant/${pairing.restaurantId}`,
+                          url: restaurantLink(pairing.restaurantId),
                         });
                         if (outcome === 'shared' || outcome === 'copied') {
                           trackEvent('content_shared', { shareType: 'saved_wine', restaurantId: pairing.restaurantId });

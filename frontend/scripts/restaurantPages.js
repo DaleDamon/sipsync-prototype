@@ -1,7 +1,8 @@
 // Runs after the build. Apps that preview links (Messages, Instagram,
 // Facebook) don't run the site's code, so each restaurant gets a copy of the
 // built page with its own title, description and address. The app itself is
-// the same. A restaurant added later shows the general SipSync preview until
+// the same. The host only serves these at /restaurant/<id>.html (the plain
+// address gets the general page), so Share sends that one. A restaurant added later shows the general SipSync preview until
 // the next deploy. This must never fail a deploy: on any problem the site
 // ships with the general preview.
 const fs = require('fs');
@@ -16,7 +17,7 @@ const escapeHtml = (value) => String(value)
 // Replacements are functions so a "$" in a name is never special.
 function pageFor(template, restaurant) {
   const name = String(restaurant.name).trim();
-  const url = `${SITE}/restaurant/${restaurant.restaurantId}`;
+  const url = `${SITE}/restaurant/${restaurant.restaurantId}.html`;
   const title = escapeHtml(`${name} wine list | SipSync`);
   const description = escapeHtml(`Browse the wine list at ${name}, prices included, and find the wine that fits your taste.`);
   const swap = (html, pattern, replacement) => {
@@ -46,26 +47,27 @@ async function loadRestaurants(fetchImpl = fetch, tries = 3, waitMs = 5000) {
 
 function writePages(buildDir, restaurants) {
   const template = fs.readFileSync(path.join(buildDir, 'index.html'), 'utf8');
+  // The host answers a missing .html address with this file, so a link to a
+  // restaurant without a page still opens the app.
+  fs.writeFileSync(path.join(buildDir, '404.html'), template);
+  const folder = path.join(buildDir, 'restaurant');
+  fs.mkdirSync(folder, { recursive: true });
   let count = 0;
   for (const restaurant of restaurants) {
-    // The id becomes a folder name, so only plain ids are used.
+    // The id becomes a file name, so only plain ids are used.
     if (!restaurant.name || !/^[A-Za-z0-9_-]+$/.test(restaurant.restaurantId || '')) continue;
-    const dir = path.join(buildDir, 'restaurant', restaurant.restaurantId);
-    fs.mkdirSync(dir, { recursive: true });
-    const html = pageFor(template, restaurant);
-    fs.writeFileSync(path.join(dir, 'index.html'), html);
-    // The host sends /restaurant/<id> to the general page unless this exists.
-    fs.writeFileSync(`${dir}.html`, html);
+    fs.writeFileSync(path.join(folder, `${restaurant.restaurantId}.html`), pageFor(template, restaurant));
     count++;
   }
-  // Temporary: does the host serve a page saved without a file ending?
-  if (restaurants.length) fs.writeFileSync(path.join(buildDir, 'restaurant', 'preview-check'), pageFor(template, { ...restaurants[0], name: 'Preview check' }));
   return count;
 }
 
 if (require.main === module) {
-  loadRestaurants()
-    .then(restaurants => console.log(`[previews] wrote ${writePages(path.join(__dirname, '..', 'build'), restaurants)} restaurant pages`))
+  const build = path.join(__dirname, '..', 'build');
+  Promise.resolve()
+    .then(() => writePages(build, [])) // 404.html is needed even if the list can't be read
+    .then(() => loadRestaurants())
+    .then(restaurants => console.log(`[previews] wrote ${writePages(build, restaurants)} restaurant pages`))
     .catch(error => console.warn(`[previews] skipped, links use the general preview: ${error.message}`));
 }
 

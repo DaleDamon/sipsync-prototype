@@ -11,7 +11,7 @@ test('a restaurant page carries its own preview and keeps the rest', () => {
   const name = 'Hugo\'s $&amp; &lt;Bar&gt; &quot;&amp;&quot; Fish';
   expect(html).toContain(`<title>${name} wine list | SipSync</title>`);
   expect(html).toContain(`property="og:title" content="${name} wine list | SipSync"`);
-  expect(html).toContain('property="og:url" content="https://sipsync.tech/restaurant/abc"');
+  expect(html).toContain('property="og:url" content="https://sipsync.tech/restaurant/abc.html"');
   expect(html).toContain('https://sipsync.tech/share-card.png');
   expect(html).toContain('<div id="root">');
   expect(html.match(/<title>/g)).toHaveLength(1);
@@ -22,7 +22,8 @@ test('one page per restaurant, and an odd id never becomes a path', () => {
   fs.writeFileSync(path.join(dir, 'index.html'), template);
   const count = writePages(dir, [{ name: 'Aba', restaurantId: 'r1' }, { name: 'Bad', restaurantId: '../../x' }, { restaurantId: 'r2' }]);
   expect(count).toBe(1);
-  expect(fs.readFileSync(path.join(dir, 'restaurant', 'r1', 'index.html'), 'utf8')).toContain('Aba wine list');
+  expect(fs.readFileSync(path.join(dir, 'restaurant', 'r1.html'), 'utf8')).toContain('Aba wine list');
+  expect(fs.readFileSync(path.join(dir, '404.html'), 'utf8')).toBe(template);
   expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toBe(template);
 });
 

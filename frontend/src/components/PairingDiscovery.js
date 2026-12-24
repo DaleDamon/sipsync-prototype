@@ -10,7 +10,7 @@ import ServerCard from './ServerCard';
 import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
-import { shareContent } from '../utils/share';
+import { restaurantLink, shareContent } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName } from '../utils/quizProfiles';
@@ -275,7 +275,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     const outcome = await shareContent({
       title: `${openRestaurantName} wine list | SipSync`,
       text: `${openRestaurantName}'s wine list on SipSync`,
-      url: `https://sipsync.tech/restaurant/${selectedRestaurant}`,
+      url: restaurantLink(selectedRestaurant),
     });
     if (outcome === 'copied') setShareNote('Link copied');
     else if (outcome === 'failed') setShareNote("Couldn't share. Copy the address from your browser instead.");

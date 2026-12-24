@@ -272,6 +272,11 @@ function App() {
     if (!target || path === target) return;
     // "/" is Find Wines too: Back to it must not add a new entry.
     if (target === '/find' && path === '/') return;
+    if (path === `${target}.html`) {
+      // A shared link, written as the plain address without adding an entry.
+      window.history.replaceState({}, document.title, target);
+      return;
+    }
     if (target === '/find' && path.startsWith('/restaurant/')) {
       // The restaurant was closed or never existed: Back shouldn't return to it.
       window.history.replaceState({}, document.title, target);

@@ -51,6 +51,14 @@ test('a trailing slash or full stop on the link is harmless', async () => {
   await screen.findByRole('button', { name: 'Share Aba' });
 });
 
+test('a shared .html link opens the restaurant at its plain address, with no extra Back step', async () => {
+  const before = window.history.length;
+  openAt('/restaurant/r1.html');
+  await screen.findByRole('button', { name: 'Share Aba' });
+  expect(path()).toBe('/restaurant/r1');
+  expect(window.history.length).toBe(before);
+});
+
 test('choosing and changing restaurants moves the address, and Back follows', async () => {
   openAt('/find');
   await waitFor(() => expect(global.fetch).toHaveBeenCalled());
@@ -106,8 +114,8 @@ test('Share hands over the restaurant link, or copies it', async () => {
   navigator.clipboard = { writeText: jest.fn(async () => {}) };
   fireEvent.click(button);
   expect(await screen.findByText('Link copied')).toBeTruthy();
-  expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain('https://sipsync.tech/restaurant/r1');
+  expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain('https://sipsync.tech/restaurant/r1.html');
   navigator.share = jest.fn(async () => {});
   fireEvent.click(button);
-  await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1' })));
+  await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1.html' })));
 });
