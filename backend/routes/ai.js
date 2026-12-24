@@ -4,7 +4,7 @@ const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { normalizeIdentityText, bottleSize } = require('../utils/wineIdentity');
 const { wineTypeOf } = require('../utils/wineTypes');
-const { mergeSameWineRows, sameWordsMoved } = require('../utils/wineDedupe');
+const { mergeSameWineRows, mergeSameBinRows, sameWordsMoved, cleanBin } = require('../utils/wineDedupe');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
 
@@ -160,6 +160,7 @@ For each wine, extract:
 - type: string (one of: red, white, rose, orange, sparkling, dessert — see ORANGE WINE below)
 - price: number (the bottle price as a number, no dollar sign) — set to null if no bottle price exists
 - glassPrice: number or null — read the pricing guidance below carefully before filling this field
+- bin: string or null — the bin or item number printed next to this wine, usually at the start of its line (e.g. "5081" in "5081 PINOT GRIGIO | Primosic | 2020 70"). Copy it exactly. It is never the vintage, the price, a bottle size or a page number. If no such number is printed for this wine, set bin to null; never make one up.
 
 NAMING — producer and varietal must be consistent across every menu:
 - If the wine has its own name (a proprietary name, cuvée, vineyard, or appellation such as "Patelin", "Insignia", "Gap's Crown", "Chianti Classico"), write varietal as "Name (Grapes)": the name FIRST, then the grape(s) in parentheses. Never put the grape first and the name in parentheses.
@@ -200,6 +201,7 @@ Acidity calibration — use these as probabilistic defaults, adjusted by produce
 - When genuinely uncertain about a specific producer's acidity level, assign the varietal default above and add "acidity" to lowConfidence rather than defaulting to medium.
 
 DEDUPLICATION — this is critical: Many menus list wines in separate "By the Glass" and "By the Bottle" sections. When you see the same wine appearing in both sections, create ONE entry with both prices — glassPrice from the glass section and price from the bottle section. Match wines across sections by producer + varietal + region similarity. Do NOT create two separate objects for the same wine.
+Two bottle lines with different bin numbers are always two entries, even when everything but the vintage or vineyard is the same. Read the vintage from each wine's own line, never from the line above or below.
 
 Additional extraction rules:
 - If the menu has section headers like "Light Whites", "Medium Reds", "Full Body" — use those as direct signals for bodyWeight and type
@@ -389,6 +391,7 @@ function sanitizeWines(wines) {
     // If bottle price equals glass price, the glass price leaked into the bottle field — clear it
     const resolvedBottlePrice = (glassPrice && bottlePrice === glassPrice) ? 0 : bottlePrice;
     return {
+    bin: cleanBin(wine.bin, wine.year),
     year: wine.year || '',
     producer: wine.producer || '',
     varietal: wine.varietal || '',
@@ -414,11 +417,12 @@ function sanitizeWines(wines) {
 function deduplicateWines(wines) {
   // Rows with different bottle prices always stay separate — see
   // backend/utils/wineDedupe.js.
-  const deduped = mergeSameWineRows(wines);
+  const deduped = mergeSameWineRows(mergeSameBinRows(wines));
   if (deduped.length < wines.length) {
     console.log(`[AI] Deduplication: merged ${wines.length - deduped.length} duplicate wine entry(s) → ${deduped.length} unique wines`);
   }
-  return mergeSplitPriceRows(deduped);
+  // The bin has done its job; saved wines don't carry it.
+  return mergeSplitPriceRows(deduped).map(({ bin, ...wine }) => wine);
 }
 
 // --- Split-row merge ---------------------------------------------------
