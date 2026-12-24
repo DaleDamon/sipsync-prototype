@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import '../styles/SearchableSelect.css';
 
-function SearchableSelect({ options, value, onChange, placeholder = 'Select...', disabled = false }) {
+function SearchableSelect({ options, value, onChange, placeholder = 'Select...', disabled = false, openSignal = 0 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -41,6 +41,11 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
       document.body.style.overflow = '';
     };
   }, [isOpen]);
+
+  // The parent can open the list (e.g. from a "See all restaurants" button)
+  useEffect(() => {
+    if (openSignal > 0) setIsOpen(true);
+  }, [openSignal]);
 
   // Focus input when dropdown opens
   useEffect(() => {

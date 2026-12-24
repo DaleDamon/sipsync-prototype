@@ -1,0 +1,113 @@
+import React from 'react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+
+jest.mock('./components/RestaurantMap', () => ({ onRestaurantSelect }) => (
+  <button onClick={() => onRestaurantSelect('r2')}>map pick Boka</button>
+));
+jest.mock('./components/AdminPortal', () => () => null);
+jest.mock('./components/UserProfile', () => () => null);
+jest.mock('./components/PolarGraph', () => () => null);
+jest.mock('./components/WineOriginMap', () => () => null);
+const App = require('./App').default;
+
+const LIST = [{ restaurantId: 'r1', name: 'Aba', city: 'Chicago' }, { restaurantId: 'r2', name: 'Boka', city: 'Chicago' }];
+let failList;
+const openAt = (path) => { window.history.replaceState({}, '', path); return render(<App />); };
+const path = () => window.location.pathname;
+const pick = async (from, to) => {
+  fireEvent.click(await screen.findByRole('button', { name: from }));
+  fireEvent.click(await screen.findByRole('option', { name: to }));
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  failList = false;
+  document.title = 'SipSync';
+  Element.prototype.scrollIntoView = () => {};
+  delete navigator.share;
+  global.fetch = jest.fn(async (url) => {
+    if (String(url).endsWith('/restaurants')) {
+      if (failList) throw new Error('offline');
+      return { ok: true, status: 200, json: async () => ({ restaurants: [...LIST] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ matches: [], moreMatches: [] }) };
+  });
+});
+
+test('a restaurant link opens it and stays in the address', async () => {
+  openAt('/restaurant/r1');
+  expect(await screen.findByRole('button', { name: 'Share Aba' })).toBeTruthy();
+  expect(path()).toBe('/restaurant/r1');
+  expect(document.title).toBe('Aba wine list | SipSync');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a trailing slash or full stop on the link is harmless', async () => {
+  const { unmount } = openAt('/restaurant/r1/');
+  await screen.findByRole('button', { name: 'Share Aba' });
+  unmount();
+  openAt('/restaurant/r1.');
+  await screen.findByRole('button', { name: 'Share Aba' });
+});
+
+test('choosing and changing restaurants moves the address, and Back follows', async () => {
+  openAt('/find');
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  await pick(/Choose a restaurant/, /Aba/);
+  await waitFor(() => expect(path()).toBe('/restaurant/r1'));
+  await pick(/^Aba/, /Boka/);
+  await waitFor(() => expect(path()).toBe('/restaurant/r2'));
+  await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 50)); });
+  await screen.findByRole('button', { name: 'Share Aba' });
+  expect(path()).toBe('/restaurant/r1');
+  await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 50)); });
+  expect(path()).toBe('/find');
+  expect(document.title).toBe('SipSync - Wine Pairing Discovery');
+  expect(screen.queryByRole('button', { name: /^Share / })).toBeNull();
+});
+
+test('Back to the home address does not trap the visitor', async () => {
+  openAt('/');
+  await pick(/Choose a restaurant/, /Aba/);
+  await waitFor(() => expect(path()).toBe('/restaurant/r1'));
+  await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 50)); });
+  expect(path()).toBe('/');
+});
+
+test('a restaurant picked on the map gets its address', async () => {
+  openAt('/map');
+  fireEvent.click(await screen.findByText('map pick Boka'));
+  await screen.findByRole('button', { name: 'Share Boka' });
+  expect(path()).toBe('/restaurant/r2');
+});
+
+test('an unknown restaurant says so and offers the list', async () => {
+  openAt('/restaurant/gone');
+  expect((await screen.findByRole('alert')).textContent).toMatch(/couldn't find that restaurant/);
+  await waitFor(() => expect(path()).toBe('/find'));
+  fireEvent.click(screen.getByRole('button', { name: 'See all restaurants' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Aba/ }));
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(path()).toBe('/restaurant/r1');
+});
+
+test('a failed load is not called a missing restaurant', async () => {
+  failList = true;
+  openAt('/restaurant/r1');
+  expect(await screen.findByText(/Couldn't load restaurants/)).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(path()).toBe('/restaurant/r1');
+});
+
+test('Share hands over the restaurant link, or copies it', async () => {
+  openAt('/restaurant/r1');
+  const button = await screen.findByRole('button', { name: 'Share Aba' });
+  navigator.clipboard = { writeText: jest.fn(async () => {}) };
+  fireEvent.click(button);
+  expect(await screen.findByText('Link copied')).toBeTruthy();
+  expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain('https://sipsync.tech/restaurant/r1');
+  navigator.share = jest.fn(async () => {});
+  fireEvent.click(button);
+  await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1' })));
+});

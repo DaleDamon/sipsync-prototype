@@ -10,6 +10,7 @@ import ServerCard from './ServerCard';
 import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
+import { shareContent } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName } from '../utils/quizProfiles';
@@ -19,9 +20,13 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // onRequestSignIn(context): soft gate — a guest reached for something that
 // needs an account (keeping a wine, hosting a table…); App shows the
 // in-context sign-in screen.
-function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled }) {
+// onRestaurantChange(id | null): App keeps the address on the open restaurant.
+function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled }) {
   const [restaurants, setRestaurants] = useState([]);
-  const [selectedRestaurant, setSelectedRestaurant] = useState(null);
+  const [selectedRestaurant, setSelectedRestaurant] = useState(preSelectedRestaurant || null);
+  const [restaurantNotFound, setRestaurantNotFound] = useState(false);
+  const [pickerOpenSignal, setPickerOpenSignal] = useState(0);
+  const [shareNote, setShareNote] = useState('');
 
   const defaultPreferences = {
     wineType: 'any',
@@ -238,10 +243,44 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
 
   // Update selected restaurant when pre-selected restaurant prop changes
   useEffect(() => {
-    if (preSelectedRestaurant) {
-      setSelectedRestaurant(preSelectedRestaurant);
-    }
+    if (preSelectedRestaurant !== undefined) setSelectedRestaurant(preSelectedRestaurant || null);
   }, [preSelectedRestaurant]);
+
+  useEffect(() => {
+    setShareNote('');
+    if (selectedRestaurant) setRestaurantNotFound(false);
+    if (onRestaurantChange) onRestaurantChange(selectedRestaurant || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRestaurant]);
+
+  // A link can name a restaurant that was removed, or be cut short. Say so
+  // once the list has loaded; a failed load has its own message.
+  useEffect(() => {
+    if (!selectedRestaurant || restaurants.length === 0) return;
+    if (restaurants.some(r => r.restaurantId === selectedRestaurant)) return;
+    setSelectedRestaurant(null);
+    setRestaurantNotFound(true);
+  }, [restaurants, selectedRestaurant]);
+
+  const openRestaurantName = restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '';
+
+  // Browser share menus and bookmarks use the page title.
+  useEffect(() => {
+    if (!openRestaurantName) return undefined;
+    document.title = `${openRestaurantName} wine list | SipSync`;
+    return () => { document.title = 'SipSync - Wine Pairing Discovery'; };
+  }, [openRestaurantName]);
+
+  const handleShareRestaurant = async () => {
+    const outcome = await shareContent({
+      title: `${openRestaurantName} wine list | SipSync`,
+      text: `${openRestaurantName}'s wine list on SipSync`,
+      url: `https://sipsync.tech/restaurant/${selectedRestaurant}`,
+    });
+    if (outcome === 'copied') setShareNote('Link copied');
+    else if (outcome === 'failed') setShareNote("Couldn't share. Copy the address from your browser instead.");
+    else setShareNote('');
+  };
 
   // Phase 2 Table Mode: a /table/<code> link (App holds the code across
   // sign-in) opens the join flow here.
@@ -1616,6 +1655,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
         <div className="pref-row">
           <div className="pref-item">
             <label>Select Restaurant</label>
+            {restaurantNotFound && (
+              <div className="restaurant-not-found" role="alert">
+                <strong>We couldn't find that restaurant.</strong>{' '}
+                It may have been removed, or the link may be incomplete.{' '}
+                <button type="button" className="retry-link" onClick={() => setPickerOpenSignal(n => n + 1)}>
+                  See all restaurants
+                </button>
+              </div>
+            )}
             {restaurantError ? (
               <div className="restaurant-load-error">
                 Couldn't load restaurants.{' '}
@@ -1630,7 +1678,16 @@ function PairingDiscovery({ user, preSelectedRestaurant, onStartQuiz, onRequestS
                   if (val) trackEvent('restaurant_view', { restaurantId: val });
                 }}
                 placeholder="Choose a restaurant..."
+                openSignal={pickerOpenSignal}
               />
+            )}
+            {openRestaurantName && (
+              <div className="share-restaurant-row">
+                <button type="button" className="share-restaurant-btn" onClick={handleShareRestaurant}>
+                  Share {openRestaurantName}
+                </button>
+                <span className="near-me-note" role="status">{shareNote}</span>
+              </div>
             )}
           </div>
         </div>

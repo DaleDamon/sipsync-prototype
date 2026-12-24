@@ -65,9 +65,10 @@ const screenForPath = (pathname) => {
 
 // The address a screen keeps while it is open, or null when the screen
 // has no public address (auth, admin) and the address is left alone.
-const pathForScreen = (screen) => {
+// Find Wines names the open restaurant, so the address can be shared.
+const pathForScreen = (screen, restaurantId) => {
   switch (screen) {
-    case 'discovery': return '/find';
+    case 'discovery': return restaurantId ? `/restaurant/${restaurantId}` : '/find';
     case 'map': return '/map';
     case 'profile': return '/profile';
     case 'about': return '/about';
@@ -81,7 +82,9 @@ const pathForScreen = (screen) => {
 const destinationForPath = (pathname) => {
   const pathParts = pathname.split('/');
   if (pathParts[1] === 'restaurant' && pathParts[2]) {
-    return { restaurantId: pathParts[2] };
+    // Texting apps can pull a trailing "." or ")" into a link.
+    const restaurantId = pathParts[2].replace(/[^A-Za-z0-9_-].*$/, '');
+    return restaurantId ? { restaurantId } : { screen: 'discovery' };
   }
   // Phase 1 item 5: the quiz is a shareable destination too.
   if (pathParts[1] === 'quiz') {
@@ -221,8 +224,6 @@ function App() {
       } else if (destination?.restaurantId) {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
-        // Clean up the URL
-        window.history.replaceState({}, document.title, '/');
       } else {
         setCurrentScreen(destination?.screen || 'discovery');
       }
@@ -239,7 +240,6 @@ function App() {
       if (destination?.restaurantId) {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
-        window.history.replaceState({}, document.title, '/find');
       } else if (destination?.quiz) {
         setAnonQuizOpen(true);
         setCurrentScreen('discovery');
@@ -267,11 +267,18 @@ function App() {
       return;
     }
     if (showQuiz || anonQuizOpen) return;
-    const target = pathForScreen(currentScreen);
-    if (target && window.location.pathname !== target) {
-      window.history.pushState({}, document.title, target);
+    const target = pathForScreen(currentScreen, preSelectedRestaurant);
+    const path = window.location.pathname.replace(/(.)\/$/, '$1');
+    if (!target || path === target) return;
+    // "/" is Find Wines too: Back to it must not add a new entry.
+    if (target === '/find' && path === '/') return;
+    if (target === '/find' && path.startsWith('/restaurant/')) {
+      // The restaurant was closed or never existed: Back shouldn't return to it.
+      window.history.replaceState({}, document.title, target);
+      return;
     }
-  }, [currentScreen, user, showQuiz, anonQuizOpen]);
+    window.history.pushState({}, document.title, target);
+  }, [currentScreen, preSelectedRestaurant, user, showQuiz, anonQuizOpen]);
 
   // Browser Back/Forward: reopen the screen the address names.
   useEffect(() => {
@@ -279,7 +286,7 @@ function App() {
       // Same discard protection as the top nav: with quiz answers in
       // progress, stay put and restore the quiz's address.
       if ((showQuiz || anonQuizOpen) && quizAnswerCount > 0) {
-        const current = pathForScreen(currentScreen);
+        const current = pathForScreen(currentScreen, preSelectedRestaurant);
         if (current && window.location.pathname !== current) {
           window.history.replaceState({}, document.title, current);
         }
@@ -299,14 +306,16 @@ function App() {
       } else if (destination?.restaurantId) {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
-        window.history.replaceState({}, document.title, '/find');
       } else {
-        setCurrentScreen(destination?.screen || 'discovery');
+        const screen = destination?.screen || 'discovery';
+        // Back to plain Find Wines closes the restaurant.
+        if (screen === 'discovery') setPreSelectedRestaurant(null);
+        setCurrentScreen(screen);
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [user, showQuiz, anonQuizOpen, quizAnswerCount, currentScreen]);
+  }, [user, showQuiz, anonQuizOpen, quizAnswerCount, currentScreen, preSelectedRestaurant]);
 
   // Check if user has saved preferences
   const checkUserPreferences = async (userId) => {
@@ -379,9 +388,6 @@ function App() {
     } else if (destination?.restaurantId) {
       setPreSelectedRestaurant(destination.restaurantId);
       setCurrentScreen('discovery');
-      // Same cleanup as a signed-in restaurant link: the address does
-      // not keep the restaurant path once it has been applied.
-      window.history.replaceState({}, document.title, '/');
     } else if (promptContext === 'profile' || destination?.screen === 'profile') {
       setCurrentScreen('profile');
     } else if (currentScreen === 'auth' || currentScreen === 'profile') {
@@ -497,8 +503,10 @@ function App() {
               setShowQuiz(false);
               setAnonQuizOpen(false);
               setSignInPrompt(null);
+              // From another screen this starts fresh; already here, the
+              // open restaurant stays open.
+              if (currentScreen !== 'discovery' || showQuiz || anonQuizOpen) setPreSelectedRestaurant(null);
               setCurrentScreen('discovery');
-              setPreSelectedRestaurant(null);
             })}
           >
             Find Wines
@@ -610,6 +618,7 @@ function App() {
             <PairingDiscovery
               user={null}
               preSelectedRestaurant={preSelectedRestaurant}
+              onRestaurantChange={setPreSelectedRestaurant}
               onStartQuiz={() => setAnonQuizOpen(true)}
               onRequestSignIn={requestSignIn}
               tableJoinCode={pendingTableCode}
@@ -624,6 +633,7 @@ function App() {
           <PairingDiscovery
             user={user}
             preSelectedRestaurant={preSelectedRestaurant}
+              onRestaurantChange={setPreSelectedRestaurant}
             onStartQuiz={() => setShowQuiz(true)}
             onRequestSignIn={requestSignIn}
             tableJoinCode={pendingTableCode}
