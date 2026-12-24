@@ -52,7 +52,10 @@ function writePages(buildDir, restaurants) {
     if (!restaurant.name || !/^[A-Za-z0-9_-]+$/.test(restaurant.restaurantId || '')) continue;
     const dir = path.join(buildDir, 'restaurant', restaurant.restaurantId);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'index.html'), pageFor(template, restaurant));
+    const html = pageFor(template, restaurant);
+    fs.writeFileSync(path.join(dir, 'index.html'), html);
+    // The host sends /restaurant/<id> to the general page unless this exists.
+    fs.writeFileSync(`${dir}.html`, html);
     count++;
   }
   return count;
