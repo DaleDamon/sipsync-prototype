@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import '../styles/AuthScreen.css';
 import { API_URL } from '../config';
-import { PrivacyPage } from './LegalPages';
+import { PrivacyPage, TermsPage, TERMS_VERSION } from './LegalPages';
 import { takeSignedOutMessage } from '../utils/sessionExpiry';
 
 const CODE_LENGTH = 6;
@@ -38,7 +38,7 @@ function AuthScreen({ onLogin, title, subtitle }) {
   const [notice, setNotice] = useState('');
   // Item 5: if we arrived here via an expired session, say so plainly.
   const [error, setError] = useState(() => takeSignedOutMessage() || '');
-  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [legalPage, setLegalPage] = useState(null); // 'terms' | 'privacy'
   const busy = useRef(false); // autofill and a tap can both submit the code
   const fieldRef = useRef(null);
 
@@ -96,7 +96,7 @@ function AuthScreen({ onLogin, title, subtitle }) {
   });
 
   const checkCode = (value) => run(async () => {
-    const { ok, data } = await post('verify', { phoneNumber, code: value });
+    const { ok, data } = await post('verify', { phoneNumber, code: value, termsVersion: TERMS_VERSION });
     if (ok && data.needsName) {
       setSignupToken(data.signupToken);
       setStep('name');
@@ -111,7 +111,7 @@ function AuthScreen({ onLogin, title, subtitle }) {
   });
 
   const saveName = () => run(async () => {
-    const { ok, data } = await post('complete-signup', { signupToken, name });
+    const { ok, data } = await post('complete-signup', { signupToken, name, termsVersion: TERMS_VERSION });
     if (ok) finish(data);
     else if (data.expired) goToPhone(data.error);
     else setError(data.error || "We couldn't finish that. Please try again.");
@@ -131,10 +131,11 @@ function AuthScreen({ onLogin, title, subtitle }) {
     if (digits.length === CODE_LENGTH && digits !== code) checkCode(digits);
   };
 
-  if (showPrivacy) {
+  if (legalPage) {
+    const Page = legalPage === 'terms' ? TermsPage : PrivacyPage;
     return (
       <div className="auth-container">
-        <PrivacyPage onBack={() => setShowPrivacy(false)} />
+        <Page onBack={() => setLegalPage(null)} />
       </div>
     );
   }
@@ -176,6 +177,11 @@ function AuthScreen({ onLogin, title, subtitle }) {
               <p className="auth-explainer">
                 We'll text you a code to sign in. No marketing texts, ever. Message and
                 data rates may apply.
+              </p>
+              <p className="auth-agree">
+                By tapping “Text me a code,” you agree to
+                our <button type="button" onClick={() => setLegalPage('terms')}>Terms of Use</button> and
+                confirm you're 21 or older. See our <button type="button" onClick={() => setLegalPage('privacy')}>Privacy Policy</button>.
               </p>
               <button type="submit" disabled={loading}>{loading ? 'Sending...' : 'Text me a code'}</button>
             </>
@@ -232,12 +238,9 @@ function AuthScreen({ onLogin, title, subtitle }) {
           <p className="auth-disclosure">
             Wine lists are compiled from restaurants' published menus and checked
             periodically. Prices may vary at the restaurant. SipSync isn't affiliated
-            with the restaurants listed. SipSync is for people 21 and over.
+            with the restaurants listed.
           </p>
         )}
-        <button type="button" className="auth-privacy-link" onClick={() => setShowPrivacy(true)}>
-          Privacy Policy
-        </button>
       </div>
     </div>
   );

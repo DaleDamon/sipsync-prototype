@@ -2251,3 +2251,9 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.taste-estimate-note {
+  color: var(--text-aa);
+  font-size: 13px;
+  margin: -8px 0 16px;
+}

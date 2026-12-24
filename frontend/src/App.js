@@ -3,12 +3,13 @@ import './App.css';
 import AuthScreen from './components/AuthScreen';
 import PairingDiscovery from './components/PairingDiscovery';
 import RestaurantMap from './components/RestaurantMap';
+import TermsPrompt from './components/TermsPrompt';
 import UserProfile from './components/UserProfile';
 import InviteLanding from './components/InviteLanding';
 import WineQuiz from './components/WineQuiz';
 import AdminPortal from './components/AdminPortal';
 import FeedbackButton from './components/FeedbackButton';
-import { AboutPage, PrivacyPage, TermsPage } from './components/LegalPages';
+import { AboutPage, PrivacyPage, TermsPage, TERMS_VERSION } from './components/LegalPages';
 import { API_URL } from './config';
 import { logSession, logVisit, trackGuestEvent, linkVisitor } from './hooks/useEventTracker';
 import { handleSessionExpired, renewSession } from './utils/sessionExpiry';
@@ -321,10 +322,14 @@ function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user, showQuiz, anonQuizOpen, quizAnswerCount, currentScreen, preSelectedRestaurant]);
 
+  // Asked to agree when the Terms changed while they were signed in.
+  const [needsTerms, setNeedsTerms] = useState(false);
+  const [accountDeleted, setAccountDeleted] = useState(false);
+
   // Check if user has saved preferences
   const checkUserPreferences = async (userId) => {
     try {
-      const response = await fetch(`${API_URL}/auth/user/${userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
       // Item 5: an expired/invalid token ends the session cleanly instead
@@ -332,6 +337,7 @@ function App() {
       if (handleSessionExpired(response)) return;
       if (response.ok) {
         const userData = await response.json();
+        setNeedsTerms(userData.termsVersion !== TERMS_VERSION);
         if (userData.isPortalAdmin === true) {
           localStorage.setItem('sipsyncIsPortalAdmin', 'true');
           setUser(prev => (prev && !prev.isPortalAdmin ? { ...prev, isPortalAdmin: true } : prev));
@@ -481,12 +487,24 @@ function App() {
       localStorage.removeItem('sipsync_table');
     }
     setUser(null);
+    setNeedsTerms(false);
+    setShowQuizPrompt(false);
     localStorage.removeItem('sipsyncToken');
     localStorage.removeItem('sipsyncUserId');
     localStorage.removeItem('sipsyncUserName');
     localStorage.removeItem('sipsyncIsPortalAdmin');
     // Soft gate: signing out returns to browsing as a guest.
     setCurrentScreen('discovery');
+  };
+
+  // The account is gone, so what SipSync kept on this device goes too.
+  const handleAccountDeleted = () => {
+    handleLogout();
+    for (const store of [localStorage, sessionStorage]) {
+      Object.keys(store).filter((key) => /^sipsync/i.test(key) && key !== 'sipsyncTheme')
+        .forEach((key) => store.removeItem(key));
+    }
+    setAccountDeleted(true);
   };
 
   const handleMapRestaurantSelect = (restaurantId) => {
@@ -658,6 +676,7 @@ function App() {
             onFocusHandled={() => setFocusUnrated(false)}
             inviteToken={pendingInviteToken}
             onInviteHandled={() => setPendingInviteToken(null)}
+            onAccountDeleted={handleAccountDeleted}
           />
         ) : currentScreen === 'admin' ? (
           <AdminPortal />
@@ -681,7 +700,23 @@ function App() {
         <p className="footer-age">For ages 21 and over. Please drink responsibly.</p>
       </footer>
 
-      {showQuizPrompt && user && (
+      {needsTerms && user && (
+        <TermsPrompt onAgreed={() => setNeedsTerms(false)} onSignOut={handleLogout} />
+      )}
+
+      {accountDeleted && (
+        <div className="modal-overlay">
+          <div className="modal-dialog" role="dialog" aria-modal="true" aria-label="Account deleted">
+            <h2>Your account is deleted</h2>
+            <p>Your data is gone from SipSync and from this device. You can still browse wine lists without an account.</p>
+            <div className="modal-actions">
+              <button className="modal-btn primary" onClick={() => setAccountDeleted(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showQuizPrompt && user && !needsTerms && (
         <div className="modal-overlay">
           <div className="modal-dialog">
             <h2>Discover Your Wine Profile</h2>

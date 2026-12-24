@@ -1143,3 +1143,44 @@
   font-size: 14px;
   color: var(--text);
 }
+
+/* Delete my account */
+.delete-account {
+  margin-top: 40px;
+  text-align: center;
+}
+.delete-account-link {
+  background: none;
+  border: none;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.delete-account-confirm {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 18px;
+  background: var(--blush);
+  border: 1px solid var(--danger-border);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.delete-account-confirm p { margin: 0 0 14px; }
+.delete-account-error { color: var(--brand-text); font-weight: 600; }
+.delete-account-confirm button {
+  min-height: 44px;
+  margin: 4px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delete-account-yes { background: var(--brand); color: var(--on-accent); border: none; }
+.delete-account-no { background: transparent; color: var(--brand-text); border: 1px solid var(--brand); }
+.delete-account-confirm button:disabled { opacity: 0.6; }

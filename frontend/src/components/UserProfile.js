@@ -6,6 +6,7 @@ import { useEventTracker } from '../hooks/useEventTracker';
 import { restaurantLink, shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
+import { OFFLINE } from '../utils/messages';
 import { QUIZ_PROFILES, currentProfileName } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { wineIdentityKey, normalizeIdentityText } from '../utils/wineIdentity';
@@ -15,7 +16,7 @@ import {
 } from 'recharts';
 
 
-function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {} }) {
+function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {}, onAccountDeleted = () => {} }) {
   const [pairingHistory, setPairingHistory] = useState([]);
   const [visitedRestaurants, setVisitedRestaurants] = useState([]);
   const [quizProfile, setQuizProfile] = useState(null);
@@ -58,6 +59,9 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const [showAllRestaurants, setShowAllRestaurants] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [askDelete, setAskDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const firstUnratedRef = useRef(null);
 
   useEffect(() => {
@@ -73,6 +77,27 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       if (onFocusHandled) onFocusHandled();
     }
   }, [focusUnrated, loading]);
+
+  const deleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const response = await fetch(`${API_URL}/auth/account`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+      });
+      if (handleSessionExpired(response)) return;
+      if (response.ok) {
+        onAccountDeleted();
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      setDeleteError(data.error || "We couldn't delete your account. Please try again.");
+    } catch (err) {
+      setDeleteError(OFFLINE);
+    }
+    setDeleting(false);
+  };
 
   // --- Phase 2 Friends -------------------------------------------------
   const friendsHeaders = () => ({
@@ -172,7 +197,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     const next = !mySharing;
     setMySharing(next);
     try {
-      const res = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const res = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: friendsHeaders(),
         body: JSON.stringify({ friendSharing: next }),
@@ -387,7 +412,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
   const fetchRecommendations = async () => {
     try {
-      const res = await fetch(`${API_URL}/analytics/user/${user.userId}/recommendations`, {
+      const res = await fetch(`${API_URL}/analytics/user/me/recommendations`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
       if (handleSessionExpired(res)) return;
@@ -406,13 +431,13 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       setLoadFailed(false);
 
       const [userResponse, historyResponse, restaurantsResponse] = await Promise.all([
-        fetch(`${API_URL}/auth/user/${user.userId}`, {
+        fetch(`${API_URL}/auth/user/me`, {
           headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         }),
-        fetch(`${API_URL}/auth/user/${user.userId}/pairing-history?limit=50`, {
+        fetch(`${API_URL}/auth/user/me/pairing-history?limit=50`, {
           headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         }),
-        fetch(`${API_URL}/auth/user/${user.userId}/visited-restaurants`, {
+        fetch(`${API_URL}/auth/user/me/visited-restaurants`, {
           headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         }),
       ]);
@@ -443,7 +468,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       }
 
       // Analytics is non-critical — fire and forget after main data loads
-      fetch(`${API_URL}/analytics/user/${user.userId}`, {
+      fetch(`${API_URL}/analytics/user/me`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       })
         .then(r => r.ok ? r.json() : null)
@@ -461,7 +486,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
   const deleteCustomProfile = async (profileId) => {
     const updated = customProfiles.filter(p => p.id !== profileId);
     try {
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({ customProfiles: updated }),
@@ -479,7 +504,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       p.id === profileId ? { ...p, name: editingProfileName.trim() } : p
     );
     try {
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({ customProfiles: updated }),
@@ -509,7 +534,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
     }
     setProfileSaving(true);
     try {
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({
@@ -1170,6 +1195,28 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           onClose={() => setServerWine(null)}
         />
       )}
+
+      <div className="delete-account">
+        {askDelete ? (
+          <div className="delete-account-confirm" role="group" aria-label="Delete my account">
+            <p>
+              <strong>Delete your account?</strong> This permanently deletes your name, number, taste
+              profile, saved wines, ratings and friends. It can't be undone.
+            </p>
+            {deleteError && <p className="delete-account-error" role="alert">{deleteError}</p>}
+            <button type="button" className="delete-account-yes" disabled={deleting} onClick={deleteAccount}>
+              {deleting ? 'Deleting…' : 'Delete everything'}
+            </button>
+            <button type="button" className="delete-account-no" disabled={deleting} onClick={() => { setAskDelete(false); setDeleteError(''); }}>
+              Keep my account
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="delete-account-link" onClick={() => setAskDelete(true)}>
+            Delete my account
+          </button>
+        )}
+      </div>
 
       {sharedView && (
         <div className="rating-sheet-overlay" onClick={() => setSharedView(null)}>

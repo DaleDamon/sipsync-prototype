@@ -523,7 +523,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     }
 
     try {
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
       });
       if (handleSessionExpired(response)) { setPrefsLoaded(true); return; }
@@ -682,7 +682,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
     try {
       setSaveStatus('saving');
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({
@@ -720,7 +720,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     }
 
     try {
-      const response = await fetch(`${API_URL}/auth/user/${user.userId}`, {
+      const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         body: JSON.stringify({ customProfiles: updatedProfiles }),
@@ -2184,6 +2184,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         {searchMode === 'matching' ? (
           <>
             <h3>{hasTaste ? 'Matching Wines' : 'Wines on This List'}</h3>
+            {hasTaste && matches.length > 0 && (
+              <p className="taste-estimate-note">AI estimates how each wine tastes, so scores are a guide.</p>
+            )}
             {!hasTaste && matches.length > 0 && (
               <div className="taste-hint">
                 <p>These aren't matched to you yet. Move a slider, pick a flavor, or {hasQuiz ? 'use your quiz result' : 'take the quiz'} to see how well each wine fits your taste.</p>

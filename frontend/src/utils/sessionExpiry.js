@@ -42,7 +42,7 @@ export function takeSignedOutMessage() {
 // Called when the app opens. The server swaps the stored sign-in for a
 // fresh one at most once a day, so people who keep using SipSync are never
 // asked for another code. Offline or a server hiccup changes nothing; an
-// ended sign-in is handled by the normal data requests.
+// ended sign-in, or a deleted account, signs this device out.
 export async function renewSession() {
   const token = localStorage.getItem('sipsyncToken');
   if (!token) return;
@@ -51,6 +51,11 @@ export async function renewSession() {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` },
     });
+    // The account was deleted, perhaps from another device.
+    if (response.status === 401 && localStorage.getItem('sipsyncToken') === token) {
+      handleSessionExpired(response);
+      return;
+    }
     if (!response.ok) return;
     const data = await response.json();
     // Signed out, or in as someone else, while this was on its way: leave it.

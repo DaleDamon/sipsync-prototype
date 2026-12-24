@@ -106,18 +106,30 @@
   margin: 18px 0 6px;
 }
 
-.auth-privacy-link {
-  background: none !important;
-  border: none;
-  color: var(--brand-text) !important;
-  font-size: 13px;
-  cursor: pointer;
-  padding: 4px;
-  width: auto !important;
+.auth-agree {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  margin: 0;
 }
 
-.auth-privacy-link:hover {
+.auth-agree button,
+.auth-card .auth-agree button {
+  display: inline;
+  background: none;
+  border: none;
+  padding: 6px 0;
+  margin: -6px 0;
+  color: var(--brand-text);
+  font: inherit;
+  font-weight: 600;
   text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-card .auth-agree button:hover:not(:disabled) {
+  background: none;
 }
 
 /* Code sign-in */

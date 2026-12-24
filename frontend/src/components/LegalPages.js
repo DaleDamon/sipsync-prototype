@@ -6,6 +6,11 @@ import { useRestaurantCount } from '../utils/restaurantCount';
 // option Dale approved on 2026-12-02. Privacy/Terms are plain-language
 // drafts pending attorney review.
 
+// The date the Terms last changed. People agree to this version when they
+// sign in; anyone signed in under an older one is asked again. Change it, and
+// the date shown on the page, whenever the meaning of the Terms changes.
+export const TERMS_VERSION = '2026-12-24';
+
 export function AboutPage({ onBack }) {
   const count = useRestaurantCount();
   return (
@@ -39,6 +44,14 @@ export function AboutPage({ onBack }) {
         It's a guide to what you're likely to enjoy, not a quality rating.
       </p>
 
+      <h3>How we use AI</h3>
+      <p>
+        We use AI to read restaurants' wine lists and to estimate how each wine tastes
+        from its name, grapes, and region. We don't taste the wines, so a bottle may
+        differ from its description, and AI can make mistakes. If something looks
+        wrong, please report it on the wine's card.
+      </p>
+
       <h3>Corrections and removals</h3>
       <p>
         Restaurant owners: if your list is out of date, or you'd prefer not to be
@@ -54,7 +67,7 @@ export function PrivacyPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Privacy Policy</h2>
-      <p className="legal-updated">Last updated December 23, 2026</p>
+      <p className="legal-updated">Last updated December 24, 2026</p>
 
       <h3>What we collect when you sign in</h3>
       <ul>
@@ -143,10 +156,17 @@ export function PrivacyPage({ onBack }) {
 
       <h3>Your choices</h3>
       <p>
-        We keep your account information until you ask us to delete it. You can do that
-        at any time: email
-        <a href="mailto:contact@sipsync.tech"> contact@sipsync.tech</a> and we'll
-        delete your account and its data. If this policy changes, we'll update this
+        We keep your account information until you delete it. You can do that at any
+        time: choose "Delete my account" at the bottom of your Profile, or email
+        <a href="mailto:contact@sipsync.tech"> contact@sipsync.tech</a>. That deletes
+        your name, number, taste profile, saved wines, ratings, friends, feedback, and
+        the record of how you used SipSync. Two things stay: if someone blocked you,
+        we keep that block, and if you reported a problem with a wine, we keep the
+        report without your name, number, or note. Companies that help us run SipSync
+        may hold their own records or backups for a limited time.
+      </p>
+      <p>
+        If this policy changes, we'll update this
         page and note the new date.
       </p>
 
@@ -164,13 +184,13 @@ export function TermsPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Terms of Use</h2>
-      <p className="legal-updated">Last updated December 23, 2026</p>
+      <p className="legal-updated">Last updated December 24, 2026</p>
 
       <h3>The service</h3>
       <p>
         SipSync is a discovery tool that matches your taste preferences against wine
-        lists compiled from restaurants' published menus. By using SipSync you agree
-        to these terms.
+        lists compiled from restaurants' published menus. By signing in to SipSync or
+        using it, you agree to these terms.
       </p>
 
       <h3>Age and alcohol</h3>
@@ -184,7 +204,7 @@ export function TermsPage({ onBack }) {
       <p>
         You sign in with a code we text to your phone. Use your own number, and don't
         share your codes. Message and data rates may apply. We don't send marketing
-        texts.
+        texts. You can delete your account in Profile at any time.
       </p>
 
       <h3>Accuracy</h3>
@@ -195,8 +215,10 @@ export function TermsPage({ onBack }) {
         a listing isn't an endorsement by the restaurant.
       </p>
       <p>
-        Match percentages are estimates based on what you tell us and our description
-        of each wine. They aren't a promise that you'll like it.
+        We use AI to read wine lists and to estimate how each wine tastes. We don't
+        taste the wines, and mistakes happen. Match percentages are estimates based on
+        what you tell us and those descriptions. They aren't a promise that you'll
+        like a wine.
       </p>
 
       <h3>Acceptable use</h3>

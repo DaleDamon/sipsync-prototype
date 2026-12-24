@@ -170,6 +170,25 @@ body {
   margin: 0 0 30px 0;
 }
 
+.terms-dialog {
+  max-height: 85vh;
+  overflow-y: auto;
+  margin: 16px;
+}
+
+.terms-dialog .auth-agree {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.terms-dialog .legal-page {
+  text-align: left;
+}
+
+.terms-dialog .legal-page p {
+  margin-bottom: 14px;
+}
+
 .modal-actions {
   display: flex;
   flex-direction: column;

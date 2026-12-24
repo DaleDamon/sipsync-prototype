@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { TERMS_VERSION } from './LegalPages';
 import AuthScreen from './AuthScreen';
 
 const reply = (status, body) => Promise.resolve({ ok: status < 400, status, json: async () => body });
@@ -23,7 +24,7 @@ test('a member signs in as soon as the sixth digit is in', async () => {
   global.fetch.mockReturnValueOnce(reply(200, { token: 't', userId: 'u', phoneNumber: '3125550123', name: 'Ana' }));
   type('Code', '424242');
   await waitFor(() => expect(onLogin).toHaveBeenCalledWith(expect.objectContaining({ token: 't', userId: 'u', name: 'Ana' })));
-  expect(sent()[1]).toEqual(['verify', { phoneNumber: '312 555 0123', code: '424242' }]);
+  expect(sent()[1]).toEqual(['verify', { phoneNumber: '312 555 0123', code: '424242', termsVersion: TERMS_VERSION }]);
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -39,7 +40,7 @@ test('a new person is asked for a name after the code', async () => {
   type('Name', 'Ben');
   fireEvent.click(screen.getByText('Continue'));
   await waitFor(() => expect(onLogin).toHaveBeenCalled());
-  expect(sent()[2]).toEqual(['complete-signup', { signupToken: 's', name: 'Ben' }]);
+  expect(sent()[2]).toEqual(['complete-signup', { signupToken: 's', name: 'Ben', termsVersion: TERMS_VERSION }]);
 });
 
 test('a wrong code clears the box and says why', async () => {
