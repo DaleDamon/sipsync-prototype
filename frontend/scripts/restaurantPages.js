@@ -58,6 +58,8 @@ function writePages(buildDir, restaurants) {
     fs.writeFileSync(`${dir}.html`, html);
     count++;
   }
+  // Temporary: does the host serve a page saved without a file ending?
+  if (restaurants.length) fs.writeFileSync(path.join(buildDir, 'restaurant', 'preview-check'), pageFor(template, { ...restaurants[0], name: 'Preview check' }));
   return count;
 }
 
