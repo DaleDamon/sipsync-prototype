@@ -6,71 +6,30 @@ import '../styles/RestaurantMap.css';
 import { API_URL } from '../config';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { OFFLINE } from '../utils/messages';
-import neighborhoodsData from '../data/chicagoNeighborhoods.json';
+import { hoodOf, hoodDisplayName, hoodLabel, hoodShapes, spreadApart } from '../utils/neighborhoods';
 import { getCurrentPosition, haversineMiles, formatDistance, formatWalkTime, restaurantCoords } from '../utils/geo';
 
-// Chicago neighborhood lookup (City of Chicago neighborhood boundaries,
-// simplified and bundled). Assignment is computed from each restaurant's
-// coordinates at runtime, so a restaurant added in a new neighborhood picks
-// up its pill and highlight with no code or data changes.
-function ringContains(ring, x, y) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
+// Opens on the whole restaurant area, downtown to Wrigleyville, on a phone.
+const HOME_CENTER = [41.899, -87.655];
+const HOME_ZOOM = 12;
 
-// A few of the city's tourism micro-neighborhoods are names nobody uses;
-// roll them up to the neighborhood people actually say. One line per merge.
-const NEIGHBORHOOD_ROLLUPS = {
-  'Sheffield & DePaul': 'Lincoln Park',
-  'Rush & Division': 'Gold Coast',
-};
+// Support both the old and new coordinate formats.
+const hasCoords = (r) => Boolean((r.coordinates?.latitude && r.coordinates?.longitude) || (r.latitude && r.longitude));
+const getCoords = (r) => (r.coordinates ? [r.coordinates.latitude, r.coordinates.longitude] : [r.latitude, r.longitude]);
 
-function hoodDisplayName(rawName) {
-  return NEIGHBORHOOD_ROLLUPS[rawName] || rawName;
-}
-
-function getNeighborhood(lat, lng) {
-  for (const feature of neighborhoodsData.features) {
-    const geom = feature.geometry;
-    const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
-    for (const poly of polys) {
-      if (
-        ringContains(poly[0], lng, lat) &&
-        !poly.slice(1).some((hole) => ringContains(hole, lng, lat))
-      ) {
-        return hoodDisplayName(feature.properties.name);
-      }
-    }
-  }
-  return null;
-}
-
-// Zoom-aware markers: below street level, restaurants are grouped by
-// Chicago neighborhood into named pills over a soft highlight of each
-// active neighborhood; tapping a pill (or the highlight) selects that
-// neighborhood, filtering the map and list to just its restaurants.
-// At street level and above, every restaurant gets its own wine-glass
-// marker, as before.
 // Phase 1 item 3: the user's own position, computed and kept on the
 // device only. Flies the map to them once when it first appears.
-function UserPositionMarker({ userPos }) {
+function UserPositionMarker({ userPos, stay }) {
   const map = useMap();
   const flownRef = useRef(false);
   useEffect(() => {
     if (userPos && !flownRef.current) {
       flownRef.current = true;
+      // With neighborhoods picked, the map stays on them.
+      if (stay) return;
       map.flyTo([userPos.latitude, userPos.longitude], Math.max(map.getZoom(), 15));
     }
-  }, [userPos, map]);
+  }, [userPos, stay, map]);
   if (!userPos) return null;
   return (
     <CircleMarker
@@ -83,7 +42,42 @@ function UserPositionMarker({ userPos }) {
   );
 }
 
-function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, hoodFilter, onHoodSelect }) {
+// Moves the map to fit the picked neighborhoods or the search matches, and
+// back to the starting view once there is neither.
+function FitView({ hoods, matches, shown }) {
+  const map = useMap();
+  const key = matches ? `search:${matches.map((r) => r.id).join()}` : hoods.join('|');
+  const lastKey = useRef('');
+  useEffect(() => {
+    if (key === lastKey.current) return undefined;
+    // A short wait, so the map doesn't jump at every letter typed.
+    const timer = setTimeout(() => {
+      lastKey.current = key;
+      if (!key) {
+        map.flyTo(HOME_CENTER, HOME_ZOOM, { duration: 0.6 });
+        return;
+      }
+      // Fit the restaurants, not the whole area: some areas are far bigger
+      // than the corner with the restaurants, which would bunch the pins.
+      if (shown.length === 0) return;
+      map.flyToBounds(L.latLngBounds(shown.map(getCoords)), {
+        paddingTopLeft: [25, 50], // pins stand above their point
+        paddingBottomRight: [25, 20],
+        maxZoom: shown.length === 1 ? 14 : 15,
+        duration: 0.6,
+      });
+    }, matches ? 400 : 0);
+    return () => clearTimeout(timer);
+  });
+  return null;
+}
+
+// What the map draws:
+// - a search: a pin for every match, in any neighborhood
+// - picked neighborhoods: their areas highlighted, with pins; every other
+//   neighborhood keeps its count circle, so it can be added
+// - neither: a count circle per neighborhood, or pins at street level
+function RestaurantMarkers({ restaurants, hoodById, onRestaurantSelect, selectedHoods, onHoodToggle, searching }) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
   useMapEvents({
@@ -98,7 +92,7 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
     <Marker
       key={restaurant.id}
       position={getCoords(restaurant)}
-      icon={icon}
+      icon={wineIcon}
     >
       <Popup>
         <div className="restaurant-popup">
@@ -143,130 +137,89 @@ function RestaurantMarkers({ restaurants, icon, getCoords, onRestaurantSelect, h
     </Marker>
   );
 
-  // Group by neighborhood. Restaurants outside every Chicago neighborhood
-  // polygon (none today) fall back to their own pin.
-  const { groups, unassigned } = useMemo(() => {
+  const picking = selectedHoods.length > 0;
+  // Street-level pins start at 15 (Dale, 2026-12-04): at 14 the densest
+  // neighborhoods were still a pile of pins.
+  const allPins = searching || (!picking && zoom >= 15);
+
+  const circles = useMemo(() => {
+    if (allPins) return [];
     const byHood = new Map();
-    const outside = [];
-    restaurants.forEach((restaurant) => {
-      const [lat, lng] = getCoords(restaurant);
-      const hood = getNeighborhood(lat, lng);
-      if (!hood) {
-        outside.push(restaurant);
-        return;
-      }
+    restaurants.forEach((r) => {
+      const hood = hoodById.get(r.id);
+      if (!hood || selectedHoods.includes(hood)) return;
       if (!byHood.has(hood)) byHood.set(hood, []);
-      byHood.get(hood).push(restaurant);
+      byHood.get(hood).push(map.project(getCoords(r), zoom));
     });
-    return { groups: byHood, unassigned: outside };
-  }, [restaurants, getCoords]);
+    const points = [...byHood].map(([hood, at]) => ({
+      hood,
+      count: at.length,
+      r: at.length === 1 ? 13 : at.length < 10 ? 15 : 18,
+      x: at.reduce((sum, p) => sum + p.x, 0) / at.length,
+      y: at.reduce((sum, p) => sum + p.y, 0) / at.length,
+    }));
+    return spreadApart(points).map((p) => ({ ...p, position: map.unproject([p.x, p.y], zoom) }));
+  }, [allPins, restaurants, hoodById, selectedHoods, map, zoom]);
 
-  // A selected neighborhood takes over the map: only its restaurants, as
-  // pins, over its deepened highlight — at any zoom.
-  if (hoodFilter) {
-    const members = groups.get(hoodFilter) || [];
-    // A rolled-up neighborhood can span several raw polygons (e.g. Lincoln
-    // Park includes the Sheffield & DePaul polygon); draw them all.
-    const features = neighborhoodsData.features.filter(
-      (f) => hoodDisplayName(f.properties.name) === hoodFilter
-    );
-    return (
-      <>
-        {features.length > 0 && (
-          <GeoJSON
-            key={`selected-${hoodFilter}`}
-            data={{ type: 'FeatureCollection', features }}
-            style={() => ({
-              color: '#8b0000',
-              weight: 1.5,
-              opacity: 0.7,
-              fillColor: '#8b0000',
-              fillOpacity: 0.15,
-            })}
-          />
-        )}
-        {members.map(renderMarker)}
-      </>
-    );
-  }
+  if (allPins) return <>{restaurants.map(renderMarker)}</>;
 
-  // Neighborhood pills + wash stay until this zoom; past it, individual
-  // pins take over. Raised from 14 to 15 (Dale, 2026-12-04): at 14 the
-  // densest neighborhoods (River North, West Loop) were still a pile of
-  // pins the moment the pills let go.
-  if (zoom >= 15) {
-    return <>{restaurants.map(renderMarker)}</>;
-  }
-
-  const activeHoods = [...groups.keys()].sort();
-  const hoodFeatures = neighborhoodsData.features.filter((f) =>
-    activeHoods.includes(hoodDisplayName(f.properties.name))
-  );
+  // Restaurants outside every neighborhood boundary (none today) keep a pin
+  // until neighborhoods are picked.
+  const pins = restaurants.filter((r) => {
+    const hood = hoodById.get(r.id);
+    return hood ? selectedHoods.includes(hood) : !picking;
+  });
+  const otherHoods = circles.map((c) => c.hood).sort();
 
   return (
     <>
-      {hoodFeatures.length > 0 && (
+      {otherHoods.length > 0 && (
         <GeoJSON
-          key={activeHoods.join('|')}
-          data={{ type: 'FeatureCollection', features: hoodFeatures }}
-          style={() => ({
-            color: '#8b0000',
-            weight: 1,
-            opacity: 0.5,
-            fillColor: '#8b0000',
-            fillOpacity: 0.07,
-          })}
+          key={`others-${otherHoods.join('|')}`}
+          data={hoodShapes(otherHoods)}
+          style={() => ({ color: '#8b0000', weight: 1, opacity: 0.4, fillColor: '#8b0000', fillOpacity: 0.05 })}
           onEachFeature={(feature, layer) => {
             layer.on({
-              mouseover: () => layer.setStyle({ fillOpacity: 0.2 }),
-              mouseout: () => layer.setStyle({ fillOpacity: 0.07 }),
-              click: () => {
-                onHoodSelect(hoodDisplayName(feature.properties.name));
-                map.flyToBounds(layer.getBounds(), { padding: [30, 30] });
-              },
+              mouseover: () => layer.setStyle({ fillOpacity: 0.15 }),
+              mouseout: () => layer.setStyle({ fillOpacity: 0.05 }),
+              click: () => onHoodToggle(hoodDisplayName(feature.properties.name)),
             });
           }}
         />
       )}
-      {[...groups.entries()].map(([hood, members]) => {
-        const center = members.reduce(
-          (acc, r) => {
-            const [lat, lng] = getCoords(r);
-            return [acc[0] + lat / members.length, acc[1] + lng / members.length];
-          },
-          [0, 0]
-        );
-        const label =
-          members.length === 1
-            ? hood.replace(/&/g, '&amp;')
-            : `${hood.replace(/&/g, '&amp;')} · ${members.length}`;
-        const pillIcon = L.divIcon({
-          className: 'map-neighborhood-icon',
-          html: `<div class="map-pill-wrap"><div class="map-neighborhood-pill">${label}</div></div>`,
-          iconSize: [0, 0],
-        });
-        return (
-          <Marker
-            key={`hood-${hood}`}
-            position={center}
-            icon={pillIcon}
-            eventHandlers={{
-              click: () => {
-                onHoodSelect(hood);
-                if (members.length === 1) {
-                  map.flyTo(getCoords(members[0]), 15);
-                } else {
-                  map.flyToBounds(L.latLngBounds(members.map(getCoords)), { padding: [50, 50] });
-                }
-              },
-            }}
-          />
-        );
-      })}
-      {unassigned.map(renderMarker)}
+      {picking && (
+        <GeoJSON
+          key={`picked-${selectedHoods.join('|')}`}
+          data={hoodShapes(selectedHoods)}
+          interactive={false}
+          style={() => ({ color: '#8b0000', weight: 2.5, opacity: 0.85, fillColor: '#8b0000', fillOpacity: 0.2 })}
+        />
+      )}
+      {circles.map(({ hood, count, r, position }) => (
+        <Marker
+          key={`hood-${hood}-${count}`}
+          position={position}
+          title={`${hoodLabel(hood)} · ${count}`}
+          icon={L.divIcon({
+            className: 'map-hood-circle',
+            html: String(count),
+            iconSize: [r * 2, r * 2],
+          })}
+          eventHandlers={{ click: () => onHoodToggle(hood) }}
+        />
+      ))}
+      {pins.map(renderMarker)}
     </>
   );
 }
+
+// Traditional wine-glass marker
+const wineIcon = new L.Icon({
+  iconUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="44" viewBox="0 0 32 44"><g fill="%238b0000"><path d="M 7 4 L 25 4 L 22 18 Q 21 24 16 26 Q 11 24 10 18 L 7 4 Z" fill="%238b0000"/><rect x="14" y="26" width="4" height="10" fill="%238b0000"/><ellipse cx="16" cy="37" rx="6" ry="3" fill="%238b0000"/></g></svg>',
+  iconSize: [32, 44],
+  iconAnchor: [16, 44],
+  popupAnchor: [0, -44],
+});
 
 function RestaurantMap({ onRestaurantSelect }) {
   const [restaurants, setRestaurants] = useState([]);
@@ -274,20 +227,13 @@ function RestaurantMap({ onRestaurantSelect }) {
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [hoodFilter, setHoodFilter] = useState(null);
+  const [selectedHoods, setSelectedHoods] = useState([]);
   // Phase 1 item 3: near-me state (position kept on device only).
   const [userPos, setUserPos] = useState(null);
   const [nearMeStatus, setNearMeStatus] = useState('idle'); // 'idle' | 'locating' | 'denied'
   const [atPrompt, setAtPrompt] = useState(null); // restaurant object when very close to one
   const searchContainerRef = useRef(null);
-
-  // Custom marker icon (traditional wine glass shaped)
-  const customIcon = new L.Icon({
-    iconUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="44" viewBox="0 0 32 44"><g fill="%238b0000"><path d="M 7 4 L 25 4 L 22 18 Q 21 24 16 26 Q 11 24 10 18 L 7 4 Z" fill="%238b0000"/><rect x="14" y="26" width="4" height="10" fill="%238b0000"/><ellipse cx="16" cy="37" rx="6" ry="3" fill="%238b0000"/></g></svg>',
-    iconSize: [32, 44],
-    iconAnchor: [16, 44],
-    popupAnchor: [0, -44],
-  });
+  const hoodRowRef = useRef(null);
 
   useEffect(() => {
     fetchRestaurants();
@@ -363,42 +309,57 @@ function RestaurantMap({ onRestaurantSelect }) {
     return byId;
   }, [userPos, restaurants]);
 
+  const hoodById = useMemo(
+    () => new Map(restaurants.filter(hasCoords).map((r) => [r.id, hoodOf(r, ...getCoords(r))])),
+    [restaurants]
+  );
+  // The buttons: every neighborhood with a restaurant, busiest first.
+  const hoods = useMemo(() => {
+    const counts = {};
+    hoodById.forEach((hood) => { if (hood) counts[hood] = (counts[hood] || 0) + 1; });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [hoodById]);
+
+  const searching = searchQuery.trim().length > 0;
+
+  // One toggle for the buttons, the circles and the areas on the map. A
+  // search covers every neighborhood, so picking one ends the search.
+  const toggleHood = (hood) => {
+    if (searching) {
+      setSearchQuery('');
+      setDropdownOpen(false);
+      setSelectedHoods((prev) => (prev.includes(hood) ? prev : [...prev, hood]));
+    } else {
+      setSelectedHoods((prev) => (prev.includes(hood) ? prev.filter((h) => h !== hood) : [...prev, hood]));
+    }
+  };
+
+  // Picked on the map: slide its button into view, without moving the page.
+  const newestHood = selectedHoods[selectedHoods.length - 1];
+  useEffect(() => {
+    const row = hoodRowRef.current;
+    const button = newestHood && row && [...row.children].find((el) => el.dataset.hood === newestHood);
+    if (!button) return;
+    const left = button.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + button.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = left - 16;
+    }
+  }, [newestHood]);
+
   if (loading) {
     return <div className="map-container"><p className="loading">Loading restaurants...</p></div>;
   }
 
-  // Filter restaurants that have coordinates (support both old and new formats)
-  const restaurantsWithCoords = restaurants.filter(r => {
-    // New format
-    if (r.coordinates?.latitude && r.coordinates?.longitude) return true;
-    // Old format (backward compatibility)
-    if (r.latitude && r.longitude) return true;
-    return false;
-  });
+  const restaurantsWithCoords = restaurants.filter(hasCoords);
 
-  // Filter by search query
-  const filteredRestaurants = restaurantsWithCoords.filter(restaurant => {
-    if (!searchQuery.trim()) return true;
-    const query = searchQuery.toLowerCase();
-    return restaurant.name.toLowerCase().includes(query);
-  });
-
-  // Helper function to get coordinates from either format
-  const getCoords = (restaurant) => {
-    if (restaurant.coordinates) {
-      return [restaurant.coordinates.latitude, restaurant.coordinates.longitude];
-    }
-    return [restaurant.latitude, restaurant.longitude];
-  };
-
-  // When a neighborhood is selected on the map, the list below shows only
-  // that neighborhood's restaurants.
-  const visibleRestaurants = hoodFilter
-    ? filteredRestaurants.filter((restaurant) => {
-        const [lat, lng] = getCoords(restaurant);
-        return getNeighborhood(lat, lng) === hoodFilter;
-      })
-    : filteredRestaurants;
+  // A search looks at every restaurant; otherwise the picked neighborhoods
+  // decide, and with none picked everything shows.
+  const query = searchQuery.trim().toLowerCase();
+  const matches = searching ? restaurantsWithCoords.filter((r) => r.name.toLowerCase().includes(query)) : null;
+  const visibleRestaurants = matches
+    || (selectedHoods.length > 0
+      ? restaurantsWithCoords.filter((r) => selectedHoods.includes(hoodById.get(r.id)))
+      : restaurantsWithCoords);
 
   // Phase 1 item 3: with a position, the list below sorts closest-first
   // and each row carries a distance / walk-time label. (distanceById is
@@ -411,7 +372,7 @@ function RestaurantMap({ onRestaurantSelect }) {
   // Older records keep the neighborhood beside the address, not in it, and a
   // few have none saved: those take the one their location falls in.
   const areaOf = (restaurant) => restaurant.address?.neighborhood || restaurant.neighborhood
-    || getNeighborhood(...getCoords(restaurant)) || restaurant.address?.city || restaurant.city;
+    || hoodLabel(hoodById.get(restaurant.id)) || restaurant.address?.city || restaurant.city;
 
   return (
     <div className="map-container">
@@ -468,12 +429,12 @@ function RestaurantMap({ onRestaurantSelect }) {
           <input
             type="text"
             className="map-search-input"
+            aria-label="Search restaurants by name"
             placeholder="Search restaurants by name..."
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
               setDropdownOpen(e.target.value.trim().length > 0);
-              setHoodFilter(null);
             }}
             onFocus={() => {
               if (searchQuery.trim()) setDropdownOpen(true);
@@ -489,9 +450,9 @@ function RestaurantMap({ onRestaurantSelect }) {
             </button>
           )}
 
-          {dropdownOpen && filteredRestaurants.length > 0 && (
+          {dropdownOpen && matches?.length > 0 && (
             <ul className="map-search-dropdown">
-              {filteredRestaurants.map((restaurant) => (
+              {matches.map((restaurant) => (
                 <li
                   key={restaurant.id}
                   className="map-search-dropdown-item"
@@ -499,22 +460,42 @@ function RestaurantMap({ onRestaurantSelect }) {
                 >
                   <span className="dropdown-name">{restaurant.name}</span>
                   <span className="dropdown-meta">
-                    {restaurant.address?.city || restaurant.city} · {restaurant.wineCount || 0} wines
+                    {areaOf(restaurant)} · {restaurant.wineCount || 0} wines
                   </span>
                 </li>
               ))}
             </ul>
           )}
 
-          {dropdownOpen && filteredRestaurants.length === 0 && (
+          {dropdownOpen && matches?.length === 0 && (
             <div className="map-search-dropdown map-search-dropdown-empty">
               No restaurants match "{searchQuery}"
             </div>
           )}
 
-          <div className="map-search-count">
-            Showing {filteredRestaurants.length} of {restaurantsWithCoords.length} restaurants
-          </div>
+          {(searching || selectedHoods.length === 0) && (
+            <div className="map-search-count">
+              Showing {visibleRestaurants.length} of {restaurantsWithCoords.length}{searching && selectedHoods.length > 0 ? '' : ' restaurants'}
+              {searching && selectedHoods.length > 0 && ' · all neighborhoods'}
+            </div>
+          )}
+        </div>
+      )}
+
+      {hoods.length > 0 && (
+        <div className="hood-row" role="group" aria-label="Neighborhoods" ref={hoodRowRef}>
+          {hoods.map(([hood, count]) => (
+            <button
+              key={hood}
+              type="button"
+              data-hood={hood}
+              className="hood-button"
+              aria-pressed={selectedHoods.includes(hood)}
+              onClick={() => toggleHood(hood)}
+            >
+              {hoodLabel(hood)} · {count}
+            </button>
+          ))}
         </div>
       )}
 
@@ -522,7 +503,7 @@ function RestaurantMap({ onRestaurantSelect }) {
         <div className="no-restaurants">
           <p>No restaurants with location data available yet.</p>
         </div>
-      ) : filteredRestaurants.length === 0 ? (
+      ) : visibleRestaurants.length === 0 ? (
         <div className="no-restaurants">
           <p>No restaurants match your search "{searchQuery}"</p>
           <button onClick={() => setSearchQuery('')} className="clear-search-btn">
@@ -531,21 +512,26 @@ function RestaurantMap({ onRestaurantSelect }) {
         </div>
       ) : (
         <>
-          {hoodFilter && (
-            <div className="hood-filter-chip">
+          {selectedHoods.length > 0 && !searching && (
+            <div className="hood-filter-chip" role="status">
               <span>
-                Showing <strong>{hoodFilter}</strong> · {visibleRestaurants.length}{' '}
-                {visibleRestaurants.length === 1 ? 'restaurant' : 'restaurants'}
+                Showing{' '}
+                <strong>
+                  {selectedHoods.length > 2
+                    ? `${selectedHoods.length} neighborhoods`
+                    : selectedHoods.map(hoodLabel).join(' and ')}
+                </strong>{' '}
+                · {visibleRestaurants.length} {visibleRestaurants.length === 1 ? 'restaurant' : 'restaurants'}
               </span>
-              <button className="hood-filter-clear" onClick={() => setHoodFilter(null)}>
-                Show all ✕
+              <button type="button" className="hood-filter-clear" onClick={() => setSelectedHoods([])}>
+                Clear
               </button>
             </div>
           )}
           <div className="map-wrapper">
             <MapContainer
-              center={[41.8781, -87.6298]} // Chicago center
-              zoom={12}
+              center={HOME_CENTER}
+              zoom={HOME_ZOOM}
               scrollWheelZoom={true}
               className="leaflet-map"
             >
@@ -553,14 +539,15 @@ function RestaurantMap({ onRestaurantSelect }) {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
-              <UserPositionMarker userPos={userPos} />
+              <UserPositionMarker userPos={userPos} stay={searching || selectedHoods.length > 0} />
+              <FitView hoods={selectedHoods} matches={matches} shown={visibleRestaurants} />
               <RestaurantMarkers
-                restaurants={filteredRestaurants}
-                icon={customIcon}
-                getCoords={getCoords}
+                restaurants={matches || restaurantsWithCoords}
+                hoodById={hoodById}
                 onRestaurantSelect={onRestaurantSelect}
-                hoodFilter={hoodFilter}
-                onHoodSelect={setHoodFilter}
+                selectedHoods={selectedHoods}
+                onHoodToggle={toggleHood}
+                searching={searching}
               />
             </MapContainer>
           </div>

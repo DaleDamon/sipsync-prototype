@@ -83,8 +83,8 @@
 .map-search-clear {
   position: absolute;
   right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 3px;
+  min-height: 44px;
   background: none;
   border: none;
   color: var(--text-aa);
@@ -399,35 +399,67 @@
   color: var(--on-accent);
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 999px;
-  padding: 4px 11px;
-  font-size: 12.5px;
+  padding: 4px 16px;
+  min-height: 36px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 
-/* Neighborhood pills shown when the map is zoomed out */
-.map-neighborhood-icon {
-  background: none;
-  border: none;
-}
-
-.map-pill-wrap {
-  transform: translate(-50%, -50%);
+/* Neighborhood buttons: they wrap on a computer and swipe on a phone */
+.hood-row {
   display: flex;
-  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
-.map-neighborhood-pill {
-  background: var(--brand);
-  color: var(--on-accent);
-  font-size: 12.5px;
+.hood-button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 15px;
+  background: var(--surface);
+  color: var(--brand-text);
+  border: 1.5px solid var(--brand);
+  border-radius: 999px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
-  padding: 5px 11px;
-  border-radius: 999px;
+  cursor: pointer;
+}
+
+.hood-button[aria-pressed="true"] {
+  background: var(--brand);
+  color: var(--on-accent);
+}
+
+@media (max-width: 768px) {
+  .hood-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -20px 12px;
+    padding: 2px 20px;
+    scrollbar-width: none;
+  }
+
+  .hood-row::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Restaurant count per neighborhood on the map */
+.map-hood-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand);
+  color: var(--on-accent);
   border: 2px solid var(--on-accent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  border-radius: 50%;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
 }
 
