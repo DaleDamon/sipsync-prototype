@@ -5,6 +5,7 @@ const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { normalizePhone, toE164, accountIdsFor } = require('../utils/phone');
 const { sendCode, checkCode } = require('../utils/phoneVerify');
+const { deleteAccount } = require('../utils/deleteAccount');
 const { signUserToken, needsRenewal, signSignupToken, readSignupToken } = require('../utils/userTokens');
 
 // Limits on the sign-in steps. Each text costs money, so sending is
@@ -41,6 +42,12 @@ async function findAccount(ten) {
   const found = (await db.getAll(...refs)).filter(doc => doc.exists);
   if (found.length > 1) console.warn(`[AUTH] ${found.length} accounts share one phone; using the first`);
   return found[0] || null;
+}
+
+// The Terms the person agreed to, by the date printed on them, and when.
+// Null when the page sent none (one left open from before).
+function termsAgreed(version) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(version || '') ? { termsVersion: version, termsAgreedAt: new Date() } : null;
 }
 
 function signedIn(res, userId, ten, data) {
@@ -100,6 +107,8 @@ router.post('/verify', needPhone, ...checkLimits, async (req, res) => {
 
     const account = await findAccount(ten);
     if (!account) return res.json({ needsName: true, signupToken: signSignupToken(ten) });
+    const agreed = termsAgreed(req.body.termsVersion);
+    if (agreed && account.data().termsVersion !== agreed.termsVersion) await db.collection('users').doc(account.id).update(agreed);
     return signedIn(res, account.id, ten, account.data());
   } catch (error) {
     console.error('Error verifying code:', error.message);
@@ -122,7 +131,7 @@ router.post('/complete-signup', rateLimit({ windowMs: HOUR / 4, max: 60 }), asyn
     // A second tap, or a second tab, signs in to the account just made.
     const existing = await findAccount(ten);
     if (existing) return signedIn(res, existing.id, ten, existing.data());
-    const data = { phoneNumber: ten, name: cleanName, savedPreferences: [], wineHistory: [], createdAt: new Date() };
+    const data = { phoneNumber: ten, name: cleanName, savedPreferences: [], wineHistory: [], createdAt: new Date(), ...termsAgreed(req.body.termsVersion) };
     await db.collection('users').doc(ten).set(data);
     return signedIn(res, ten, ten, data);
   } catch (error) {
@@ -137,13 +146,44 @@ router.post('/complete-signup', rateLimit({ windowMs: HOUR / 4, max: 60 }), asyn
 // renewed.
 router.post('/refresh', userAuth, async (req, res) => {
   try {
-    if (!needsRenewal(req.userToken)) return res.json({ token: null });
     const doc = await db.collection('users').doc(req.user.userId).get();
     if (!doc.exists) return res.status(401).json({ error: 'Account not found' });
+    if (!needsRenewal(req.userToken)) return res.json({ token: null });
     return res.json({ token: signUserToken(req.user) });
   } catch (error) {
     console.error('Error renewing sign-in:', error.message);
     return res.status(500).json({ error: 'Failed to renew sign-in' });
+  }
+});
+
+// POST /api/auth/accept-terms { termsVersion }
+// For people already signed in when the Terms change.
+router.post('/accept-terms', userAuth, async (req, res) => {
+  const agreed = termsAgreed(req.body && req.body.termsVersion);
+  if (!agreed) return res.status(400).json({ error: 'Which terms?' });
+  try {
+    await db.collection('users').doc(req.user.userId).update(agreed);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Error saving agreement:', error.message);
+    return res.status(500).json({ error: "We couldn't save that. Please try again." });
+  }
+});
+
+// DELETE /api/auth/account
+// Deletes the signed-in person's account and data, for good.
+router.delete('/account', rateLimit({ windowMs: HOUR, max: 20 }), userAuth, async (req, res) => {
+  try {
+    const doc = await db.collection('users').doc(req.user.userId).get();
+    if (doc.exists && doc.data().isPortalAdmin === true) {
+      return res.status(409).json({ error: "This account manages SipSync, so it can't be deleted here." });
+    }
+    await deleteAccount(db, req.user.userId);
+    console.log('[ACCOUNT] An account was deleted at its owner\'s request');
+    return res.json({ deleted: true });
+  } catch (error) {
+    console.error('Error deleting account:', error.message);
+    return res.status(500).json({ error: "We couldn't finish deleting your account. Please try again, or email contact@sipsync.tech." });
   }
 });
 
@@ -363,7 +403,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
         savedPreferences: [preferencesData]
       }, { merge: true });
 
-      console.log(`[QUIZ] Quiz submitted successfully for user: ${userId}, Profile: ${winningProfile.name}`);
+      console.log(`[QUIZ] Quiz saved. Profile: ${winningProfile.name}`);
 
       res.json({
         profile: winningProfile.name,
@@ -373,7 +413,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
         preferences: preferencesData
       });
     } catch (updateError) {
-      console.error(`[QUIZ] Error saving quiz to user ${userId}:`, updateError.message);
+      console.error('[QUIZ] Error saving quiz:', updateError.message);
       throw updateError;
     }
   } catch (error) {

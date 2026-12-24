@@ -17,6 +17,9 @@ const userAuth = (req, res, next) => {
       return res.status(403).json({ error: 'Token does not match user' });
     }
 
+    // The app asks for /user/me, so no account ID (a phone number) is in the address
+    if (req.params && req.params.userId === 'me') req.params.userId = decoded.userId;
+
     // Ensure the token owner matches any userId in the URL
     const paramUserId = req.params && req.params.userId;
     if (paramUserId && decoded.userId !== paramUserId) {

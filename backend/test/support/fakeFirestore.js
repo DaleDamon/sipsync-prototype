@@ -10,7 +10,11 @@ const listed = (paths) => {
 };
 function query(paths) {
   const q = {
-    where: (f, op, v) => query(() => paths().filter((p) => (op === '<' ? store.get(p)[f] < v : store.get(p)[f] === v))),
+    where: (f, op, v) => query(() => paths().filter((p) => {
+      const have = store.get(p)[f];
+      if (op === '<') return have < v;
+      return op === 'array-contains' ? (have || []).includes(v) : have === v;
+    })),
     orderBy: () => q, limit: () => q, select: () => q,
     get: async () => { count.reads++; return listed(paths()); },
   };
@@ -37,7 +41,13 @@ function docAt(path) {
     collection: (name) => colAt(`${path}/${name}`),
     get: async () => { count.reads++; return snapOf(path); },
     set: async (d) => { store.set(path, d); },
-    update: async (d) => { store.set(path, { ...store.get(path), ...d }); },
+    update: async (d) => {
+      const next = { ...store.get(path), ...d };
+      for (const [k, v] of Object.entries(d)) { // FieldValue.arrayRemove
+        if (v?.constructor?.name === 'ArrayRemoveTransform') next[k] = store.get(path)[k].filter((x) => !v.elements.includes(x));
+      }
+      store.set(path, next);
+    },
     delete: async () => { store.delete(path); },
   };
 }

@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
 require('dotenv').config();
+require('./utils/logPrivacy').protectLogs();
 
 const app = express();
 // Behind Render's proxy: use the forwarded client IP (needed for per-IP rate limits)

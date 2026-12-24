@@ -174,3 +174,16 @@ test('missing or broken keys switch sign-in off without stopping the server', ()
   delete process.env.TWILIO_VERIFY_SERVICE_SID;
   assert.equal(load().isConfigured(), false);
 });
+
+test('signing in or up records which Terms the person agreed to', async () => {
+  const known = newPhone(); const fresh = newPhone();
+  users.set(known, { name: 'Ana' });
+  for (const phoneNumber of [known, fresh]) await call('send-verification', { phoneNumber });
+  await call('verify', { phoneNumber: known, code: '424242', termsVersion: '2026-12-24' });
+  assert.equal(users.get(known).termsVersion, '2026-12-24');
+  const { body } = await call('verify', { phoneNumber: fresh, code: '424242', termsVersion: '2026-12-24' });
+  assert.equal(users.has(fresh), false);
+  await call('complete-signup', { signupToken: body.signupToken, name: 'Bo', termsVersion: '2026-12-24' });
+  assert.equal(users.get(fresh).termsVersion, '2026-12-24');
+  assert.ok(users.get(fresh).termsAgreedAt instanceof Date);
+});
