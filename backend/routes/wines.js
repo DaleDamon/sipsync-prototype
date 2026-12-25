@@ -446,6 +446,15 @@ router.get('/:wineId', async (req, res) => {
   }
 });
 
+// The portal can send prices as text ("21"). Saved that way, a glass price is
+// skipped by the by-the-glass filter, so it becomes a number here. Left alone
+// when it isn't part of the change.
+const glassPriceOf = (wine) => {
+  if (!('glassPrice' in wine)) return {};
+  const glass = parseFloat(wine.glassPrice);
+  return { glassPrice: glass > 0 ? glass : null };
+};
+
 // POST /api/wines/restaurant/:restaurantId/batch
 // Batch add/update/delete wines (admin only)
 router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async (req, res) => {
@@ -505,6 +514,7 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
           const wine = {
             ...op.wine,
             price: parseFloat(op.wine.price) || 0,
+            ...glassPriceOf(op.wine),
             flavorProfile: op.wine.flavorProfile || [],
             inventoryStatus: op.wine.inventoryStatus || 'available',
             createdAt: new Date()
@@ -517,6 +527,7 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
           const changes = {
             ...op.wine,
             price: parseFloat(op.wine.price) || 0,
+            ...glassPriceOf(op.wine),
             updatedAt: new Date()
           };
           batch.update(docRef, changes);

@@ -418,7 +418,17 @@ function App() {
     setSignInPrompt(null);
   };
 
+  // The sign-in screen replaces Find Wines, so what the guest had set or
+  // searched for is kept here and handed back afterwards, whether they sign
+  // in or go back. It is dropped once they move on to another screen.
+  const findWinesNow = useRef(null); // PairingDiscovery keeps this current
+  const findWinesKept = useRef(null);
+  useEffect(() => {
+    if (currentScreen !== 'discovery' || showQuiz || anonQuizOpen) findWinesKept.current = null;
+  }, [currentScreen, showQuiz, anonQuizOpen]);
+
   const requestSignIn = useCallback((context) => {
+    if (findWinesNow.current) findWinesKept.current = { ...findWinesNow.current, context };
     trackGuestEvent('signin_prompt_shown', { context });
     setSignInPrompt({ context, ...(SIGN_IN_CONTEXTS[context] || {}) });
   }, []);
@@ -639,6 +649,8 @@ function App() {
           ) : currentScreen === 'auth' ? null : (
             <PairingDiscovery
               user={null}
+              kept={findWinesKept}
+              current={findWinesNow}
               preSelectedRestaurant={preSelectedRestaurant}
               onRestaurantChange={setPreSelectedRestaurant}
               onStartQuiz={() => setAnonQuizOpen(true)}
@@ -654,6 +666,8 @@ function App() {
         ) : currentScreen === 'discovery' ? (
           <PairingDiscovery
             user={user}
+            kept={findWinesKept}
+            current={findWinesNow}
             preSelectedRestaurant={preSelectedRestaurant}
               onRestaurantChange={setPreSelectedRestaurant}
             onStartQuiz={() => setShowQuiz(true)}

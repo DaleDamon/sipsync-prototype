@@ -238,7 +238,8 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   // Only a taste the person actually gave can be used as theirs; the
   // untouched sliders are not one.
   const myProfileLabel = hasTaste ? profileLabel : null;
-  const [phase, setPhase] = useState('boot'); // boot | setup | join | table | ended | error
+  const [phase, setPhase] = useState('boot'); // boot | setup | join | table | moved | ended | error
+  const [movedCode, setMovedCode] = useState(''); // the table now open on another device
   const [creds, setCreds] = useState(null); // { code, participantId, secret }
   const [session, setSession] = useState(null);
   const [error, setError] = useState('');
@@ -292,7 +293,14 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       const response = await fetch(`${API_URL}/tables/${activeCreds.code}`, {
         headers: authHeaders(credHeaders(activeCreds)),
       });
-      if (handleSessionExpired(response)) return null;
+      // 403 is about this seat, not the sign-in: opening the table on a second
+      // device moves the seat there. The same account can move it back.
+      if (response.status === 403 && user?.userId) {
+        storeCreds(null);
+        setMovedCode(activeCreds.code);
+        setPhase('moved');
+        return null;
+      }
       if (response.status === 403 || response.status === 404) {
         storeCreds(null);
         setError('That table is no longer available.');
@@ -310,7 +318,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     } catch (e) {
       return null; // transient — the next poll retries
     }
-  }, [storeCreds]);
+  }, [storeCreds, user?.userId]);
 
   // Server-side seat recovery: my stored credentials are gone (signed
   // out and back in, or a new device) but the server still holds my
@@ -336,6 +344,14 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       return false;
     }
   }, [user?.userId, storeCreds, fetchSession]);
+
+  const bringBack = async () => {
+    setBusy(true);
+    setError('');
+    const resumed = await resumeFromServer(movedCode);
+    if (!resumed) setError("We couldn't open it here. The table may have ended, or you may have left it.");
+    setBusy(false);
+  };
 
   // Boot: route the initial intent.
   useEffect(() => {
@@ -739,6 +755,20 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
 
   if (phase === 'boot') {
     return <div className="table-mode"><p className="tm-note">Opening your table…</p></div>;
+  }
+
+  if (phase === 'moved') {
+    return (
+      <div className="table-mode">
+        <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
+        <h2 className="tm-title">Your table is open somewhere else</h2>
+        <p className="tm-note">You opened it on another device or browser. You can bring it back here.</p>
+        {error && <p className="tm-error">{error}</p>}
+        <button type="button" className="tm-primary" disabled={busy} onClick={bringBack}>
+          {busy ? 'Opening…' : 'Use it here'}
+        </button>
+      </div>
+    );
   }
 
   if (phase === 'error') {

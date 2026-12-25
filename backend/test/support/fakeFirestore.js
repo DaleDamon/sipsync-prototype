@@ -53,6 +53,7 @@ function docAt(path) {
 }
 const db = {
   collection: colAt,
+  getAll: async (...refs) => refs.map((r) => snapOf(r.path)),
   collectionGroup: (name) => query(() => [...store.keys()].filter((k) => k.split('/').at(-2) === name)),
   recursiveDelete: async (ref) => {
     for (const k of [...store.keys()]) if (k === ref.path || k.startsWith(`${ref.path}/`)) store.delete(k);
@@ -66,6 +67,6 @@ const db = {
   },
 };
 const id = require.resolve('../../firebase');
-require.cache[id] = { id, filename: id, loaded: true, exports: { db, admin: {}, bucket: {} } };
+require.cache[id] = { id, filename: id, loaded: true, exports: { db, admin: { firestore: require('firebase-admin').firestore }, bucket: {} } };
 
 module.exports = { store, count };

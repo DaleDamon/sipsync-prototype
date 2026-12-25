@@ -21,8 +21,10 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // onRequestSignIn(context): soft gate — a guest reached for something that
 // needs an account (keeping a wine, hosting a table…); App shows the
 // in-context sign-in screen.
+// kept / current: refs App uses to hand a guest's settings and search back
+// after the sign-in screen.
 // onRestaurantChange(id | null): App keeps the address on the open restaurant.
-function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled }) {
+function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled, kept, current }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(preSelectedRestaurant || null);
   const [restaurantNotFound, setRestaurantNotFound] = useState(false);
@@ -136,6 +138,54 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const searchDebounceTimer = useRef(null);
   const searchAbortController = useRef(null);
   const { trackEvent } = useEventTracker(user?.userId);
+
+  // Back from the sign-in screen: pick up where the guest left off. Settings
+  // they changed win over the account's saved ones; those stay saved, and
+  // "Apply my profile" brings them back.
+  const resume = useRef(kept ? kept.current : null);
+  const loadedPreferences = useRef(null);
+  useEffect(() => {
+    if (kept) kept.current = null;
+    const was = resume.current;
+    if (!was || was.searchMode !== 'search') return;
+    setSearchMode('search');
+    setSearchKeyword(was.searchKeyword);
+    setSearchFilters(was.searchFilters);
+    setSearchBtgOnly(was.searchBtgOnly);
+    setSearchMaxGlass(was.searchMaxGlass);
+    setSearchSort(was.searchSort);
+    if (was.searchKeyword.trim().length >= 2 || hasFilters(was.searchFilters)) {
+      performCrossRestaurantSearch(was.searchKeyword,
+        buildSearchSuffix(was.searchBtgOnly, was.searchMaxGlass, was.searchSort, was.searchFilters));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!current) return undefined;
+    current.current = user ? null : {
+      changed: prefsLoaded && JSON.stringify(preferences) !== loadedPreferences.current,
+      preferences, tasteChosen, activeProfileName,
+      searchMode, searchKeyword, searchFilters, searchBtgOnly, searchMaxGlass, searchSort,
+    };
+  });
+  useEffect(() => () => { if (current) current.current = null; }, [current]);
+
+  // Every load ends here: the settings to show, unless the guest had changed them.
+  const showLoaded = (loaded, chosen) => {
+    loadedPreferences.current = JSON.stringify(loaded);
+    const was = resume.current;
+    resume.current = null;
+    if (was && was.changed) {
+      setPreferences(was.preferences);
+      setTasteChosen(was.tasteChosen);
+      setActiveProfileName(was.activeProfileName);
+    } else {
+      setPreferences(loaded);
+      setTasteChosen(chosen);
+    }
+    // They signed in to save these settings, so carry on with that.
+    if (was && user && was.context === 'preferences') setShowSaveModal(true);
+  };
 
   // Helper function to get display name for wines
   const getWineDisplayName = (wine) => {
@@ -430,6 +480,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     setRestaurantError(false);
     try {
       const response = await fetch(`${API_URL}/restaurants`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       const restaurantList = (data.restaurants || []).sort((a, b) => a.name.localeCompare(b.name));
       setRestaurants(restaurantList);
@@ -505,15 +556,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       const budget = loadBudget();
       if (guestQuiz && guestQuiz.result && guestQuiz.result.preferences) {
         const quizPrefs = { ...defaultPreferences, ...guestQuiz.result.preferences };
-        setPreferences(budget ? { ...quizPrefs, priceRange: budget } : quizPrefs);
-        setTasteChosen(true);
         setQuizProfile(currentProfileName(guestQuiz.result.profile) || null);
         setActiveProfileName(currentProfileName(guestQuiz.result.profile) || null);
+        showLoaded(budget ? { ...quizPrefs, priceRange: budget } : quizPrefs, true);
         setHasQuiz(true);
         setShowQuizBanner(false);
       } else {
-        setPreferences(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences);
-        setTasteChosen(false);
+        showLoaded(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences, false);
         setHasQuiz(false);
         setShowQuizBanner(!localStorage.getItem('sipsync_banner_dismissed_guest'));
       }
@@ -551,13 +600,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       if (data.savedPreferences && data.savedPreferences.length > 0) {
         const savedPrefs = data.savedPreferences[0];
         const budget = loadBudget();
-        setPreferences(budget ? { ...savedPrefs, priceRange: budget } : savedPrefs);
-        setTasteChosen(true);
+        showLoaded(budget ? { ...savedPrefs, priceRange: budget } : savedPrefs, true);
       } else {
         // No saved preferences, use defaults (but user may have quiz profile to apply)
         const budget = loadBudget();
-        setPreferences(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences);
-        setTasteChosen(false);
+        showLoaded(budget ? { ...defaultPreferences, priceRange: budget } : defaultPreferences, false);
       }
       setPrefsLoaded(true);
     } catch (err) {
