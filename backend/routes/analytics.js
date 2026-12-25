@@ -715,6 +715,53 @@ router.get('/sources', adminAuth, async (req, res) => {
   }
 });
 
+// GET /api/analytics/daily-uniques?from=&to=
+// Unique people per Chicago day: signed-in users (events), guest visitors
+// (guest_events, excluding events recorded while signed in — the same rule
+// the guest funnel uses), and visitor ids linked to an account that day
+// (visitor_links). The three counts stay separate: a guest who signs in the
+// same day appears in both the guest and signed-in counts, and the linked
+// count shows that overlap. Days are Chicago days via chicagoTime.
+router.get('/daily-uniques', adminAuth, async (req, res) => {
+  try {
+    const { fromDate, toDate } = dayRange(req.query);
+    const inRange = (name, field = 'timestamp') => db.collection(name)
+      .where(field, '>=', fromDate).where(field, '<=', toDate).get();
+    const [guestSnap, userSnap, linksSnap] = await Promise.all([
+      inRange('guest_events'), inRange('events'), inRange('visitor_links', 'linkedAt'),
+    ]);
+    const days = {};
+    const bucket = (day) => (days[day] ||= { signedInUsers: new Set(), guestVisitors: new Set(), linkedVisitors: 0 });
+    userSnap.forEach((d) => {
+      const e = d.data();
+      const at = millis(e.timestamp);
+      if (e.userId && at) bucket(chicago(new Date(at)).day).signedInUsers.add(e.userId);
+    });
+    guestSnap.forEach((d) => {
+      const e = d.data();
+      if (e.signedIn) return;
+      const at = millis(e.timestamp);
+      if (e.visitorId && at) bucket(chicago(new Date(at)).day).guestVisitors.add(e.visitorId);
+    });
+    linksSnap.forEach((d) => {
+      const at = millis(d.data().linkedAt);
+      if (at) bucket(chicago(new Date(at)).day).linkedVisitors++;
+    });
+    const out = Object.entries(days)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, b]) => ({
+        day,
+        signedInUsers: b.signedInUsers.size,
+        guestVisitors: b.guestVisitors.size,
+        linkedVisitors: b.linkedVisitors,
+      }));
+    res.json({ days: out });
+  } catch (err) {
+    console.error('[Analytics] daily uniques error:', err);
+    res.status(500).json({ error: 'Failed to compute daily uniques' });
+  }
+});
+
 // GET /api/analytics/activation-funnel
 // Phase 0 Batch 1 (item 7, plan 0.3): the activation chain, per user —
 // quiz started -> quiz completed -> restaurant viewed -> first wine
