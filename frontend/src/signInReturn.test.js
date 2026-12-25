@@ -111,3 +111,14 @@ test('a table opened on a second device can be brought back, without signing any
   expect(await screen.findByText('Aba')).toBeTruthy();
   expect(localStorage.getItem('sipsyncToken')).toBe('t');
 });
+
+test('By the glass tapped right after typing is not undone by the typed search', async () => {
+  open('/');
+  fireEvent.click(await screen.findByText('Search Wines'));
+  fireEvent.change(screen.getByPlaceholderText('Search all restaurants...'), { target: { value: 'caymus' } });
+  fireEvent.click(screen.getByText(/By the glass/));
+  await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+  const searches = calls.filter((c) => c.startsWith('/wines/search?'));
+  expect(searches.length).toBeGreaterThan(0);
+  expect(searches.every((c) => c.includes('btgOnly=true'))).toBe(true);
+});

@@ -836,6 +836,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     setSearchBtgOnly(btg);
     setSearchMaxGlass(maxGlass);
     setSearchSort(sort);
+    // A search still waiting from typing would run later without these controls.
+    if (searchDebounceTimer.current) clearTimeout(searchDebounceTimer.current);
     if (searchKeyword.trim().length >= 2 || hasFilters(searchFilters)) {
       performCrossRestaurantSearch(searchKeyword, buildSearchSuffix(btg, maxGlass, sort));
     }
