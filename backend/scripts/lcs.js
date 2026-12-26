@@ -45,6 +45,7 @@ if (require.main === module) {
   const [, , name, detail] = process.argv; const T = {}; const only = detail && detail.length > 1 ? detail : '';
   for (const f of fsx.readdirSync(DIR)) { const D = JSON.parse(fsx.readFileSync(DIR + '/' + f)); if (!new RegExp(name, 'i').test(D.name)) continue; const o = check(D);
     console.log(`${D.name.slice(0, 26)} s${D.wines.length} f${D.files.length}:${[...new Set(D.files.map((x) => String(x.at).slice(5, 10)))].join(',')} c${o.chars} ` + ['N', 'B', 'G', 'V', 'S', 'M', 'U'].map((k) => k + o[k].length).join(' ')); ['N', 'B', 'G', 'V', 'S', 'M', 'U'].forEach((k) => { T[k] = (T[k] || 0) + o[k].length; });
+    if (detail) o.U.forEach((m) => console.log(' U ' + m));
     if (detail) for (const k of ['N', 'B', 'G', 'V', 'S']) if (!only || only.includes(k)) o[k].forEach(([w, z, n]) => console.log(` ${k} ${w.producer.slice(0, 20)}/${w.varietal.slice(0, 22)} ${w.year} b${w.price} g${w.glassPrice} [${w.u || ''}] « ${z.slice(0, 330)}`)); if (detail && (!only || only.includes('M'))) o.M.slice(0, 25).forEach((m) => console.log(' M ' + m.slice(0, 150))); }
   console.log('ALL', JSON.stringify(T), 'LCSDONE');
 }
