@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import '../styles/WineMatchCard.css';
 import '../styles/ServerCard.css';
 import { useEventTracker } from '../hooks/useEventTracker';
+import { useBackCloses } from '../utils/backCloses';
 import TasteRanges from './TasteRanges';
 import { wineNameParts, wineMeta, wineTypeLabel, sameWineType, matchBand, tellsTaste } from '../utils/wineDisplay';
 import { pronunciationsFor } from '../utils/pronunciations';
@@ -118,6 +119,8 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
       if (lock) lock.release().catch(() => {});
     };
   }, []);
+
+  useBackCloses(true, onClose);
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };

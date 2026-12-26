@@ -4,6 +4,7 @@ import { API_URL } from '../config';
 import ServerCard from './ServerCard';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
+import { useBackCloses } from '../utils/backCloses';
 import { shareContent } from '../utils/share';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { addGuestSave } from '../utils/guestStore';
@@ -268,6 +269,10 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const [savedPick, setSavedPick] = useState(false);
   const [savingPick, setSavingPick] = useState(false);
   const [shareNote, setShareNote] = useState('');
+  const [picking, setPicking] = useState(null); // wineId being saved as the pick
+  const [pickFailed, setPickFailed] = useState(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  useBackCloses(true, onExit);
 
   const code = creds?.code || initial?.code || '';
 
@@ -598,19 +603,26 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     }
   };
 
-  const recordPick = async (wine, pool) => {
-    if (creds) {
-      try {
-        const response = await fetch(`${API_URL}/tables/${creds.code}/pick`, {
-          method: 'POST',
-          headers: authHeaders(credHeaders(creds)),
-          body: JSON.stringify({ wineId: wine.wineId }),
-        });
-        if (response.ok) setSession(await response.json());
-      } catch (e) { /* the card still opens; the next poll reconciles */ }
+  // Reading about a wine (openCard) and choosing it for everyone are two
+  // separate taps.
+  const recordPick = async (wine) => {
+    if (!creds) return;
+    setPicking(wine.wineId);
+    setPickFailed(null);
+    try {
+      const response = await fetch(`${API_URL}/tables/${creds.code}/pick`, {
+        method: 'POST',
+        headers: authHeaders(credHeaders(creds)),
+        body: JSON.stringify({ wineId: wine.wineId }),
+      });
+      if (!response.ok) throw new Error('not saved');
+      setSession(await response.json());
+      trackEvent('table_pick_shown', { restaurantId: session?.restaurantId, wineId: wine.wineId });
+    } catch (e) {
+      setPickFailed(wine.wineId);
+    } finally {
+      setPicking(null);
     }
-    trackEvent('table_pick_shown', { restaurantId: session?.restaurantId, wineId: wine.wineId });
-    setServerWine({ wine, backupPool: pool });
   };
 
   const openCard = (wine, pool) => setServerWine({ wine, backupPool: pool });
@@ -735,7 +747,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     ].filter(Boolean).join(' · ');
     return (
       <div key={`${lane}-${wine.wineId}`} className={`tm-wine${isPick ? ' is-pick' : ''}`}>
-        <button type="button" className="tm-wine-main" onClick={() => recordPick(wine, lanePool())}>
+        <button type="button" className="tm-wine-main" onClick={() => openCard(wine, lanePool())}>
           <span className="tm-wine-name">{wine.displayName}</span>
           <span className="tm-wine-meta">
             {[wine.type, wine.region].filter(Boolean).join(' · ')}{priceBits ? ` · ${priceBits}` : ''}
@@ -748,7 +760,20 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
             ))}
           </span>
         </button>
-        {isPick && <span className="tm-pick-tag">The table's pick</span>}
+        {isPick ? <span className="tm-pick-tag">The table's pick</span> : (
+          <div className="tm-pick-row">
+            {pickFailed === wine.wineId && <span className="tm-pick-failed" role="alert">That didn't save. Try again.</span>}
+            <button
+              type="button"
+              className="tm-secondary"
+              aria-label={`Pick ${wine.displayName} for the table`}
+              disabled={!!picking}
+              onClick={() => recordPick(wine)}
+            >
+              {picking === wine.wineId ? 'Picking…' : 'Pick for the table'}
+            </button>
+          </div>
+        )}
       </div>
     );
   };
@@ -1097,8 +1122,18 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       )}
 
       <div className="tm-actions tm-footer-actions">
-        {isHost ? (
-          <button type="button" className="tm-danger" onClick={handleEndTable} disabled={busy}>
+        {isHost && confirmEnd ? (
+          <div className="tm-confirm" role="alertdialog" aria-label="End the table?">
+            <p>End the table for everyone? It can't be reopened.</p>
+            <button type="button" className="tm-secondary" onClick={() => setConfirmEnd(false)} disabled={busy}>
+              Keep it open
+            </button>
+            <button type="button" className="tm-danger" onClick={handleEndTable} disabled={busy}>
+              {busy ? 'Ending…' : 'Yes, end it'}
+            </button>
+          </div>
+        ) : isHost ? (
+          <button type="button" className="tm-danger" onClick={() => setConfirmEnd(true)}>
             End table
           </button>
         ) : (

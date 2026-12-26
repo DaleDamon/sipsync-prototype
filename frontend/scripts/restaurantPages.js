@@ -27,9 +27,25 @@ function pageFor(template, restaurant) {
   let html = template;
   html = swap(html, /<title>[^<]*<\/title>/, `<title>${title}</title>`);
   html = swap(html, /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, `<meta name="description" content="${description}"/>`);
+  html = swap(html, /<\/title>/, `</title><link rel="canonical" href="${url}"/>`);
   html = swap(html, /<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${title}"/><meta property="og:url" content="${url}"/>`);
   html = swap(html, /<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${description}"/>`);
   return html;
+}
+
+// The list of pages for search engines (public/robots.txt points here).
+function sitemapFor(restaurants) {
+  const entry = (address, changedAt) => {
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(changedAt || '');
+    return `  <url><loc>${SITE}${address}</loc>${day ? `<lastmod>${day[0]}</lastmod>` : ''}</url>`;
+  };
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...['/', '/map', '/about', '/privacy', '/terms'].map((address) => entry(address)),
+    ...restaurants.map((r) => entry(`/restaurant/${r.restaurantId}.html`, r.lastUpdated)),
+    '</urlset>', '',
+  ].join('\n');
 }
 
 async function loadRestaurants(fetchImpl = fetch, tries = 3, waitMs = 5000) {
@@ -52,20 +68,19 @@ function writePages(buildDir, restaurants) {
   fs.writeFileSync(path.join(buildDir, '404.html'), template);
   const folder = path.join(buildDir, 'restaurant');
   fs.mkdirSync(folder, { recursive: true });
-  let count = 0;
-  for (const restaurant of restaurants) {
-    // The id becomes a file name, so only plain ids are used.
-    if (!restaurant.name || !/^[A-Za-z0-9_-]+$/.test(restaurant.restaurantId || '')) continue;
+  // The id becomes a file name, so only plain ids are used.
+  const listed = restaurants.filter((r) => r.name && /^[A-Za-z0-9_-]+$/.test(r.restaurantId || ''));
+  for (const restaurant of listed) {
     fs.writeFileSync(path.join(folder, `${restaurant.restaurantId}.html`), pageFor(template, restaurant));
-    count++;
   }
-  return count;
+  fs.writeFileSync(path.join(buildDir, 'sitemap.xml'), sitemapFor(listed));
+  return listed.length;
 }
 
 if (require.main === module) {
   const build = path.join(__dirname, '..', 'build');
   Promise.resolve()
-    .then(() => writePages(build, [])) // 404.html is needed even if the list can't be read
+    .then(() => writePages(build, [])) // 404.html and a site map are needed even if the list can't be read
     .then(() => loadRestaurants())
     .then(restaurants => console.log(`[previews] wrote ${writePages(build, restaurants)} restaurant pages`))
     .catch(error => console.warn(`[previews] skipped, links use the general preview: ${error.message}`));

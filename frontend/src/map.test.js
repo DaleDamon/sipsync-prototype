@@ -80,3 +80,11 @@ test('overlapping circles are moved apart', () => {
   }
   expect(getNeighborhood(41.8866, -87.6515)).toBe('West Loop');
 });
+
+test('each restaurant is a real link that a plain tap opens inside the app', () => {
+  const link = screen.getByRole('link', { name: /Boka/ });
+  expect(link.getAttribute('href')).toBe('/restaurant/d.html');
+  expect(fireEvent.click(link)).toBe(false); // the app handled it
+  link.addEventListener('click', (e) => { expect(e.defaultPrevented).toBe(false); });
+  expect(fireEvent.click(link, { metaKey: true })).toBe(true); // the browser opens a tab
+});

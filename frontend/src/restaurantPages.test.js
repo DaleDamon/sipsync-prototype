@@ -15,16 +15,20 @@ test('a restaurant page carries its own preview and keeps the rest', () => {
   expect(html).toContain('https://sipsync.tech/share-card.png');
   expect(html).toContain('<div id="root">');
   expect(html.match(/<title>/g)).toHaveLength(1);
+  expect(html).toContain('<link rel="canonical" href="https://sipsync.tech/restaurant/abc.html"/>');
 });
 
 test('one page per restaurant, and an odd id never becomes a path', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-'));
   fs.writeFileSync(path.join(dir, 'index.html'), template);
-  const count = writePages(dir, [{ name: 'Aba', restaurantId: 'r1' }, { name: 'Bad', restaurantId: '../../x' }, { restaurantId: 'r2' }]);
+  const count = writePages(dir, [{ name: 'Aba', restaurantId: 'r1', lastUpdated: '2026-12-01T10:00:00Z' }, { name: 'Bad', restaurantId: '../../x' }, { restaurantId: 'r2' }]);
   expect(count).toBe(1);
   expect(fs.readFileSync(path.join(dir, 'restaurant', 'r1.html'), 'utf8')).toContain('Aba wine list');
   expect(fs.readFileSync(path.join(dir, '404.html'), 'utf8')).toBe(template);
   expect(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')).toBe(template);
+  const sitemap = fs.readFileSync(path.join(dir, 'sitemap.xml'), 'utf8');
+  expect(sitemap).toContain('<loc>https://sipsync.tech/restaurant/r1.html</loc><lastmod>2026-12-01</lastmod>');
+  expect(sitemap.match(/<url>/g)).toHaveLength(6);
 });
 
 test('the list is retried when the server is briefly away', async () => {

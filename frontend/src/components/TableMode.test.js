@@ -52,3 +52,55 @@ test('a table where nobody has a preference says so', async () => {
   fireEvent.click(screen.getByText('Start the table'));
   expect(await screen.findByText(/Nobody has said what they like yet/)).toBeTruthy();
 });
+
+const WINE = { wineId: 'w1', displayName: '2021 Ridge Zinfandel', producer: 'Ridge', varietal: 'Zinfandel', type: 'red', price: 60 };
+const atTable = async ({ pickFails = false } = {}) => {
+  const calls = [];
+  let pick = null;
+  const session = (status = 'open') => ({
+    code: 'ABC123', restaurantId: 'r1', restaurantName: 'Aba', status, pick,
+    participants: [{ participantId: 'p1', displayName: 'Dee', isHost: true, source: 'profile', excludedTypes: [] }],
+    lanes: { greatForEveryone: [{ wine: WINE, avgScore: 0.9, perPerson: [] }], goodCompromise: [], btgPicks: [] },
+  });
+  const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+  global.fetch = jest.fn(async (url, options = {}) => {
+    calls.push(url.split('/').pop());
+    if (url.endsWith('/tables')) return ok({ code: 'ABC123', participantId: 'p1', secret: 's' });
+    if (url.endsWith('/pick')) {
+      if (pickFails) return { ok: false, status: 500, json: async () => ({}) };
+      pick = WINE;
+    }
+    return ok(session(url.endsWith('/close') ? 'closed' : 'open'));
+  });
+  setup({ hasTaste: true });
+  fireEvent.click(await screen.findByText('Start the table'));
+  await screen.findByText('2021 Ridge Zinfandel');
+  return calls;
+};
+
+test('reading about a wine does not pick it; the button does', async () => {
+  const calls = await atTable();
+  fireEvent.click(screen.getByText('2021 Ridge Zinfandel'));
+  expect(await screen.findByRole('dialog', { name: 'Show the server' })).toBeTruthy();
+  expect(calls).not.toContain('pick');
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Pick 2021 Ridge/ }));
+  expect(await screen.findByText("The table's pick")).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a pick that did not save says so', async () => {
+  await atTable({ pickFails: true });
+  fireEvent.click(screen.getByRole('button', { name: /^Pick 2021 Ridge/ }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/didn't save/);
+});
+
+test('ending the table asks first', async () => {
+  const calls = await atTable();
+  fireEvent.click(screen.getByText('End table'));
+  expect(calls).not.toContain('close');
+  fireEvent.click(screen.getByText('Keep it open'));
+  fireEvent.click(screen.getByText('End table'));
+  fireEvent.click(screen.getByText('Yes, end it'));
+  expect(await screen.findByText("Table's over")).toBeTruthy();
+});

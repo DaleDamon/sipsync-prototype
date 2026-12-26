@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { restaurantLinkProps } from '../utils/links';
 import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -126,12 +127,9 @@ function RestaurantMarkers({ restaurants, hoodById, onRestaurantSelect, selected
               {isStaleList(restaurant.lastUpdated) && <span className="stale-note"> · Not synced recently</span>}
             </p>
           )}
-          <button
-            className="popup-button"
-            onClick={() => onRestaurantSelect(restaurant.restaurantId)}
-          >
+          <a className="popup-button" {...restaurantLinkProps(restaurant.restaurantId, onRestaurantSelect)}>
             Find Matches
-          </button>
+          </a>
         </div>
       </Popup>
     </Marker>
@@ -556,10 +554,10 @@ function RestaurantMap({ onRestaurantSelect }) {
             <h3>Restaurants ({visibleRestaurants.length})</h3>
             <div className="restaurants-list">
               {listRestaurants.map((restaurant) => (
-                <div
+                <a
                   key={restaurant.id}
                   className="restaurant-list-item"
-                  onClick={() => onRestaurantSelect(restaurant.restaurantId)}
+                  {...restaurantLinkProps(restaurant.restaurantId, onRestaurantSelect)}
                 >
                   <div className="restaurant-info">
                     <h4>{restaurant.name}</h4>
@@ -580,8 +578,8 @@ function RestaurantMap({ onRestaurantSelect }) {
                       </p>
                     )}
                   </div>
-                  <button className="view-btn">→</button>
-                </div>
+                  <span className="view-btn" aria-hidden="true">→</span>
+                </a>
               ))}
             </div>
           </div>

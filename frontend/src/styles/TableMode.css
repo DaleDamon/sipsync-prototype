@@ -423,6 +423,29 @@
   padding: 3px 9px;
 }
 
+.tm-pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 12px 10px;
+}
+.tm-pick-row .tm-secondary { min-height: 44px; }
+.tm-pick-failed { color: var(--danger); font-size: 13px; }
+
+.tm-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid var(--danger-border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.tm-confirm p { flex: 1 1 100%; margin: 0; font-size: 14px; color: var(--text); }
+.tm-confirm button { flex: 1; min-height: 44px; }
+
 .tm-pick-tag {
   position: absolute;
   top: 8px;

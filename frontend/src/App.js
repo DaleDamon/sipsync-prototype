@@ -13,7 +13,9 @@ import { AboutPage, PrivacyPage, TermsPage, TERMS_VERSION } from './components/L
 import { API_URL } from './config';
 import { logSession, logVisit, trackGuestEvent, linkVisitor } from './hooks/useEventTracker';
 import { handleSessionExpired, renewSession } from './utils/sessionExpiry';
+import { opensElsewhere } from './utils/links';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
+import { useBackCloses, onLeftoverEntry } from './utils/backCloses';
 import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
 
 // Soft gate: signed-out visitors browse freely, and the phone number is
@@ -260,6 +262,19 @@ function App() {
 
   useEffect(() => { logVisit(); }, []);
 
+  // Phone Back closes the quiz (asking first when there are answers) and the
+  // sign-in screen, and returns to what was underneath.
+  const closeQuiz = () => { setShowQuiz(false); setAnonQuizOpen(false); setQuizAnswerCount(0); };
+  useBackCloses(showQuiz || anonQuizOpen, () => {
+    if (quizAnswerCount > 0) {
+      setPendingNav(() => closeQuiz);
+      return false;
+    }
+    closeQuiz();
+    return true;
+  });
+  useBackCloses(!user && !!signInPrompt, () => setSignInPrompt(null));
+
   // Keep the address in step with the screen as the user taps around, so
   // a refresh or a bookmark restores the screen they were on.
   useEffect(() => {
@@ -277,8 +292,9 @@ function App() {
     if (!target || path === target) return;
     // "/" is Find Wines too: Back to it must not add a new entry.
     if (target === '/find' && path === '/') return;
-    if (target === '/find' && path.startsWith('/restaurant/')) {
-      // The restaurant was closed or never existed: Back shouldn't return to it.
+    if ((target === '/find' && (path.startsWith('/restaurant/') || path === '/quiz')) || onLeftoverEntry()) {
+      // The restaurant was closed or never existed, or a screen on top of
+      // this one just closed: Back shouldn't return to it.
       window.history.replaceState({}, document.title, target);
       return;
     }
@@ -288,15 +304,6 @@ function App() {
   // Browser Back/Forward: reopen the screen the address names.
   useEffect(() => {
     const handlePopState = () => {
-      // Same discard protection as the top nav: with quiz answers in
-      // progress, stay put and restore the quiz's address.
-      if ((showQuiz || anonQuizOpen) && quizAnswerCount > 0) {
-        const current = pathForScreen(currentScreen, preSelectedRestaurant);
-        if (current && window.location.pathname !== current) {
-          window.history.replaceState({}, document.title, current);
-        }
-        return;
-      }
       const destination = destinationForPath(window.location.pathname);
       setShowQuiz(false);
       setAnonQuizOpen(false);
@@ -320,7 +327,7 @@ function App() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [user, showQuiz, anonQuizOpen, quizAnswerCount, currentScreen, preSelectedRestaurant]);
+  }, []);
 
   // Asked to agree when the Terms changed while they were signed in.
   const [needsTerms, setNeedsTerms] = useState(false);
@@ -525,9 +532,23 @@ function App() {
   return (
     <div className="App">
       <nav className="navbar">
-        <div className="logo-container">
-          <img src="/SipSync Logo.png" alt="SipSync" className="logo-image" />
-        </div>
+        <a
+          href="/"
+          className="logo-container"
+          onClick={(e) => {
+            if (opensElsewhere(e)) return;
+            e.preventDefault();
+            guardNav(() => {
+              closeQuiz();
+              setSignInPrompt(null);
+              setPreSelectedRestaurant(null);
+              setCurrentScreen('discovery');
+              window.scrollTo(0, 0);
+            });
+          }}
+        >
+          <img src="/SipSync Logo.png" alt="SipSync home" className="logo-image" />
+        </a>
         <div className="nav-menu">
           <button
             className={`nav-btn ${!showQuiz && !anonQuizOpen && !signInPrompt && currentScreen === 'discovery' ? 'active' : ''}`}
