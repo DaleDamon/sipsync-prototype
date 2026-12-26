@@ -1,6 +1,4 @@
 const express = require('express');
-const cors = require('cors');
-const bodyParser = require('body-parser');
 require('dotenv').config();
 require('./utils/logPrivacy').protectLogs();
 
@@ -10,9 +8,8 @@ app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors());
-app.use(bodyParser.json({ limit: '50mb' }));
-app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
+const { applyProtections, answerErrors } = require('./middleware/protections');
+applyProtections(app);
 
 // Request logging middleware
 app.use((req, res, next) => {
@@ -21,9 +18,10 @@ app.use((req, res, next) => {
 });
 
 // Pages anyone can open that read the database. Generous enough for a full
-// restaurant sharing one Wi-Fi address; a stop for scripts. Reading a whole
-// wine list costs up to a few thousand database reads, so it gets less.
+// restaurant sharing one Wi-Fi address; a stop for scripts. Requests that hand
+// out many wines at once get less, so the catalog can't be copied quickly.
 const { rateLimit, clientAddress } = require('./middleware/rateLimit');
+const { isAdminRequest } = require('./middleware/adminAuth');
 const QUARTER_HOUR = 15 * 60 * 1000;
 app.use(
   ['/api/restaurants', '/api/wines', '/api/pairings', '/api/food-items'],
@@ -31,7 +29,12 @@ app.use(
 );
 app.get(
   '/api/wines/restaurant/:restaurantId',
-  rateLimit({ windowMs: QUARTER_HOUR, max: 200, keyBy: clientAddress })
+  rateLimit({ windowMs: QUARTER_HOUR, max: 60, keyBy: clientAddress, skip: isAdminRequest })
+);
+// "Show more" in search, 100 wines at a time.
+app.get(
+  '/api/wines/search',
+  rateLimit({ windowMs: QUARTER_HOUR, max: 60, keyBy: clientAddress, skip: (req) => !(parseInt(req.query.offset, 10) > 0) })
 );
 
 // Import routes
@@ -106,11 +109,14 @@ app.get('/api/test', (req, res) => {
   res.json({ message: 'Test endpoint working' });
 });
 
+app.use(answerErrors);
+
 // Start server (tests load the app without starting it)
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`SipSync backend running on port ${PORT}`);
     require('./utils/tableCleanup').startTableCleanup();
+    require('./utils/wineCache').warmWineCache(require('./firebase').db);
   });
 }
 

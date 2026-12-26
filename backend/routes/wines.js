@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { db, admin } = require('../firebase');
-const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
+const { adminAuth, superAdminAuth, isAdminRequest } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
-const { getWineCache, invalidateWineCache } = require('../utils/wineCache');
+const { getWineCache, markChanged } = require('../utils/wineCache');
 const { wineIdentityKey } = require('../utils/wineIdentity');
 const { WINE_TYPES } = require('../utils/wineTypes');
 const { FIELDS } = require('../utils/wineFacets');
@@ -152,8 +152,7 @@ router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (r
     });
     batch.set(db.collection(HISTORY_COLLECTION).doc(), historyEntry);
     await batch.commit();
-
-    invalidateWineCache();
+    await markChanged(db, restaurantId);
 
     res.json({
       message: 'Wine added successfully',
@@ -167,10 +166,15 @@ router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (r
 });
 
 // GET /api/wines/restaurant/:restaurantId
-// Get all wines for a restaurant
+// Get all wines for a restaurant. The portal gets every stored field, straight
+// from the database; anyone else gets the card fields from memory.
 router.get('/restaurant/:restaurantId', async (req, res) => {
   try {
     const { restaurantId } = req.params;
+    if (!isAdminRequest(req)) {
+      const wines = (await getWineCache(db)).winesByRestaurant.get(restaurantId) || [];
+      return res.json({ restaurantId, wines, count: wines.length });
+    }
 
     const winesSnapshot = await db
       .collection('restaurants')
@@ -196,6 +200,8 @@ router.get('/restaurant/:restaurantId', async (req, res) => {
     res.status(500).json({ error: 'Failed to get wines' });
   }
 });
+
+const PAGE_MAX = 100; // the app's own page size
 
 // GET /api/wines/search
 // Search for wines across all restaurants by keyword
@@ -256,13 +262,12 @@ router.get('/search', async (req, res) => {
     }).catch(() => {});
     console.log(`[SEARCH] term="${keyword}" results=${totalMatched}`);
 
-    // Optional pagination over the ranked flat list. When limit/offset
-    // are absent the historical unbounded response is preserved.
-    const limit = parseInt(req.query.limit, 10);
-    const offset = parseInt(req.query.offset, 10) || 0;
-    const page = Number.isInteger(limit) && limit > 0
-      ? matched.slice(offset, offset + limit)
-      : matched.slice(offset);
+    // One page of the ranked flat list, never more than PAGE_MAX wines, so
+    // the whole catalog can't be taken in one request.
+    const asked = parseInt(req.query.limit, 10);
+    const limit = asked > 0 ? Math.min(asked, PAGE_MAX) : PAGE_MAX;
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    const page = matched.slice(offset, offset + limit);
 
     // Group by restaurant; groups are ordered by their best wine's rank,
     // then name. Wines keep rank order within a group.
@@ -379,6 +384,7 @@ router.post('/flag', userAuth, async (req, res) => {
     // Increment flagCount on the wine document
     const wineRef = db.collection('restaurants').doc(restaurantId).collection('wines').doc(wineId);
     await wineRef.update({ flagCount: admin.firestore.FieldValue.increment(1) });
+    await markChanged(db, restaurantId);
 
     res.json({ success: true });
   } catch (error) {
@@ -549,11 +555,11 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
       }
       await batch.commit();
     }
-    invalidateWineCache();
 
     // Keep wineCount on the restaurant document current so GET /restaurants skips subcollection queries
     const currentWines = await db.collection('restaurants').doc(restaurantId).collection('wines').get();
     await db.collection('restaurants').doc(restaurantId).update({ wineCount: currentWines.size });
+    await markChanged(db, restaurantId);
 
     res.json({
       message: 'Batch operation completed',
@@ -566,6 +572,8 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
     });
   } catch (error) {
     console.error('Error in batch operation:', error);
+    // Part of a large save may already be stored.
+    await markChanged(db, req.params.restaurantId);
     res.status(500).json({ error: 'Batch operation failed' });
   }
 });

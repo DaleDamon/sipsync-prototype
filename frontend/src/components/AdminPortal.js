@@ -85,7 +85,9 @@ function AdminPortal() {
 
   const fetchWineCount = async () => {
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`);
+      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
       if (response.ok) {
         const data = await response.json();
         setWineCount(data.wines ? data.wines.length : 0);
@@ -157,7 +159,9 @@ function AdminPortal() {
   // dropped, so a save is not trusted until the live list agrees.
   const verifySavedList = async (expectedWines) => {
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`);
+      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
       if (!response.ok) {
         return { ok: false, text: 'Saved, but verification could not re-read the live list — check the wine list before trusting this save.' };
       }
@@ -544,7 +548,9 @@ function AdminPortal() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`);
+      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
       if (!response.ok) {
         throw new Error('Failed to load wines');
       }

@@ -40,4 +40,13 @@ const superAdminAuth = (req, res, next) => {
   next();
 };
 
-module.exports = { adminAuth, superAdminAuth };
+// Whether a request anyone may make comes from a signed-in admin.
+const isAdminRequest = (req) => {
+  try {
+    return !!jwt.verify((req.headers.authorization || '').replace(/^Bearer /, ''), getAdminJwtSecret()).adminId;
+  } catch (error) {
+    return false;
+  }
+};
+
+module.exports = { adminAuth, superAdminAuth, isAdminRequest };

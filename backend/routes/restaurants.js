@@ -5,36 +5,14 @@ const QRCode = require('qrcode');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { FieldValue } = require('firebase-admin/firestore');
 const geocoding = require('../services/geocoding');
-const { invalidateWineCache, getWineCache } = require('../utils/wineCache');
+const { markChanged, getWineCache } = require('../utils/wineCache');
 
 console.log('[RESTAURANTS.JS] Module loaded');
 
 // First: GET /api/restaurants - Get all restaurants with wine count
 router.get('/', async (req, res) => {
-  console.log('[RESTAURANTS GET /] Route called');
   try {
-    const restaurantsSnapshot = await db.collection('restaurants').get();
-    console.log(`[RESTAURANTS GET /] Found ${restaurantsSnapshot.size} restaurants`);
-
-    // Per-restaurant last-updated stamps from the wine cache (1.3)
-    const { restaurantLastUpdated } = await getWineCache(db);
-
-    const restaurants = await Promise.all(restaurantsSnapshot.docs.map(async (doc) => {
-      const rest = doc.data();
-      rest.id = doc.id;
-      rest.restaurantId = doc.id;
-      rest.lastUpdated = (restaurantLastUpdated && restaurantLastUpdated[doc.id]) || null;
-
-      // Use stored wineCount if available; otherwise fall back to subcollection query
-      if (typeof rest.wineCount !== 'number') {
-        const winesSnapshot = await db.collection('restaurants').doc(doc.id).collection('wines').get();
-        rest.wineCount = winesSnapshot.size;
-      }
-
-      return rest;
-    }));
-
-    console.log(`[RESTAURANTS GET /] Sending response with ${restaurants.length} restaurants`);
+    const { restaurants } = await getWineCache(db);
     res.json({ restaurants, count: restaurants.length });
   } catch (error) {
     console.error('Error:', error);
@@ -120,7 +98,7 @@ router.post('/:restaurantId/menu-sync', adminAuth, superAdminAuth, async (req, r
       return res.status(404).json({ error: 'Restaurant not found' });
     }
     await ref.update({ lastMenuSyncAt: FieldValue.serverTimestamp() });
-    invalidateWineCache();
+    await markChanged(db, restaurantId);
     const after = await ref.get();
     const ts = after.data().lastMenuSyncAt;
     res.json({
@@ -199,6 +177,7 @@ router.post('/', adminAuth, superAdminAuth, async (req, res) => {
     const qrCode = await QRCode.toDataURL(qrUrl);
 
     await restaurantRef.update({ qrCodeUrl: qrUrl });
+    await markChanged(db, restaurantId);
 
     res.json({
       message: 'Restaurant created successfully',
@@ -296,6 +275,7 @@ router.put('/:restaurantId', adminAuth, superAdminAuth, async (req, res) => {
 
     // Perform update
     await db.collection('restaurants').doc(restaurantId).update(updates);
+    await markChanged(db, restaurantId);
 
     res.json({
       message: 'Restaurant updated successfully',
@@ -324,7 +304,7 @@ router.delete('/:restaurantId', adminAuth, superAdminAuth, async (req, res) => {
     // recursiveDelete removes the document and everything under it
     // (wines, uploadHistory, and any other subcollections)
     await db.recursiveDelete(restaurantRef);
-    invalidateWineCache();
+    await markChanged(db, restaurantId);
 
     res.json({
       message: 'Restaurant removed successfully',

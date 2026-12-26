@@ -40,7 +40,11 @@ function docAt(path) {
     id: path.split('/').pop(),
     collection: (name) => colAt(`${path}/${name}`),
     get: async () => { count.reads++; return snapOf(path); },
-    set: async (d) => { store.set(path, d); },
+    set: async (d, { merge } = {}) => {
+      const join = (a, b) => Object.fromEntries([...Object.entries(a || {}), ...Object.entries(b)]
+        .map(([k, v]) => [k, v?.constructor === Object && merge ? join((a || {})[k], v) : v]));
+      store.set(path, merge ? join(store.get(path), d) : d);
+    },
     update: async (d) => {
       const next = { ...store.get(path), ...d };
       for (const [k, v] of Object.entries(d)) { // FieldValue.arrayRemove

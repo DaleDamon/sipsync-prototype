@@ -290,8 +290,8 @@ function computeLanes(wines, participants, ceiling) {
 }
 
 async function sessionPayload(session, participants) {
-  const { wines: allWines } = await getWineCache(db);
-  const wines = allWines.filter((w) => w.restaurantId === session.restaurantId);
+  const { winesByRestaurant } = await getWineCache(db);
+  const wines = winesByRestaurant.get(session.restaurantId) || [];
   return {
     code: session.code,
     restaurantId: session.restaurantId,
@@ -579,8 +579,8 @@ router.post('/:code/pick', requireParticipant, requireOpen, async (req, res) => 
   try {
     const { wineId } = req.body || {};
     if (!wineId) return res.status(400).json({ error: 'wineId is required' });
-    const { wines: allWines } = await getWineCache(db);
-    const wine = allWines.find((w) => w.wineId === wineId && w.restaurantId === req.tableSession.restaurantId);
+    const { winesByRestaurant } = await getWineCache(db);
+    const wine = (winesByRestaurant.get(req.tableSession.restaurantId) || []).find((w) => w.wineId === wineId);
     if (!wine) return res.status(404).json({ error: 'Wine not found at this restaurant' });
     const pick = {
       ...wineForClient(wine),

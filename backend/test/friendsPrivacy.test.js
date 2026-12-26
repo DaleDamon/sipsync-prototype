@@ -114,7 +114,7 @@ test('feedback needs a sign-in, uses that account, and stops at ten an hour', as
 
 test("limits count each visitor by their own address, not the proxy's", async () => {
   const from = (ip) => call(null, 'GET', 'wines/restaurant/r1', null, { 'CF-Connecting-IP': ip });
-  for (let i = 0; i < 200; i++) assert.equal((await from('203.0.113.7')).status, 200);
+  for (let i = 0; i < 60; i++) assert.equal((await from('203.0.113.7')).status, 200);
   assert.equal((await from('203.0.113.7')).status, 429);
   assert.equal((await from('203.0.113.8')).status, 200);
   const { clientAddress } = require('../middleware/rateLimit');

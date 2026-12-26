@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { rateLimit } = require('../middleware/rateLimit');
-const { getWineCache } = require('../utils/wineCache');
+const { getWineCache, markChanged } = require('../utils/wineCache');
 const { HISTORY_COLLECTION } = require('../utils/wineHistory');
 const { getAdminJwtSecret } = require('../utils/tokenSecrets');
 
@@ -261,6 +261,7 @@ router.post('/upload-history', adminAuth, superAdminAuth, async (req, res) => {
         createdAt: new Date(),
         ...(storedPaths && storedPaths.length > 0 ? { storedPaths } : {})
       });
+    await markChanged(db, restaurantId);
 
     res.status(201).json({
       message: 'Upload history recorded',

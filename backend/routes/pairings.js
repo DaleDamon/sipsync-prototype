@@ -20,8 +20,8 @@ router.post('/find', async (req, res) => {
     // Serve from the shared wine cache (H6): the direct subcollection read
     // cost ~2,000 Firestore reads per search on big lists; the cache holds
     // every field scoring needs and is invalidated on every wine write.
-    const { wines: allWines } = await getWineCache(db);
-    const wines = allWines.filter((wine) => wine.restaurantId === restaurantId);
+    const { winesByRestaurant } = await getWineCache(db);
+    const wines = winesByRestaurant.get(restaurantId) || [];
 
     // Calculate match scores (detailed form also carries the per-category
     // contributions, exposed as scoreBreakdown for a future reason line)

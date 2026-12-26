@@ -21,10 +21,12 @@ const clientAddress = (req) => {
 
 // keyBy(req) replaces the default key (the caller's address and path), for
 // limits that must hold however many addresses the requests come from.
-const rateLimit = ({ windowMs, max, keyBy, message } = {}) => {
+// skip(req) names requests the limit does not count.
+const rateLimit = ({ windowMs, max, keyBy, skip, message } = {}) => {
   const hits = new Map();
 
   return (req, res, next) => {
+    if (skip && skip(req)) return next();
     const now = Date.now();
 
     // Opportunistic cleanup so the map cannot grow without bound
