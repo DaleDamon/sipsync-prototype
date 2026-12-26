@@ -199,8 +199,8 @@ export default function AdminAnalytics({ restaurantId, token }) {
                 </thead>
                 <tbody>
                   {[...dailyUniques].reverse().map((d) => (
-                    <tr key={d.date}>
-                      <td>{d.date}</td><td>{d.signedInUsers}</td><td>{d.guestVisitors}</td><td>{d.linkedVisitors}</td>
+                    <tr key={d.day}>
+                      <td>{d.day}</td><td>{d.signedInUsers}</td><td>{d.guestVisitors}</td><td>{d.linkedVisitors}</td>
                     </tr>
                   ))}
                 </tbody>
