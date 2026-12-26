@@ -3,7 +3,7 @@ import FeedbackButton from './FeedbackButton';
 
 const send = async (response) => {
   localStorage.setItem('sipsyncToken', 'tok');
-  global.fetch = jest.fn().mockResolvedValue(response);
+  global.fetch = vi.fn().mockResolvedValue(response);
   render(<FeedbackButton user={{ userId: 'u1' }} currentScreen="map" />);
   fireEvent.click(screen.getByText('Feedback'));
   fireEvent.change(screen.getByPlaceholderText(/Tell us what happened/), { target: { value: 'Great' } });

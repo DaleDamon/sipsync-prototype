@@ -5,15 +5,15 @@ import SearchableSelect from './components/SearchableSelect';
 import UserProfile from './components/UserProfile';
 import PairingDiscovery from './components/PairingDiscovery';
 
-jest.mock('./components/PolarGraph', () => () => null);
-jest.mock('./components/WineOriginMap', () => () => null);
+vi.mock('./components/PolarGraph', () => ({ default: () => null }));
+vi.mock('./components/WineOriginMap', () => ({ default: () => null }));
 
 const reply = (body, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Element.prototype.scrollIntoView = () => {}; });
 
 test('admin filter hides rows but saving keeps every wine', () => {
   const wines = ['Gaja', 'Ridge', 'Krug'].map((producer, i) => ({ wineId: `w${i}`, producer, varietal: 'X', type: 'red', price: 10 }));
-  const onConfirm = jest.fn();
+  const onConfirm = vi.fn();
   const { rerender } = render(<WineReviewTable wines={wines} shown={null} onConfirm={onConfirm} />);
   rerender(<WineReviewTable wines={wines} shown={[wines[1]]} onConfirm={onConfirm} />);
   expect(screen.queryByDisplayValue('Gaja')).toBeNull();
@@ -35,7 +35,7 @@ test('the picker tells loading from nothing found', () => {
 
 test('friends: the link shows, and reset, remove and block all ask first', async () => {
   const calls = [];
-  global.fetch = jest.fn(async (url, o = {}) => {
+  global.fetch = vi.fn(async (url, o = {}) => {
     const path = String(url).replace(/^.*\/api/, '');
     calls.push(`${o.method || 'GET'} ${path}`);
     if (path === '/friends') return reply({ friends: [{ friendUserId: 'f1', name: 'Ben' }] });
@@ -62,7 +62,7 @@ test('friends: the link shows, and reset, remove and block all ask first', async
 
 test('more matches come eight at a time, and sliders have names', async () => {
   const wine = (i) => ({ wineId: `w${i}`, producer: `Maker ${i}`, varietal: 'Merlot', type: 'red', price: 50, matchScore: 0.9, flavorProfile: [] });
-  global.fetch = jest.fn(async (url) => {
+  global.fetch = vi.fn(async (url) => {
     if (String(url).endsWith('/restaurants')) return reply({ restaurants: [{ restaurantId: 'r1', name: 'Aba', city: 'Chicago' }] });
     if (String(url).endsWith('/pairings/find')) return reply({ matches: [...Array(8)].map((_, i) => wine(i)), moreMatches: [...Array(10)].map((_, i) => wine(i + 8)) });
     return reply({});
@@ -81,7 +81,7 @@ test('more matches come eight at a time, and sliders have names', async () => {
 
 test('search offers a spelling and a plain message when offline', async () => {
   let offline = false;
-  global.fetch = jest.fn(async (url) => {
+  global.fetch = vi.fn(async (url) => {
     if (String(url).includes('/wines/search?')) {
       if (offline) throw new TypeError('Failed to fetch');
       return reply(String(url).includes('Gravner') ? { results: [], totalWines: 0 } : { results: [], totalWines: 0, didYouMean: 'Gravner' });

@@ -1,10 +1,10 @@
-/** @jest-environment node */
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { pageFor, writePages, loadRestaurants } = require('../scripts/restaurantPages');
+// @vitest-environment node
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { pageFor, writePages, loadRestaurants } from '../scripts/restaurantPages';
 
-const template = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+const template = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
 test('a restaurant page carries its own preview and keeps the rest', () => {
   const html = pageFor(template, { name: "Hugo's $& <Bar> \"&\" Fish", restaurantId: 'abc' });

@@ -14,10 +14,10 @@ const toCodeStep = async () => {
   await screen.findByLabelText('Code');
 };
 
-beforeEach(() => { global.fetch = jest.fn(); });
+beforeEach(() => { global.fetch = vi.fn(); });
 
 test('a member signs in as soon as the sixth digit is in', async () => {
-  const onLogin = jest.fn();
+  const onLogin = vi.fn();
   render(<AuthScreen onLogin={onLogin} />);
   await toCodeStep();
   expect(screen.getByText(/\(312\)\s555.0123/)).toBeInTheDocument();
@@ -29,7 +29,7 @@ test('a member signs in as soon as the sixth digit is in', async () => {
 });
 
 test('a new person is asked for a name after the code', async () => {
-  const onLogin = jest.fn();
+  const onLogin = vi.fn();
   render(<AuthScreen onLogin={onLogin} />);
   await toCodeStep();
   global.fetch.mockReturnValueOnce(reply(200, { needsName: true, signupToken: 's' }));
@@ -44,7 +44,7 @@ test('a new person is asked for a name after the code', async () => {
 });
 
 test('a wrong code clears the box and says why', async () => {
-  render(<AuthScreen onLogin={jest.fn()} />);
+  render(<AuthScreen onLogin={vi.fn()} />);
   await toCodeStep();
   global.fetch.mockReturnValueOnce(reply(401, { error: "That code isn't right." }));
   type('Code', '111111');
@@ -53,7 +53,7 @@ test('a wrong code clears the box and says why', async () => {
 });
 
 test('a number that cannot be texted stays on the first step', async () => {
-  render(<AuthScreen onLogin={jest.fn()} />);
+  render(<AuthScreen onLogin={vi.fn()} />);
   global.fetch.mockReturnValueOnce(reply(400, { error: 'Enter a 10-digit US phone number.' }));
   type('Mobile number', '123');
   fireEvent.click(screen.getByText('Text me a code'));

@@ -29,14 +29,14 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   saved = null;
-  global.fetch = jest.fn(async (url, options) => {
+  global.fetch = vi.fn(async (url, options) => {
     if (url.includes('save-pairing')) saved = JSON.parse(options.body);
     return { ok: true, status: 200, json: async () => respond(url) };
   });
 });
 
 test('no score, and no claim about taste, until the visitor gives one', async () => {
-  const onStartQuiz = jest.fn();
+  const onStartQuiz = vi.fn();
   open({ onStartQuiz });
   const c = await card();
   expect(screen.queryByLabelText(/% match/)).toBeNull();
@@ -90,7 +90,7 @@ test('an unearned score is neither saved nor shown to the server', async () => {
 test('a member with a saved taste sees scores straight away', async () => {
   const prefs = { wineType: 'any', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium', sweetness: 'dry', flavorNotes: [], priceRange: { min: 0, max: 1000 } };
   const base = global.fetch;
-  global.fetch = jest.fn(async (url, o) => (url.includes('/auth/user/')
+  global.fetch = vi.fn(async (url, o) => (url.includes('/auth/user/')
     ? { ok: true, status: 200, json: async () => ({ savedPreferences: [prefs] }) } : base(url, o)));
   open({ user: { userId: 'u1' } });
   expect(await screen.findByLabelText('100% match')).toBeTruthy();

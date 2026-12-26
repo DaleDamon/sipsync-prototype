@@ -4,7 +4,7 @@ import MenuDiff from './MenuDiff';
 const base = { year: '2021', producer: 'Peay', varietal: 'Pinot Noir', region: 'Sonoma Coast', type: 'red', price: 90, flavorProfile: [] };
 
 test('a wine whose glass price alone changed is shown and saved', () => {
-  const onApply = jest.fn();
+  const onApply = vi.fn();
   render(<MenuDiff existingWines={[{ ...base, wineId: 'a', glassPrice: 22 }]} newWines={[{ ...base, glassPrice: '24' }]} onApply={onApply} />);
   expect(screen.getByText('glass price:', { exact: false })).toBeTruthy();
   fireEvent.click(screen.getByText('Apply 1 Change'));
@@ -12,7 +12,7 @@ test('a wine whose glass price alone changed is shown and saved', () => {
 });
 
 const possible = () => {
-  const onApply = jest.fn();
+  const onApply = vi.fn();
   render(<MenuDiff existingWines={[{ ...base, wineId: 'a', varietal: 'Ama (Pinot Noir)', glassPrice: 22 }]}
     newWines={[{ ...base, varietal: 'Scallop Shelf (Pinot Noir)', glassPrice: 24 }]} onApply={onApply} />);
   return { onApply, select: screen.getByRole('combobox') };

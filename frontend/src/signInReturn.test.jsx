@@ -1,13 +1,13 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-jest.mock('./components/RestaurantMap', () => () => null);
-jest.mock('./components/AdminPortal', () => () => null);
-jest.mock('./components/UserProfile', () => () => null);
-jest.mock('./components/PolarGraph', () => () => null);
-jest.mock('./components/WineOriginMap', () => () => null);
-const App = require('./App').default;
-const TableMode = require('./components/TableMode').default;
-const { TERMS_VERSION } = require('./components/LegalPages');
+vi.mock('./components/RestaurantMap', () => ({ default: () => null }));
+vi.mock('./components/AdminPortal', () => ({ default: () => null }));
+vi.mock('./components/UserProfile', () => ({ default: () => null }));
+vi.mock('./components/PolarGraph', () => ({ default: () => null }));
+vi.mock('./components/WineOriginMap', () => ({ default: () => null }));
+import App from './App';
+import TableMode from './components/TableMode';
+import { TERMS_VERSION } from './components/LegalPages';
 
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const LIST = [{ restaurantId: 'r1', name: 'Aba', city: 'Chicago' }, { restaurantId: 'r2', name: 'Boka', city: 'Chicago' }];
@@ -17,7 +17,7 @@ beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); calls = [];
   Element.prototype.scrollIntoView = () => {};
   routes = {};
-  global.fetch = jest.fn(async (url, options = {}) => {
+  global.fetch = vi.fn(async (url, options = {}) => {
     const path = String(url).replace(/^.*\/api/, '');
     calls.push(path);
     const hit = Object.keys(routes).find((k) => path.startsWith(k));

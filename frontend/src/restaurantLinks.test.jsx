@@ -1,14 +1,14 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-jest.mock('./components/RestaurantMap', () => ({ onRestaurantSelect }) => (
+vi.mock('./components/RestaurantMap', () => ({ default: ({ onRestaurantSelect }) => (
   <button onClick={() => onRestaurantSelect('r2')}>map pick Boka</button>
-));
-jest.mock('./components/AdminPortal', () => () => null);
-jest.mock('./components/UserProfile', () => () => null);
-jest.mock('./components/PolarGraph', () => () => null);
-jest.mock('./components/WineOriginMap', () => () => null);
-const App = require('./App').default;
+) }));
+vi.mock('./components/AdminPortal', () => ({ default: () => null }));
+vi.mock('./components/UserProfile', () => ({ default: () => null }));
+vi.mock('./components/PolarGraph', () => ({ default: () => null }));
+vi.mock('./components/WineOriginMap', () => ({ default: () => null }));
+import App from './App';
 
 const LIST = [{ restaurantId: 'r1', name: 'Aba', city: 'Chicago' }, { restaurantId: 'r2', name: 'Boka', city: 'Chicago' }];
 let failList;
@@ -26,7 +26,7 @@ beforeEach(() => {
   document.title = 'SipSync';
   Element.prototype.scrollIntoView = () => {};
   delete navigator.share;
-  global.fetch = jest.fn(async (url) => {
+  global.fetch = vi.fn(async (url) => {
     if (String(url).endsWith('/restaurants')) {
       if (failList) throw new Error('offline');
       return { ok: true, status: 200, json: async () => ({ restaurants: [...LIST] }) };
@@ -103,7 +103,7 @@ test('an unknown restaurant says so and offers the list', async () => {
 test('late results for a missing restaurant are dropped', async () => {
   const base = global.fetch;
   let finish;
-  global.fetch = jest.fn((url, opts) => (String(url).endsWith('/pairings/find')
+  global.fetch = vi.fn((url, opts) => (String(url).endsWith('/pairings/find')
     ? new Promise(r => { finish = () => r({ ok: true, status: 200, json: async () => ({ matches: [], moreMatches: [] }) }); })
     : new Promise(r => setTimeout(() => r(base(url, opts)), String(url).endsWith('/restaurants') ? 1200 : 0))));
   openAt('/restaurant/gone');
@@ -124,11 +124,11 @@ test('a failed load is not called a missing restaurant', async () => {
 test('Share hands over the restaurant link, or copies it', async () => {
   openAt('/restaurant/r1');
   const button = await screen.findByRole('button', { name: 'Share Aba' });
-  navigator.clipboard = { writeText: jest.fn(async () => {}) };
+  navigator.clipboard = { writeText: vi.fn(async () => {}) };
   fireEvent.click(button);
   expect(await screen.findByText('Link copied')).toBeTruthy();
   expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain('https://sipsync.tech/restaurant/r1.html');
-  navigator.share = jest.fn(async () => {});
+  navigator.share = vi.fn(async () => {});
   fireEvent.click(button);
   await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1.html' })));
 });

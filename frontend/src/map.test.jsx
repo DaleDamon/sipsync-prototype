@@ -5,12 +5,12 @@ import { spreadApart, getNeighborhood } from './utils/neighborhoods';
 
 const mockMap = {
   getZoom: () => 12,
-  flyTo: jest.fn(),
-  flyToBounds: jest.fn(),
+  flyTo: vi.fn(),
+  flyToBounds: vi.fn(),
   project: ([lat, lng]) => ({ x: lng * 1000, y: lat * 1000 }),
   unproject: ([x, y]) => [y / 1000, x / 1000],
 };
-jest.mock('react-leaflet', () => ({
+vi.mock('react-leaflet', () => ({
   MapContainer: ({ children }) => <div>{children}</div>,
   TileLayer: () => null,
   Popup: () => null,
@@ -36,7 +36,7 @@ const listed = () => screen.getAllByRole('heading', { level: 4 }).map((h) => h.t
 const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
 
 beforeEach(async () => {
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ restaurants: RESTAURANTS }) }));
+  global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ restaurants: RESTAURANTS }) }));
   render(<RestaurantMap onRestaurantSelect={() => {}} />);
   await screen.findByRole('group', { name: 'Neighborhoods' });
 });

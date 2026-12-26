@@ -1,13 +1,13 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
-jest.mock('./components/RestaurantMap', () => () => <p>the map</p>);
-jest.mock('./components/AdminPortal', () => () => null);
-jest.mock('./components/UserProfile', () => () => null);
-jest.mock('./components/PolarGraph', () => () => null);
-jest.mock('./components/WineOriginMap', () => () => null);
-const App = require('./App').default;
-const ServerCard = require('./components/ServerCard').default;
+vi.mock('./components/RestaurantMap', () => ({ default: () => <p>the map</p> }));
+vi.mock('./components/AdminPortal', () => ({ default: () => null }));
+vi.mock('./components/UserProfile', () => ({ default: () => null }));
+vi.mock('./components/PolarGraph', () => ({ default: () => null }));
+vi.mock('./components/WineOriginMap', () => ({ default: () => null }));
+import App from './App';
+import ServerCard from './components/ServerCard';
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 80)); });
 const back = async () => { await act(async () => { window.history.back(); }); await settle(); };
@@ -25,7 +25,7 @@ beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
   Element.prototype.scrollIntoView = () => {};
   window.scrollTo = () => {};
-  global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ restaurants: ['Aba', 'Boka'].map((name, i) => ({ restaurantId: `r${i + 1}`, name, city: 'Chicago' })), matches: [], moreMatches: [] }) }));
+  global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ restaurants: ['Aba', 'Boka'].map((name, i) => ({ restaurantId: `r${i + 1}`, name, city: 'Chicago' })), matches: [], moreMatches: [] }) }));
 });
 
 test('Back on sign-in returns to the screen underneath, then works as before', async () => {
@@ -79,7 +79,7 @@ test('Back on the quiz closes it, and asks first once there are answers', async 
 
 test('Back closes Show the Server and nothing else', async () => {
   window.history.replaceState({}, '', '/find');
-  const onClose = jest.fn();
+  const onClose = vi.fn();
   const wine = { wineId: 'w', producer: 'Ridge', varietal: 'Zinfandel', type: 'red', price: 60 };
   const { rerender } = render(<ServerCard wine={wine} onClose={onClose} />);
   const depth = window.history.length;

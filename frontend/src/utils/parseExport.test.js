@@ -42,9 +42,9 @@ test('filename carries restaurant slug and parse timestamp', () => {
 test('download writes the snapshot JSON to a .json file', async () => {
   const snap = createParseSnapshot({ wines: backendWines(), restaurant: { id: 'r1', name: 'Trivoli Tavern' }, parsedAt: '2026-12-21T20:00:00.000Z' });
   let blob;
-  URL.createObjectURL = jest.fn((b) => { blob = b; return 'blob:parse'; });
-  URL.revokeObjectURL = jest.fn();
-  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+  URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:parse'; });
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
     expect(this.download).toMatch(/^sipsync-parse-trivoli-tavern-.*\.json$/);
   });
   downloadParseSnapshot(snap);

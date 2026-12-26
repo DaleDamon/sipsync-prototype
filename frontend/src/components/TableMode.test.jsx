@@ -7,7 +7,7 @@ let created;
 beforeEach(() => {
   localStorage.clear();
   created = null;
-  global.fetch = jest.fn(async (url, options = {}) => {
+  global.fetch = vi.fn(async (url, options = {}) => {
     if (url.endsWith('/tables') && options.method === 'POST') {
       created = JSON.parse(options.body);
       return { ok: true, status: 200, json: async () => ({ code: 'ABC123', participantId: 'p1', secret: 's' }) };
@@ -63,7 +63,7 @@ const atTable = async ({ pickFails = false } = {}) => {
     lanes: { greatForEveryone: [{ wine: WINE, avgScore: 0.9, perPerson: [] }], goodCompromise: [], btgPicks: [] },
   });
   const ok = (body) => ({ ok: true, status: 200, json: async () => body });
-  global.fetch = jest.fn(async (url, options = {}) => {
+  global.fetch = vi.fn(async (url) => {
     calls.push(url.split('/').pop());
     if (url.endsWith('/tables')) return ok({ code: 'ABC123', participantId: 'p1', secret: 's' });
     if (url.endsWith('/pick')) {

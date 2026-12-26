@@ -572,3 +572,6 @@
 [data-theme="dark"] .leaflet-control-attribution a {
   color: var(--text-muted);
 }
+
+/* Keep the map's own layers under the page header. */
+.leaflet-container { isolation: isolate; }

@@ -1,20 +1,20 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-jest.mock('./components/RestaurantMap', () => () => null);
-jest.mock('./components/AdminPortal', () => () => null);
-jest.mock('./components/PolarGraph', () => () => null);
-jest.mock('./components/WineOriginMap', () => () => null);
-const App = require('./App').default;
-const AuthScreen = require('./components/AuthScreen').default;
-const { TERMS_VERSION, TermsPage } = require('./components/LegalPages');
+vi.mock('./components/RestaurantMap', () => ({ default: () => null }));
+vi.mock('./components/AdminPortal', () => ({ default: () => null }));
+vi.mock('./components/PolarGraph', () => ({ default: () => null }));
+vi.mock('./components/WineOriginMap', () => ({ default: () => null }));
+import App from './App';
+import AuthScreen from './components/AuthScreen';
+import { TERMS_VERSION, TermsPage } from './components/LegalPages';
 
 let calls; let account;
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); calls = [];
   account = { name: 'Ana', savedPreferences: [{ wineType: 'red', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium', sweetness: 'dry', flavorNotes: [], priceRange: { min: 0, max: 1000 } }] };
   Element.prototype.scrollIntoView = () => {};
-  global.fetch = jest.fn(async (url, o = {}) => {
+  global.fetch = vi.fn(async (url, o = {}) => {
     const path = String(url).replace(/^.*\/api/, '');
     calls.push([`${o.method || 'GET'} ${path}`, o.body && JSON.parse(o.body)]);
     const body = path === '/auth/user/me' ? account : path === '/restaurants' ? { restaurants: [] }

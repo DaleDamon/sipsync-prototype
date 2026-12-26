@@ -1,7 +1,6 @@
-// Environment-aware configuration
 // REACT_APP_API_URL can be set at build time for production deployments
-const API_URL = process.env.REACT_APP_API_URL
-  || (process.env.NODE_ENV === 'production'
+const API_URL = import.meta.env.REACT_APP_API_URL
+  || (import.meta.env.PROD
     ? 'https://sipsync-backend-vo57.onrender.com/api'
     : 'http://localhost:5000/api');
 

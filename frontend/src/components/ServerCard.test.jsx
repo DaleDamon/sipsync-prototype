@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ServerCard, { pickBackup } from './ServerCard';
 
-jest.mock('../hooks/useEventTracker', () => ({ useEventTracker: () => ({ trackEvent: jest.fn() }) }));
+vi.mock('../hooks/useEventTracker', () => ({ useEventTracker: () => ({ trackEvent: vi.fn() }) }));
 
 const show = (wine) => render(<ServerCard wine={{ wineId: '1', type: 'red', price: 90, ...wine }} onClose={() => {}} />);
 
