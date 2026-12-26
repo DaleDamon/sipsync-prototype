@@ -4,7 +4,7 @@ const express = require('express');
 const { adminAuth, superAdminAuth } = require('./adminAuth');
 
 // Websites whose pages may call this server.
-const SITES = ['https://sipsync.tech', 'https://www.sipsync.tech', 'http://localhost:3000'];
+const SITES = ['https://sipsync.tech', 'https://www.sipsync.tech', 'https://sipsync.onrender.com', 'http://localhost:3000'];
 
 const headers = (req, res, next) => {
   res.set({

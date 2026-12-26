@@ -88,6 +88,7 @@ test('a page of search is at most 100 wines, and the portal alone sees every fie
 test('other sites, big requests and frames are refused', async () => {
   const from = async (origin) => (await fetch(`${base}/health`, { headers: { Origin: origin } })).headers;
   assert.equal((await from('https://sipsync.tech')).get('access-control-allow-origin'), 'https://sipsync.tech');
+  assert.equal((await from('https://sipsync.onrender.com')).get('access-control-allow-origin'), 'https://sipsync.onrender.com');
   assert.equal((await from('https://evil.example')).get('access-control-allow-origin'), null);
   const h = await from('https://sipsync.tech');
   assert.equal(h.get('x-frame-options'), 'DENY'); assert.equal(h.get('x-powered-by'), null);
