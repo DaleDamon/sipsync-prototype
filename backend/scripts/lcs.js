@@ -25,18 +25,18 @@ function check(D) {
   for (const F of D.files) for (const pg of F.pages) { chars += pg.t.reduce((s, t) => s + t[0].length, 0); let best = null;
     for (const L of layouts(pg)) { const P = L.lines; const ws = P.map((t) => new Set(words(t))); const fl = P.map(fold); const sq = fl.map((t) => t.replace(/[^a-z]/g, '')); const anchors = [];
       W.forEach((x, wi) => { const c = []; for (let i = 0; i < P.length; i++) { const has = (q) => ws[i].has(q) || (q.length > 5 && sq[i].includes(q)); const h0 = x.key.filter(has).length; if (!h0) continue; const h = x.key.filter((q) => has(q) || (ws[i + 1] && ws[i + 1].has(q))).length / x.key.length; if (h < 0.55) continue; const z = [P[i - 1], P[i], P[i + 1], P[i + 2]].join(' '); const zw = new Set(words(z)); const own = new Set([...ws[i], ...(ws[i + 1] || [])]);
-          const e = x.extra.length ? (x.extra.filter((q) => own.has(q)).length * 0.7 + x.extra.filter((q) => zw.has(q)).length * 0.3) / x.extra.length : 0.5; const y = !/^\d{4}$/.test(x.w.year) ? 0.5 : yearIn(P[i], x.w.year) ? 1 : yearIn([P[i], P[i + 1], P[i + 2]].join(' '), x.w.year) ? 0.9 : 0; c.push({ wi, l: i, s: h * 3 + e * 2 + y * 1.5, y, z: P.slice(Math.max(0, i - 1), i + 3).join(' // ') }); }
+          const e = x.extra.length ? (x.extra.filter((q) => own.has(q)).length * 0.7 + x.extra.filter((q) => zw.has(q)).length * 0.3) / x.extra.length : 0.5; const y = !/^\d{4}$/.test(x.w.year) ? 0.5 : yearIn(P[i], x.w.year) ? 1 : yearIn([P[i], P[i + 1], P[i + 2]].join(' '), x.w.year) ? 0.9 : 0; c.push({ wi, l: i, s: h * 3 + e * 2 + y * 1.5, y, z: '^' + (P[i - 1] || '').slice(-28) + ' » ' + P.slice(i, i + 3).join(' // '), o: P[i] + (money(P[i]).length ? '' : ' ' + (P[i + 1] || '')) }); }
         if (c.length) { const t = Math.max(...c.map((q) => q.s)); c.filter((q) => q.s >= t - 0.25).forEach((q) => anchors.push(q)); } });
       anchors.sort((a, b) => a.l - b.l || P[a.l].length - P[b.l].length); const tk = () => { const o = []; P.forEach((t, l) => money(t).forEach((v) => o.push({ l, v }))); return o; };
       const eb = anchors.filter((a) => W[a.wi].w.price > 0).map((a) => ({ ...a, v: W[a.wi].w.price })); const eg = anchors.filter((a) => W[a.wi].w.glassPrice > 0).map((a) => ({ ...a, v: W[a.wi].w.glassPrice })); const tb = tk(); const tg = tk(); const hb = align(eb, tb); const hg = align(eg, tg); const score = hb.size + hg.size - L.cuts.length * 0.5; if (!best || score > best.score) best = { score, P, anchors, eb, eg, hb, hg, tb, tg }; }
     if (!best) continue; const bs = [...best.hb].map((i) => best.eb[i]); const gs = [...best.hg].map((i) => best.eg[i]);
-    best.anchors.forEach((a) => { const x = W[a.wi]; x.any = 1; if (a.s > x.top) { x.top = a.s; x.where = a.z; x.near = money(a.z).slice(0, 6); } }); cand.push({ bs, gs });
+    best.anchors.forEach((a) => { const x = W[a.wi]; x.any = 1; if (a.s > x.top) { x.top = a.s; x.where = a.z; x.wo = a.o; x.near = money(a.z).slice(0, 6); } }); cand.push({ bs, gs });
     const cover = new Set(best.anchors.flatMap((a) => [a.l, a.l + 1])); best.tb.forEach((t, k) => { if (!t.used && !best.tg[k].used && t.v >= 25 && !cover.has(t.l) && !cover.has(t.l - 1) && !cover.has(t.l + 1) && words(best.P[t.l]).length >= 2) miss.push(best.P[t.l]); });
   }
-  for (const { bs, gs } of cand) { bs.forEach((a) => { const x = W[a.wi]; if (a.s >= x.top - 1.6) { x.b = 1; if (a.y) x.y = 1; x.bz = x.bz || a.z; } }); gs.forEach((a) => { const x = W[a.wi]; if (a.s >= x.top - 1.6) { x.g = 1; if (a.y) x.y = 1; x.gz = a.z; } }); }
+  for (const { bs, gs } of cand) { bs.forEach((a) => { const x = W[a.wi]; if (a.s >= x.top - 1.6) { x.b = 1; if (a.y) x.y = 1; x.bz = x.bz || a.z; x.bo = x.bo || a.o; } }); gs.forEach((a) => { const x = W[a.wi]; if (a.s >= x.top - 1.6) { x.g = 1; if (a.y) x.y = 1; x.gz = a.z; } }); }
   const out = { chars, N: [], B: [], G: [], V: [], S: [], M: [...new Set(miss)] };
   for (const x of W) { const q = [x.w, x.where, x.near || []]; if (!x.any) { out.N.push(q); continue; } if (!x.b) out.B.push(q); if (!x.g) out.G.push(q); if (x.b && x.g && !x.y && /^\d{4}$/.test(x.w.year)) out.V.push([x.w, x.bz || x.gz || x.where, []]);
-    const own = (x.bz || x.where).split(' // '); if (!bottleSize(x.w) && /magnum|\b1\.5 ?l\b|\b3 ?l\b|half.?bottle|\b375|\b500 ?ml|jeroboam|\b1 ?l(iter)?\b/i.test(own.slice(0, 3).join(' '))) out.S.push([x.w, x.bz || x.where, []]); }
+    const own = x.bo || x.wo; if (!bottleSize(x.w) && /magnum|\b1\.5 ?l\b|\b3 ?l\b|half.?bottle|\b375|\b500 ?ml|jeroboam|\b1 ?l(iter)?\b/i.test(own)) out.S.push([x.w, x.bz || x.where, []]); }
   return out;
 }
 module.exports = { check, layouts };
@@ -44,6 +44,6 @@ if (require.main === module) {
   const [, , name, detail] = process.argv; const T = {}; const only = detail && detail.length > 1 ? detail : '';
   for (const f of fsx.readdirSync(DIR)) { const D = JSON.parse(fsx.readFileSync(DIR + '/' + f)); if (!new RegExp(name, 'i').test(D.name)) continue; const o = check(D);
     console.log(`${D.name.slice(0, 26)} s${D.wines.length} f${D.files.length}:${[...new Set(D.files.map((x) => String(x.at).slice(5, 10)))].join(',')} c${o.chars} ` + ['N', 'B', 'G', 'V', 'S', 'M'].map((k) => k + o[k].length).join(' ')); ['N', 'B', 'G', 'V', 'S', 'M'].forEach((k) => { T[k] = (T[k] || 0) + o[k].length; });
-    if (detail) for (const k of ['N', 'B', 'G', 'V', 'S']) if (!only || only.includes(k)) o[k].forEach(([w, z, n]) => console.log(` ${k} ${w.producer.slice(0, 20)}/${w.varietal.slice(0, 22)} ${w.year} b${w.price} g${w.glassPrice} « ${z.slice(0, 135)}`)); if (detail && (!only || only.includes('M'))) o.M.slice(0, 25).forEach((m) => console.log(' M ' + m.slice(0, 150))); }
+    if (detail) for (const k of ['N', 'B', 'G', 'V', 'S']) if (!only || only.includes(k)) o[k].forEach(([w, z, n]) => console.log(` ${k} ${w.producer.slice(0, 20)}/${w.varietal.slice(0, 22)} ${w.year} b${w.price} g${w.glassPrice} « ${z.slice(0, 150)}`)); if (detail && (!only || only.includes('M'))) o.M.slice(0, 25).forEach((m) => console.log(' M ' + m.slice(0, 150))); }
   console.log('ALL', JSON.stringify(T), 'LCSDONE');
 }
