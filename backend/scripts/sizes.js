@@ -1,0 +1,5 @@
+// read only, offline: saved wines whose own menu line prints a size that the saved name lacks
+const F = require('fs'); const c = {}; let B = 0, S = 0; const out = [];
+for (const f of F.readdirSync('/tmp/res')) { const D = JSON.parse(F.readFileSync('/tmp/tx/' + f)); const r = JSON.parse(F.readFileSync('/tmp/res/' + f));
+  for (const s of r.S || []) { const w = s[0]; const t = (JSON.stringify(s.slice(1)).split('\u00bb')[1] || '').toLowerCase(); const big = /magnum|jeroboam|\b(1\.5|3|6|1\.75|1) ?-?l(iter|itre|\b)|1500 ?ml/.test(t); const sm = /half b|\b(375|500|187|200|620) ?-?ml|\.375/.test(t); const k = D.name.slice(0, 16); if (!big && !sm) { out.push('? ' + k + ' ' + w.producer.slice(0, 18) + ' ' + w.price + ' ' + t.slice(0, 60)); continue; } c[k] = c[k] || [0, 0]; c[k][big ? 0 : 1]++; if (big) B++; else S++; } }
+F.writeFileSync('/tmp/szq.txt', out.join('\n')); console.log('big', B, 'small', S, 'unclear', out.length); console.log(Object.entries(c).map((e) => e[0] + ' ' + e[1].join('/')).join(' ; '));
