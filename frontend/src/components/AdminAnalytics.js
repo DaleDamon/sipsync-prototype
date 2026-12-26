@@ -135,6 +135,29 @@ export default function AdminAnalytics({ restaurantId, token }) {
     fetchSources();
   }, [fetchSources]);
 
+  // Daily unique users (2026-12-25): per Chicago day, for the dates above —
+  // signed-in users, guest visitors, and guests who signed in that day.
+  // The three counts stay separate on purpose; the third is the overlap.
+  const [dailyUniques, setDailyUniques] = useState(null);
+  const [dailyUniquesError, setDailyUniquesError] = useState('');
+
+  const fetchDailyUniques = useCallback(async () => {
+    setDailyUniquesError('');
+    try {
+      const res = await fetch(`${API_URL}/analytics/daily-uniques?from=${from}&to=${to}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load daily unique users');
+      setDailyUniques((await res.json()).days);
+    } catch {
+      setDailyUniquesError('Could not load daily unique users. Please try again.');
+    }
+  }, [token, from, to]);
+
+  useEffect(() => {
+    fetchDailyUniques();
+  }, [fetchDailyUniques]);
+
   if (!restaurantId) {
     return <div className="analytics-empty">Select a restaurant to view analytics.</div>;
   }
@@ -153,6 +176,38 @@ export default function AdminAnalytics({ restaurantId, token }) {
           onClick={() => downloadCsv(`${API_URL}/analytics/events/export.csv?from=${from}&to=${to}`, 'events.csv')}>
           ↓ Export Events CSV
         </button>
+      </div>
+
+
+      {/* ── DAILY UNIQUE USERS ── */}
+      <div className="analytics-section">
+        <div className="analytics-chart-wrap">
+          <h3 style={{ marginTop: 0 }}>Daily Unique Users</h3>
+          <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+            For the dates above, per Chicago day. Signed-in users and guest visitors are counted
+            separately; a guest who signs in the same day appears in both, and the last column
+            shows that overlap.
+          </p>
+          {dailyUniquesError && <div className="admin-error-msg" style={{ marginBottom: 16 }}>{dailyUniquesError}</div>}
+          {dailyUniques && (dailyUniques.length === 0 ? (
+            <div className="analytics-empty">No days in this range.</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="analytics-history-table">
+                <thead>
+                  <tr><th>Date</th><th>Signed-in users</th><th>Guest visitors</th><th>Guests who signed in</th></tr>
+                </thead>
+                <tbody>
+                  {[...dailyUniques].reverse().map((d) => (
+                    <tr key={d.date}>
+                      <td>{d.date}</td><td>{d.signedInUsers}</td><td>{d.guestVisitors}</td><td>{d.linkedVisitors}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* ── WHERE VISITORS CAME FROM ── */}
