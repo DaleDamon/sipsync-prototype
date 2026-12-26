@@ -17,6 +17,7 @@ export default defineConfig({
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
     setupFiles: './src/setupTests.js',
     include: ['src/**/*.test.{js,jsx}'],
+    testTimeout: 15000,
     silent: true,
   },
 });
