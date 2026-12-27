@@ -3,6 +3,7 @@ import '../styles/WineMatchCard.css';
 import MatchRing from './MatchRing';
 import TasteRanges from './TasteRanges';
 import { wineNameParts, wineMeta, priceParts } from '../utils/wineDisplay';
+import { binnysUrlForWine } from '../utils/binnys';
 
 // A Find Wines result: who made it and what it is, the price, the colour-
 // coded match %, the four taste ranges against the user's taste, and the
@@ -14,6 +15,7 @@ function WineMatchCard({
   saved,
   onSave,
   onShowServer,
+  onBinnysClick,
   flagged,
   flagOpen,
   onToggleFlag,
@@ -23,6 +25,7 @@ function WineMatchCard({
   const { producer, name, grapes } = wineNameParts(wine);
   const meta = wineMeta(wine);
   const price = priceParts(wine, !!preferences?.btgOnly);
+  const binnysUrl = binnysUrlForWine(wine);
   const yourFlavors = new Set((preferences?.flavorNotes || []).map((f) => String(f).toLowerCase()));
 
   return (
@@ -75,6 +78,17 @@ function WineMatchCard({
         <button type="button" className="match-card-server" onClick={onShowServer}>
           Show the server
         </button>
+        {binnysUrl && (
+          <a
+            className="match-card-binnys"
+            href={binnysUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onBinnysClick}
+          >
+            Search Binny's
+          </a>
+        )}
         <button
           type="button"
           className={`match-card-icon${saved ? ' match-card-icon--on' : ''}`}

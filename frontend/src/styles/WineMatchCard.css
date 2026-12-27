@@ -216,6 +216,21 @@
 
 .match-card-server:hover { background: var(--brand-hover); }
 
+/* Outbound Binny's search for this wine (no partnership — a plain link,
+   labelled as a search, never as availability). */
+.match-card-binnys {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  padding: 10px 2px;
+}
+
+.match-card-binnys:focus-visible { outline: 3px solid #d97706; outline-offset: 2px; }
+
 .match-card-icon {
   width: 44px;
   height: 44px;

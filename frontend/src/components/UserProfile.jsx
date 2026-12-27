@@ -10,6 +10,7 @@ import { OFFLINE } from '../utils/messages';
 import { QUIZ_PROFILES, currentProfileName } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { wineIdentityKey, normalizeIdentityText } from '../utils/wineIdentity';
+import { binnysUrlForDisplayName } from '../utils/binnys';
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line,
@@ -864,6 +865,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
             <div className="pairings-list">
               {(showAllPairings ? pairingHistory : pairingHistory.slice(0, 5)).map((pairing, idx) => {
                 const isFirstUnrated = !pairing.rating && idx === pairingHistory.findIndex(p => !p.rating);
+                const binnysUrl = binnysUrlForDisplayName(pairing.wineName);
                 return (
                   <div
                     key={pairing.historyId}
@@ -929,6 +931,17 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                     >
                       ↗ Send this pick
                     </button>
+                    {binnysUrl && (
+                      <a
+                        className="binnys-pick-btn"
+                        href={binnysUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => trackEvent('binnys_click', { restaurantId: pairing.restaurantId, wineName: pairing.wineName })}
+                      >
+                        Search Binny's
+                      </a>
+                    )}
                     {sharedPickId === pairing.historyId && (
                       <span className="share-copied-note">Link copied</span>
                     )}
