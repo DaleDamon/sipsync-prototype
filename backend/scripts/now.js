@@ -7,10 +7,10 @@ const SRC = {
   'ELCHE': ['https://images.getbento.com/accounts/9b2a53d1eb68ad5f52cfb0b9a600090c/media/dmDveKbhRHusnIJ0vwID_WineBook120226_compressed.pdf', 'https://www.elchechicago.com/menus/'],
   'uARjKQWcR82rhQtjFFUZ': ['https://www.ralphlauren.com/on/demandware.static/-/Library-Sites-RalphLauren_NA_Library/en_US/v1798369106131/Restaurants/RL-CHICAGO/Chicago_Wine_List.pdf'],
   '5vCqSqAiP4P7Gel0ypOp': ['463f7673934f4b34bb04da33c36d9afb', '92636822075b436a97cfb8355d6bcf9a', 'fe99afcd4e8347f198abf677b20e609b', 'd06cda6db89545de8d91a0ef0bef6ddc', '3356e177a7db4e75a152928b1649c6f2', '887cb956d8ff4946808bccfb46a00621', 'b31e8491b9d541549e00426ee45b2d5b'].map((x) => T + x + '.pdf'),
-  'LMtJuS507icdqGTCg2FM': ['https://www.perillachicago.com/perilla-steakhouse-menus/'],
+  'LMtJuS507icdqGTCg2FM': ['https://media-cdn.getbento.com/accounts/e318d5ca87918a062858115041fb609f/media/WLQsKgBQpnucHTjZbWkg_BEV%20WEB.pdf'],
   'OiQVmHEi1QUkyvBleKCq': ['https://places.singleplatform.com/sixteen/menu'],
   'ns0lKd33IYfMUi3bmcqS': ['https://www.ilporcellinochicago.com/menus/'],
-  'Xs6wLOVazKCSW1EIK8bz': ['https://media-cdn.getbento.com/accounts/9696cb15933f92b983ee4b9de201ea13/media/jRPfidEySgWVnNQQvddM_ST_DRINK_DEC26.pdf', 'https://www.sienatavern.com/menu/beverages/'],
+  'Xs6wLOVazKCSW1EIK8bz': ['https://media-cdn.getbento.com/accounts/9696cb15933f92b983ee4b9de201ea13/media/jRPfidEySgWVnNQQvddM_ST_DRINK_DEC26.pdf', 'https://media-cdn.getbento.com/accounts/9696cb15933f92b983ee4b9de201ea13/media/bIfy4MBSMuD5Ap1H2GnC_ST-Wine-AUG26.pdf', 'https://media-cdn.getbento.com/accounts/9696cb15933f92b983ee4b9de201ea13/media/htvDrO3QDKMcyW6ARX4g_ST-Champagne-Holiday26.pdf'],
 };
 const ent = (s) => s.replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (m, d) => String.fromCodePoint(parseInt(d, 16))).replace(/&(nbsp|ensp|emsp);/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&(rsquo|lsquo|apos);/g, "'").replace(/&[rl]dquo;/g, '"').replace(/&[mn]dash;/g, '-').replace(/&(\w)(acute|grave|circ|uml|tilde|cedil);/g, (m, a, b) => (a + ({ acute: '\u0301', grave: '\u0300', circ: '\u0302', uml: '\u0308', tilde: '\u0303', cedil: '\u0327' })[b]).normalize('NFC'));
 (async () => { fsx.mkdirSync('/tmp/now', { recursive: true }); const rs = (await db.collection('restaurants').get()).docs; const only = process.argv[2];
