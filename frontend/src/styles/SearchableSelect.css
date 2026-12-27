@@ -95,7 +95,11 @@
   padding: 8px 30px 8px 10px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  font-size: 14px;
+  /* 16px, not 14: iOS Safari zooms the whole page in when a focused
+     input's text is under 16px and never zooms back out, which left
+     the Find Wines preferences screen looking magnified and clipped
+     after picking a restaurant (this input is auto-focused on open). */
+  font-size: 16px;
   outline: none;
 }
 
