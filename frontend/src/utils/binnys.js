@@ -15,14 +15,17 @@ function cleanQuery(text) {
     .trim();
 }
 
-// "Caymus Cabernet Sauvignon 2021", "Far Niente Post & Beam Cabernet
-// Sauvignon 2022". The year is included only when it is a real vintage
-// year, so an NV wine searches without one.
+// "Caymus Cabernet Sauvignon", "Tablas Creek Patelin". Two lessons from
+// live tests on binnys.com (2026-12-27): never include the vintage —
+// Binny's titles often omit it, and a year in the query can zero the
+// search ("Meiomi Pinot Noir 2022" found nothing; without the year, 4) —
+// and when the wine has a name of its own, search producer + name only:
+// the full grape list zeroed the Tablas Creek search that producer +
+// name answered with 5 results.
 export function binnysQueryForWine(wine) {
   if (!wine?.producer) return '';
   const { producer, name, grapes } = wineNameParts(wine);
-  const year = /^\d{4}$/.test(String(wine?.year || '').trim()) ? String(wine.year).trim() : '';
-  return cleanQuery([producer, name, grapes, year].filter(Boolean).join(' '));
+  return cleanQuery([producer, name || grapes].filter(Boolean).join(' '));
 }
 
 export function binnysUrlForWine(wine) {
@@ -31,8 +34,10 @@ export function binnysUrlForWine(wine) {
 }
 
 // Saved wines store only the display string "year producer varietal".
-// Drop a leading year (or NV) and search on the rest.
+// Drop a leading year (or NV) and any parenthetical grape list, then
+// search on what is left — the same producer + name shape as above.
 export function binnysUrlForDisplayName(displayName) {
-  const q = cleanQuery(String(displayName || '').replace(/^\s*(?:\d{4}|NV)\s+/i, ''));
+  const noYear = String(displayName || '').replace(/^\s*(?:\d{4}|NV)\s+/i, '');
+  const q = cleanQuery(noYear.replace(/\([^)]*\)/g, ' '));
   return q ? BINNYS_SEARCH + encodeURIComponent(q) : null;
 }
