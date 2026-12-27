@@ -1,5 +1,5 @@
 // read only, offline: drops flags that a looser look at the menu text explains. node final.js -> /tmp/fin.txt
-const fsx = require('fs'); const { check, layouts } = require(process.env.LCS || '/tmp/lcs.js'); const DIR = process.env.TX || '/tmp/tx'; const CACHE = '/tmp/res/'; fsx.mkdirSync(CACHE, { recursive: true });
+const fsx = require('fs'); const { check, layouts } = require(process.env.LCS || '/tmp/lcs.js'); const DIR = process.env.TX || '/tmp/tx'; const CACHE = process.env.RES || '/tmp/res/'; fsx.mkdirSync(CACHE, { recursive: true });
 const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/ﬁ/g, 'fi').replace(/ﬂ/g, 'fl').replace(/&#\d+;/g, "'");
 const DULL = new Set('domaine chateau winery vineyard vineyards cellar cellars family estate estates wine wines company della champagne cuvee california france italy spain valley napa clos casa tenuta bodega bodegas weingut maison pere fils'.split(' '));
 const SPIRIT = /\b(yr|year|bourbon|tequila|anejo|reposado|blanco tequila|whisk|scotch|mezcal|rum|gin|vodka|1942|cognac|amaro|abv|oz|lager|ale|ipa|port charlotte|don julio|johnnie|sake)\b/i;
@@ -18,4 +18,4 @@ for (const f of fsx.readdirSync(DIR)) { const D = JSON.parse(fsx.readFileSync(DI
   const E = [...bad.values()]; const old = E.filter(([w]) => w.u && w.u < '11-27'); const post = E.filter(([w]) => w.u > newest && w.u > '12-02'); const err = E.filter((x) => !old.includes(x) && !post.includes(x));
   out.push(`## ${D.name} | s${D.wines.length} | files ${oldest}..${newest} | later edits ${late} | ERR ${err.length} OLD ${old.length} LATER ${post.length} MISS ${miss.length} SIZE ${o.S.length}`); const add = (k, l) => { T[k] = (T[k] || 0) + l.length; }; add('E', err); add('O', old); add('P', post); add('X', miss);
   err.forEach(([w, p]) => out.push(` E ${p} ${w.producer.slice(0, 24)}/${w.varietal.slice(0, 26)} ${w.year} b${w.price} g${w.glassPrice} [${w.u}] « ${lines(w)}`)); old.forEach(([w, p]) => out.push(` O ${p} ${w.producer.slice(0, 24)}/${w.varietal.slice(0, 26)} ${w.year} b${w.price} g${w.glassPrice} [${w.u}] « ${lines(w)}`)); miss.forEach((m) => out.push(' X ' + m)); }
-out.push('TOT ' + JSON.stringify(T) + ' FINDONE'); fsx.writeFileSync('/tmp/fin.txt', out.join('\n')); console.log(out[out.length - 1]);
+out.push('TOT ' + JSON.stringify(T) + ' FINDONE'); fsx.writeFileSync(process.env.OUT || '/tmp/fin.txt', out.join('\n')); console.log(out[out.length - 1]);

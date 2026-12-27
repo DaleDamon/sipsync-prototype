@@ -1,0 +1,24 @@
+// read only: today's public menus of nine restaurants plus their saved wines, into /tmp/now
+const fsx = require('fs'); const R = '/opt/render/project/src/backend'; const { db } = require(R + '/firebase'); const pdfjs = require('/tmp/pj/node_modules/pdfjs-dist/legacy/build/pdf.js');
+const gd = (id) => `https://drive.google.com/uc?export=download&id=${id}`; const T = 'https://www.tavernonrush.com/_files/ugd/91874b_';
+const SRC = {
+  'uz8GmcbFZI0uM4mMhpeb': [gd('1iMrsXn8ykWr6nspzhdknltU8BSNzuVFr')],
+  'HUGO': [gd('1_ZgWDStPtS4qcIf6VIpxGaCT3NDJM6u2')],
+  'ELCHE': ['https://images.getbento.com/accounts/9b2a53d1eb68ad5f52cfb0b9a600090c/media/dmDveKbhRHusnIJ0vwID_WineBook120226_compressed.pdf', 'https://www.elchechicago.com/menus/'],
+  'uARjKQWcR82rhQtjFFUZ': ['https://www.ralphlauren.com/on/demandware.static/-/Library-Sites-RalphLauren_NA_Library/en_US/v1798369106131/Restaurants/RL-CHICAGO/Chicago_Wine_List.pdf'],
+  '5vCqSqAiP4P7Gel0ypOp': ['463f7673934f4b34bb04da33c36d9afb', '92636822075b436a97cfb8355d6bcf9a', 'fe99afcd4e8347f198abf677b20e609b', 'd06cda6db89545de8d91a0ef0bef6ddc', '3356e177a7db4e75a152928b1649c6f2', '887cb956d8ff4946808bccfb46a00621', 'b31e8491b9d541549e00426ee45b2d5b'].map((x) => T + x + '.pdf'),
+  'LMtJuS507icdqGTCg2FM': ['https://www.perillachicago.com/perilla-steakhouse-menus/'],
+  'OiQVmHEi1QUkyvBleKCq': ['https://places.singleplatform.com/sixteen/menu'],
+  'ns0lKd33IYfMUi3bmcqS': ['https://www.ilporcellinochicago.com/menus/'],
+  'Xs6wLOVazKCSW1EIK8bz': ['https://media-cdn.getbento.com/accounts/9696cb15933f92b983ee4b9de201ea13/media/jRPfidEySgWVnNQQvddM_ST_DRINK_DEC26.pdf', 'https://www.sienatavern.com/menu/beverages/'],
+};
+const ent = (s) => s.replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (m, d) => String.fromCodePoint(parseInt(d, 16))).replace(/&(nbsp|ensp|emsp);/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&(rsquo|lsquo|apos);/g, "'").replace(/&[rl]dquo;/g, '"').replace(/&[mn]dash;/g, '-').replace(/&(\w)(acute|grave|circ|uml|tilde|cedil);/g, (m, a, b) => (a + ({ acute: '\u0301', grave: '\u0300', circ: '\u0302', uml: '\u0308', tilde: '\u0303', cedil: '\u0327' })[b]).normalize('NFC'));
+(async () => { fsx.mkdirSync('/tmp/now', { recursive: true }); const rs = (await db.collection('restaurants').get()).docs; const only = process.argv[2];
+  for (const [k0, urls] of Object.entries(SRC)) { const r = rs.find((d) => d.id === k0 || (k0 === 'HUGO' && /^Hugo's Frog Bar & Fish/.test(d.data().name)) || (k0 === 'ELCHE' && /^El Che/.test(d.data().name))); if (!r) { console.log('no', k0); continue; } const name = r.data().name; if (only && !new RegExp(only, 'i').test(name)) continue; const day = '12-27';
+    const out = { id: r.id, name, files: [], wines: (await r.ref.collection('wines').get()).docs.map((d) => { const w = d.data(); const t = w.updatedAt || w.createdAt; const x = t && (t.toDate ? t.toDate() : new Date(t)); return { id: d.id, producer: w.producer || '', varietal: w.varietal || '', region: w.region || '', year: String(w.year || ''), type: w.type, price: w.price || 0, glassPrice: w.glassPrice || 0, u: x && !isNaN(x) ? x.toISOString().slice(5, 10) : '' }; }) };
+    for (const u of urls) { try { const q = await fetch(u); const buf = Buffer.from(await q.arrayBuffer()); const F = { at: '2026-' + day, p: u, mod: q.headers.get('last-modified'), pages: [] };
+      if (buf.slice(0, 5).toString() === '%PDF-') { const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), verbosity: 0, isEvalSupported: false }).promise; const inf = await doc.getMetadata().catch(() => ({ info: {} })); F.made = inf.info.ModDate || inf.info.CreationDate; for (let i = 1; i <= doc.numPages; i++) { const page = await doc.getPage(i); const s2 = new Set(); F.pages.push({ w: Math.round(page.getViewport({ scale: 1 }).width), t: (await page.getTextContent()).items.filter((t) => t.str.trim()).map((t) => [t.str, Math.round(t.transform[4]), Math.round(t.transform[5]), Math.round(t.width)]).filter((t) => { const k = t.slice(0, 3).join(); if (s2.has(k)) return false; s2.add(k); return true; }) }); page.cleanup(); } }
+      else { const h = buf.toString('utf8').replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ').replace(/<\/?(span|strong|em|b|i|a|sup|sub)\b[^>]*>/gi, ' ').replace(/<[^>]+>/g, '\n'); const L = ent(h).split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean); F.html = q.status + ' ' + buf.length; F.pages.push({ w: 2000, t: L.map((x, i) => [x, 50, 200000 - i * 12, x.length * 5]) }); }
+      out.files.push(F); console.log(name, '|', F.mod || '', '|', F.made || F.html, '| pages', F.pages.length, 'items', F.pages.reduce((s, p) => s + p.t.length, 0), u.slice(-40)); } catch (e) { console.log(name, 'ERR', e.message, u.slice(-50)); } }
+    fsx.writeFileSync('/tmp/now/' + r.id + '.json', JSON.stringify(out)); }
+  console.log('NOWDONE'); process.exit(0); })();

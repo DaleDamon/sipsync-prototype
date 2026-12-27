@@ -1,6 +1,6 @@
 // read only, offline: node look.js "rest:word,word;rest:word" -> saved wines and menu lines holding the word
 const fsx = require('fs'); const { layouts } = require('/tmp/lcs.js'); const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const all = fsx.readdirSync('/tmp/tx').map((f) => JSON.parse(fsx.readFileSync('/tmp/tx/' + f)));
+const all = fsx.readdirSync(process.env.TX || '/tmp/tx').map((f) => JSON.parse(fsx.readFileSync((process.env.TX || '/tmp/tx') + '/' + f)));
 for (const part of process.argv[2].split(';')) { const [r, ws] = part.split(':'); const D = all.find((d) => new RegExp(r, 'i').test(d.name)); if (!D) { console.log('no', r); continue; }
   for (const w of ws.split(',')) { const re = new RegExp(w, 'i'); const near = +(process.argv[3] || 1); console.log(`== ${D.name.slice(0, 18)} ${w}: ` + D.wines.filter((x) => re.test(fold(x.producer + ' ' + x.varietal))).map((x) => `${x.varietal.slice(0, 26)} ${x.year} b${x.price}${x.glassPrice ? 'g' + x.glassPrice : ''}[${x.u}]`).join(' ; ').slice(0, 390));
     const seen = new Set(); for (const F of D.files) F.pages.forEach((pg, pi) => { const L = layouts(pg)[0].lines; L.forEach((t, i) => { const sq = fold(t).replace(/\s+/g, ' '); if (!re.test(sq) && !re.test(sq.replace(/ /g, ''))) return; const k = [...L.slice(Math.max(0, i - (near > 1 ? 1 : 0)), i), t, ...L.slice(i + 1, i + 1 + near)].join(' // ').slice(0, 180); if (seen.has(k)) return; seen.add(k); console.log(`   ${String(F.at).slice(5, 10)}p${pi + 1} ${k}`); }); }); } }
