@@ -35,6 +35,7 @@ const GUEST_EVENT_TYPES = new Set([
   'quiz_completed',
   'guest_wine_saved',
   'signin_prompt_shown',
+  'binnys_click',
 ]);
 const VISITOR_KEY = 'sipsync_visitor_id';
 

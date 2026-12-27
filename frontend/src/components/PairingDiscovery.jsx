@@ -2258,6 +2258,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                   saved={savedWineIds.has(wine.wineId)}
                   onSave={() => savePairing(wine)}
                   onShowServer={() => openServerCard(wine, restaurantName, [...matches, ...moreMatches])}
+                  onBinnysClick={() => trackEvent('binnys_click', { restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) })}
                   flagged={flaggedWineIds.has(wine.wineId)}
                   flagOpen={flaggingWineId === wine.wineId}
                   onToggleFlag={() => toggleFlag(wine)}

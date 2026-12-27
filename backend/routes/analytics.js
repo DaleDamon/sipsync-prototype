@@ -568,6 +568,7 @@ const GUEST_EVENT_TYPES = new Set([
   'quiz_completed',
   'guest_wine_saved',
   'signin_prompt_shown',
+  'binnys_click',
 ]);
 const SIGNIN_CONTEXTS = new Set(['save', 'quiz', 'profile', 'table', 'preferences', 'report', 'signin']);
 const VISITOR_ID_RE = /^[A-Za-z0-9-]{8,64}$/;

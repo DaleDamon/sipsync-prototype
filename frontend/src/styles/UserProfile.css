@@ -953,6 +953,24 @@
 }
 .share-copied-note { margin-left: 8px; font-size: 13px; color: var(--brand-deep-text); }
 
+/* Outbound Binny's search for a saved wine (plain link, no partnership) */
+.binnys-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  margin-left: 8px;
+  background: var(--surface);
+  color: var(--brand-deep-text);
+  border: 1px solid var(--brand-deep);
+  border-radius: 18px;
+  padding: 8px 14px;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
 /* Appearance (dark mode) setting */
 .appearance-setting {
   margin-top: 14px;
