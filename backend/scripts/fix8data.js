@@ -20,7 +20,7 @@ Hugo: `
 - Pingus|2020|1266
 - Brancott|2025|45
 - Dunn|2019|545
-- Carleone|2023|70
+x Carleone|2023|70
 + Montenidoli|Sangiovese 'Il Garrulo'|Chianti Colli Senesi, Tuscany, Italy|2023|red|60||Garrulo
 + Telmont|Reserve Brut Rosé|Champagne, France||sparkling|149||Telmont
 + Bollinger|Special Cuvée Brut|Champagne, France||sparkling|192||Bollinger
@@ -31,7 +31,7 @@ Hugo: `
 + Emile Beyer|Pinot Gris 'Les Prémices'|Alsace, France|2024|white|65||Beyer
 + Do Ferreiro|Albariño|Rías Baixas, Spain|2024|white|80||Ferreiro
 + Schloss Vollrads|Riesling Kabinett|Rheingau, Germany|2022|white|115||Vollrads
-+ Domaine Matrot|Puligny-Montrachet 1er Cru 'Les Chalumeaux' (Chardonnay)|Burgundy, France|2023|white|450||Matrot
++ Domaine Matrot|Puligny-Montrachet 1er Cru 'Les Chalumeaux' (Chardonnay)|Burgundy, France|2023|white|450||Chalumeaux
 + Confuron-Cotetidot|Vosne-Romanée 1er Cru 'Les Suchots' (Pinot Noir)|Burgundy, France|2009|red|495||Suchots
 + Patricia Green Cellars|Pinot Noir 'Estate'|Ribbon Ridge, Oregon|2023|red|80||Patricia
 + Emeritus|Pinot Noir 'Hallberg Ranch'|Russian River Valley, California|2022|red|125||Emeritus
@@ -129,7 +129,7 @@ Hugo: `
 ~ Pedro Parra|2022|180 > year=2023;varietal=Cinsault 'Miles'
 ~ Catena Family|2024|88 > price=78;glassPrice=16;varietal=Cabernet Sauvignon 'High Mountain Vines'
 + Laberinto|Sauvignon Blanc 'Cenizas'|Maule Valley, Chile|2025|white|88|18|Cenizas
-+ Bodega Garzon|Albariño 'Reserva'|Maldonado, Uruguay|2025|white|68|14|ALBARI
++! Bodega Garzon|Albariño 'Reserva'|Maldonado, Uruguay|2025|white|68|14|ALBARI
 + Roberto Henriquez|País 'Rivera del Notro Tinto'|Bío-Bío Valley, Chile|2025|red|88|18|Notro
 + Kingston Family Vineyards|Sauvignon Blanc 'CJ's Barrel'|Casablanca Valley, Chile|2018|white|65||KINGSTON
 + Michelini i Mufatto|Semillón 'Balsa de Piedra'|Uco Valley, Argentina|2020|white|60||Balsa
@@ -143,7 +143,7 @@ Hugo: `
 + Altamira de los Andes|Malbec 'Dama de los Andes'|Uco Valley, Argentina|2022|red|80||Dama
 + Zaha|Malbec 'Toko Vineyard'|Paraje Altamira, Uco Valley, Argentina|2021|red|90||Toko
 + Domaine Nico|Pinot Noir 'Grand Mere'|Uco Valley, Argentina|2022|red|89||Mere
-+ Domaine Nico|Pinot Noir 'Grand Pere'|Uco Valley, Argentina|2022|red|89||Pere
++! Domaine Nico|Pinot Noir 'Grand Pere'|Uco Valley, Argentina|2022|red|89||Pere
 + Domaine Nico|Pinot Noir 'Le Paradis'|Uco Valley, Argentina|2016|red|850||Paradis
 + Domaine Nico|Pinot Noir 'Le Paradis'|Uco Valley, Argentina|2018|red|850||Paradis
 + Comahue|Pinot Noir 'Estate'|Patagonia, Argentina|2025|red|70||COMAHUE
@@ -186,6 +186,9 @@ Hugo: `
 - Susana Balbo Signature|2023|90
 - Moreux|2024|96
 - Ruffino.*Lumina|2024|64
+x Gilles Noblet|2023|68
+x Saint-Georges|2019|75
+x Scherrer|2016|65
 - Diatom|2024|72
 - Martin Woods|2021|125
 - Belle Glos|2023|88
@@ -257,9 +260,14 @@ Gibson: `
 + Realm Cellars|Cabernet Sauvignon 'Beckstoffer Bourn Vineyard'|St. Helena, Napa Valley, California|2019|red|640||Bourn
 + Quintessa|Cabernet Sauvignon blend|Rutherford, Napa Valley, California|2022|red|551||Quintessa
 + Bond|Cabernet Sauvignon 'St. Eden'|Oakville, Napa Valley, California|2017|red|1450||Eden
-+ Schrader|Cabernet Sauvignon 'TKS' To Kalon Vineyard|Oakville, Napa Valley, California|2023|red|1100||TKS
-+ Schrader|Cabernet Sauvignon 'Heritage Clone' To Kalon Vineyard|Oakville, Napa Valley, California|2023|red|1100||Heritage
-+ Schrader|Cabernet Sauvignon 'Wappo Hill' To Kalon Vineyard|Oakville, Napa Valley, California|2023|red|1100||Wappo
+~ Schrader|2023|1100 > varietal=Cabernet Sauvignon 'TKS' To Kalon Vineyard
+~ Francia|2021|1200 > size=1.5L
+~ Ceretta|2021|1200 > size=1.5L
+~ Reflet D'Antan||1650 > size=1.5L
+~ r.che et Fils / Brut R.serve||460 > size=1.5L
+x Roman.e-Conti|2016|6996
++! Schrader|Cabernet Sauvignon 'Heritage Clone' To Kalon Vineyard|Oakville, Napa Valley, California|2023|red|1100||Heritage
++! Schrader|Cabernet Sauvignon 'Wappo Hill' To Kalon Vineyard|Oakville, Napa Valley, California|2023|red|1100||Wappo
 + Schrader|Cabernet Sauvignon 'Monastery Block' To Kalon Vineyard|Oakville, Napa Valley, California|2022|red|816||Monastery
 + Schrader|Cabernet Sauvignon 'Colesworthy' Beckstoffer Las Piedras 1.5L|Napa Valley, California|2015|red|1400||Colesworthy
 + Schrader|Cabernet Sauvignon 'Old Sparky' Beckstoffer To Kalon 1.5L|Oakville, Napa Valley, California|2023|red|2370||Sparky
@@ -274,7 +282,7 @@ Gibson: `
 + F.X. Pichler|Riesling 'Loibner Ried Loibenberg'|Wachau, Austria|2022|white|180||Loibenberg
 + Benjamin Leroux|Volnay 1er Cru 'Clos de la Cave des Ducs' (Pinot Noir)|Burgundy, France|2020|red|250||Leroux
 + Jean et Sébastien Dauvissat|Chablis 1er Cru 'Vaillons' (Chardonnay)|Burgundy, France|2023|white|240||Dauvissat
-+ Giacomo Conterno|Barolo 'Francia' (Nebbiolo)|Piedmont, Italy|2021|red|600||Francia
++! Giacomo Conterno|Barolo 'Francia' (Nebbiolo)|Piedmont, Italy|2021|red|600||Francia
 + Gaja|Barbaresco (Nebbiolo)|Piedmont, Italy|2021|red|799||Gaja
 + Gaja|'Sito Moresco' (Nebbiolo/Barbera)|Piedmont, Italy|2022|red|179||Moresco
 + Marqués de Murrieta|Rioja 'Dalmau' (Tempranillo)|Rioja, Spain|2019|red|605||DALMAU
@@ -292,7 +300,6 @@ Perilla: `
 + Peay Vineyards|Pinot Noir 'Pomarium'|West Sonoma Coast, California|2023|red|185||Pomarium
 + Peay Vineyards|Pinot Noir 'Scallop Shelf'|West Sonoma Coast, California|2022|red|190||Scallop
 + RAEN|Pinot Noir 'Royal St. Robert'|Sonoma Coast, California|2023|red|175||RAEN
-+ Damilano|Langhe Nebbiolo 'Marghe'|Piedmont, Italy|2022|red|75||Damilano
 + Joseph Cattin|Crémant d'Alsace Brut|Alsace, France|NV|sparkling|0|16|Cattin
 + Gaston Chiquet|Brut 'Tradition' 1er Cru|Champagne, France|NV|sparkling|140||Chiquet
 + Krug|Grande Cuvée 172ème Édition Brut|Champagne, France|NV|sparkling|350||Krug
@@ -329,8 +336,11 @@ Terrace: `
 ~ Telmont||0 > price=200
 ~ Pascal Jolivet||0 > price=76
 ~ Murrieta||0 > glassPrice=25;price=92
-~ Perrier.*Rosé Brut||0 > price=205
-~ Perrier.*Brut NV$||0 > glassPrice=46;price=180
+~ Perrier.*Rosé Brut||0 > price=185
+- Jou.t / Brut NV$||0
+~ Jou.t / Grand Brut||180 > glassPrice=46
+~ Billecart.*Ros. R||420 > price=300;glassPrice=75
+~ Krug||900 > price=596
 ~ Mumm||0 > glassPrice=21;price=76
 ~ EnRoute||0 > price=104
 ~ Conundrum||0 > price=60
@@ -361,13 +371,12 @@ Terrace: `
 ~ Crama.*Migala||120 > glassPrice=21;price=76
 + Opus One|Cabernet Sauvignon|Napa Valley, California|2021|red|1000||Opus
 + Ridge Vineyards|Cabernet Sauvignon 'Monte Bello'|Santa Cruz Mountains, California|1984|red|1250||1984
-+ Billecart-Salmon|Brut Rosé|Champagne, France||sparkling|300|75|NV Billecart
 + Moët & Chandon|Impérial Brut|Champagne, France||sparkling|140|36|Brut, France
 + Moët & Chandon|Nectar Impérial Rosé|Champagne, France||sparkling|325||Nectar
 + Hampton Water|Bubbly Rosé|France||sparkling|76|21|Bubbly
-+ Trump|Sauvignon Blanc|Monticello, Virginia||white|68|18|Trump Sauvignon
-+ Trump|Chardonnay|Monticello, Virginia||white|68|18|Trump Ch
-+ Pascal Jolivet|Sancerre (Sauvignon Blanc)|Loire Valley, France||white|76|22|Sancerre
++! Trump|Sauvignon Blanc|Monticello, Virginia||white|68|18|Trump Sauvignon
++! Trump|Chardonnay|Monticello, Virginia||white|68|18|Trump Ch
++! Pascal Jolivet|Sancerre (Sauvignon Blanc)|Loire Valley, France||white|76|22|Sancerre
 + Barone Fini|Pinot Grigio|Trentino-Alto Adige, Italy||white|60|16|Fini
 + Domaine Laroche|Chablis (Chardonnay)|Burgundy, France||white|80|20|Laroche
 + Sonoma-Cutrer|Rosé|Sonoma County, California||rosé|72|21|Cutrer
@@ -378,6 +387,5 @@ Terrace: `
 + Ruinart|Blanc de Blancs|Champagne, France||sparkling|325||Ruinart, Blanc
 + Ruinart|Rosé|Champagne, France||sparkling|350||Ruinart, Rose
 + Trump|Presidential Reserve Sparkling|Monticello, Virginia||sparkling|447||Presidential
-+ Billecart-Salmon|Grand Cru Extra Brut 'USA 250'|Champagne, France||sparkling|450||USA 250
-+ Krug|Grande Cuvée Brut|Champagne, France||sparkling|596||Krug`,
++ Billecart-Salmon|Grand Cru Extra Brut 'USA 250'|Champagne, France||sparkling|450||USA 250`,
 };
