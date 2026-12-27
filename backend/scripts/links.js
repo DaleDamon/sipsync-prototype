@@ -1,0 +1,4 @@
+// read only: lists menu links on public restaurant pages
+(async () => { const seen = new Set(); for (const u of process.argv.slice(2)) { try { const r = await fetch(u, { redirect: 'follow', headers: { 'accept': 'text/html' } }); const t = await r.text(); console.log('##', u, r.status, r.url === u ? '' : r.url, t.length);
+  const c = t.replace(/\\\//g, '/').replace(/&amp;/g, '&'); const out = new Set(); for (const m of c.matchAll(/https?:\/\/[^\s"'<>\\)]+|(?:href|src)=["']([^"']+)["']/gi)) { const h = m[1] || m[0]; if (/\.pdf|wine|drink|beverage|menu|binwise|singleplatform|cellar/i.test(h) && !/\.(css|js|png|jpe?g|svg|webp|woff2?)(\?|$)|schema.org|fonts|wp-json/i.test(h)) { try { out.add(new URL(h, r.url).href); } catch (e) {} } }
+  for (const h of out) if (!seen.has(h)) { seen.add(h); console.log('  ', h.slice(0, 185)); } } catch (e) { console.log('##', u, 'ERR', e.message, (e.cause || {}).code || ''); } } })();
