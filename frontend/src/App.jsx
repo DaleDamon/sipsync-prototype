@@ -732,6 +732,7 @@ function App() {
         <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('privacy'); }}>Privacy</button>
         <span className="footer-sep">·</span>
         <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('terms'); }}>Terms</button>
+        <p className="footer-age">© 2026 SipSync™ · Chicago, IL</p>
         <p className="footer-age">For ages 21 and over. Please drink responsibly.</p>
       </footer>
 
