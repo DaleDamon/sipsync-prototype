@@ -3,7 +3,7 @@ import '../styles/UserProfile.css';
 import PolarGraph from './PolarGraph';
 import ServerCard from './ServerCard';
 import { useEventTracker } from '../hooks/useEventTracker';
-import { restaurantLink, shareContent } from '../utils/share';
+import { restaurantLink, sharedLink, shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { OFFLINE } from '../utils/messages';
@@ -213,7 +213,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
   const shareInvite = async () => {
     if (!invitePath) return;
-    const url = `${window.location.origin}${invitePath}`;
+    const url = sharedLink(`${window.location.origin}${invitePath}`, 'invite');
     const outcome = await shareContent({
       title: 'SipSync',
       text: 'Join me on SipSync — it matches our taste to restaurant wine lists so we always pick a great bottle:',
@@ -230,7 +230,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
   const copyInvite = async () => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${invitePath}`);
+      await navigator.clipboard.writeText(sharedLink(`${window.location.origin}${invitePath}`, 'invite'));
       trackEvent('friend_invite_shared', {});
       setFriendsNotice('Invite link copied');
     } catch (e) {
@@ -918,7 +918,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                         const outcome = await shareContent({
                           title: 'SipSync',
                           text: `${pairing.wineName} at ${pairing.restaurantName} — a wine I found on SipSync:`,
-                          url: restaurantLink(pairing.restaurantId),
+                          url: restaurantLink(pairing.restaurantId, 'wine'),
                         });
                         if (outcome === 'shared' || outcome === 'copied') {
                           trackEvent('content_shared', { shareType: 'saved_wine', restaurantId: pairing.restaurantId });

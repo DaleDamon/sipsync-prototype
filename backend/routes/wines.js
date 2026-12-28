@@ -254,7 +254,8 @@ router.get('/search', async (req, res) => {
 
     // Search instrumentation (audit H3): term + result count, no user
     // identity attached. Fire-and-forget — never blocks or fails a search.
-    db.collection('searchLogs').add({
+    // "Show more" asks again with an offset; that is the same search.
+    if (!(parseInt(req.query.offset, 10) > 0)) db.collection('searchLogs').add({
       term: keyword,
       ...(hasFilters(q) && { filters: q.filters }),
       resultCount: totalMatched,

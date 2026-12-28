@@ -67,7 +67,7 @@ export function PrivacyPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Privacy Policy</h2>
-      <p className="legal-updated">Last updated December 24, 2026</p>
+      <p className="legal-updated">Last updated December 28, 2026</p>
 
       <h3>What we collect when you sign in</h3>
       <ul>
@@ -86,8 +86,8 @@ export function PrivacyPage({ onBack }) {
       <p>
         Wines you save and quiz answers stay on your device until you sign in, and
         then move into your account. We also store a random ID on your device and use
-        it to record a few basic actions, such as viewing a restaurant, seeing
-        matches, or being asked to sign in. If you later sign in on that device, we
+        it to record a few basic actions, such as viewing a restaurant, searching,
+        seeing matches, sharing a link, joining a table, or being asked to sign in. If you later sign in on that device, we
         link that ID, and what it recorded, to your account.
       </p>
       <p>
@@ -101,6 +101,12 @@ export function PrivacyPage({ onBack }) {
         We keep the words and filters used in wine searches, and how many results they
         gave, without your name, number or ID. Please don't type personal information
         into the search box.
+      </p>
+
+      <h3>When something breaks</h3>
+      <p>
+        If the app hits an error, we record the error, the kind of screen it happened
+        on, and the type of device and browser, without your name, number or ID.
       </p>
 
       <h3>How we use it</h3>

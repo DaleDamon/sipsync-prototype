@@ -5,7 +5,9 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.ADMIN_JWT_SECRET = 'admin-secret';
 const { store } = require('./support/fakeFirestore');
 const { chicago, dayRange } = require('../utils/chicagoTime');
-const { activationFor, sourceTable } = require('../utils/usageStats');
+const { activationFor, sourceTable, actionTable, searchTable } = require('../utils/usageStats');
+const jwt = require('jsonwebtoken');
+const { signUserToken } = require('../utils/userTokens');
 const app = require('../server');
 
 const ev = (eventType, at, more) => ({ eventType, at, ...more });
@@ -41,8 +43,8 @@ test('visitors are counted once, by the first source seen', () => {
     links: { a: { userId: 'u', newAccount: true }, b: { userId: 'v', newAccount: false } },
   });
   assert.deepEqual(rows, [
-    { source: 'direct', campaign: '', visitors: 1, visits: 1, sawMatches: 0, saved: 0, signedUp: 0 },
-    { source: 'instagram', campaign: 'rw', visitors: 1, visits: 2, sawMatches: 1, saved: 1, signedUp: 1 },
+    { source: 'direct', campaign: '', visitors: 1, visits: 1, sawMatches: 0, searched: 0, saved: 0, signedUp: 0 },
+    { source: 'instagram', campaign: 'rw', visitors: 1, visits: 2, sawMatches: 1, searched: 0, saved: 1, signedUp: 1 },
   ]);
 });
 
@@ -58,4 +60,78 @@ test('a visit is saved with a clean source, and other events carry none', async 
   assert.equal(visit.source, 'instagram'); assert.equal(visit.campaign, null); assert.equal(visit.signedIn, true);
   assert.ok(!('source' in view));
   assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/analytics/sources`)).status, 401);
+});
+
+test('typing one search is one search, and shares split by kind', () => {
+  const s = (term, at, resultCount = 3) => ({ term, at, resultCount });
+  const { top, notFound } = searchTable([s('ca', 0), s('caym', 900), s('Caymus', 2000), s('caymus', 9000000), s('zzz', 5000, 0)]);
+  assert.deepEqual(top.map((r) => [r.term, r.times]), [['caymus', 2], ['zzz', 1]]);
+  assert.deepEqual(notFound.map((r) => r.term), ['zzz']);
+
+  const acts = Object.fromEntries(actionTable([
+    { eventType: 'content_shared', visitorId: 'a', shareType: 'table' },
+    { eventType: 'content_shared', userId: 'u', metadata: { shareType: 'table' } },
+    { eventType: 'binnys_click', visitorId: 'b' },
+  ], { a: { userId: 'u' } }).map((r) => [r.action, [r.people, r.times]]));
+  assert.deepEqual(acts['Shared a table link'], [1, 2]);
+  assert.deepEqual(acts["Clicked through to Binny's"], [1, 1]);
+});
+
+const serve = (t) => {
+  store.clear();
+  const server = app.listen(0); t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api/analytics`;
+  const admin = { Authorization: `Bearer ${jwt.sign({ adminId: 'a', role: 'superadmin' }, 'admin-secret')}` };
+  return {
+    read: async (path) => { const r = await fetch(`${base}/${path}`, { headers: admin }); assert.equal(r.status, 200, path); return r.json(); },
+    post: (path, body, headers = {}) => fetch(`${base}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }),
+  };
+};
+
+test("the team's own use is left out of every number", async (t) => {
+  const { read, post } = serve(t);
+  const timestamp = new Date();
+  store.set('users/boss', { name: 'Boss', excludeFromStats: true });
+  store.set('users/ann', { name: 'Ann' });
+  store.set('restaurants/r1', { name: 'Aba' });
+  store.set('visitor_links/v-boss', { userId: 'boss', newAccount: false, linkedAt: timestamp });
+  for (const [i, who] of [{ visitorId: 'v-boss' }, { visitorId: 'v-old', team: true }, { visitorId: 'v-guest' }].entries()) {
+    store.set(`guest_events/${i}v`, { ...who, eventType: 'visit', source: null, timestamp });
+    store.set(`guest_events/${i}r`, { ...who, eventType: 'restaurant_view', restaurantId: 'r1', timestamp });
+  }
+  for (const userId of ['boss', 'ann']) {
+    store.set(`events/${userId}1`, { userId, eventType: 'restaurant_view', restaurantId: 'r1', timestamp });
+    store.set(`events/${userId}2`, { userId, eventType: 'quiz_started', timestamp });
+    store.set(`users/${userId}/pairing_history/p`, { restaurantId: 'r1', saved_at: timestamp });
+  }
+
+  assert.equal((await read('sources')).sources[0].visitors, 1);
+  const [day] = (await read('daily-uniques')).days;
+  assert.deepEqual([day.signedInUsers, day.guestVisitors, day.linkedVisitors], [1, 1, 0]);
+  assert.equal((await read('guest-funnel')).steps[0].visitors, 1);
+  assert.equal((await read('activation-funnel')).steps[0].users, 1);
+  const eng = await read('engagement');
+  assert.equal(eng.uniqueUsers, 1);
+  assert.equal(eng.topRestaurants[0].views, 2); // Ann and the guest
+  assert.equal(eng.funnel.at(-1).count, 1);
+
+  // A signed-in visit by the team isn't stored at all; anyone else's is.
+  const visit = (userId) => post('guest-event', { visitorId: 'visitor-9999', eventType: 'visit', signedIn: true }, { Authorization: `Bearer ${signUserToken({ userId, phoneNumber: '1' })}` });
+  const before = store.size;
+  assert.equal((await (await visit('boss')).json()).team, true);
+  assert.equal(store.size, before);
+  await visit('ann');
+  assert.equal(store.size, before + 1);
+});
+
+test('the same crash is one record with a count and no phone number', async (t) => {
+  const { read, post } = serve(t);
+  const crash = (kind) => post('crash', { message: 'x is undefined for 3125550123', stack: 'at a', screen: 'find', kind });
+  assert.equal((await crash('screen')).status, 200);
+  await crash('background');
+  assert.equal((await post('crash', {})).status, 400);
+  const { crashes } = await read('crashes');
+  assert.equal(crashes.length, 1);
+  assert.equal(crashes[0].count, 2); assert.equal(crashes[0].sawErrorPage, true); assert.equal(crashes[0].screen, 'find');
+  assert.equal(crashes[0].message, 'x is undefined for [phone]');
 });

@@ -19,6 +19,8 @@ const pick = async (from, to) => {
   fireEvent.click(await screen.findByRole('option', { name: to }));
 };
 
+// Events wait for a touch (see useEventTracker); this file isn't about that.
+beforeAll(() => { fireEvent.pointerDown(document.body); });
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -130,7 +132,7 @@ test('Share hands over the restaurant link, or copies it', async () => {
   expect(navigator.clipboard.writeText.mock.calls[0][0]).toContain('https://sipsync.tech/restaurant/r1.html');
   navigator.share = vi.fn(async () => {});
   fireEvent.click(button);
-  await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1.html' })));
+  await waitFor(() => expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://sipsync.tech/restaurant/r1.html?utm_source=shared&utm_campaign=restaurant' })));
 });
 
 const views = () => global.fetch.mock.calls

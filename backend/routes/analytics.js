@@ -8,9 +8,17 @@ const { userAuth } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { FieldValue } = require('firebase-admin/firestore');
 const { chicago, dayRange } = require('../utils/chicagoTime');
-const { pct, activationFor, sourceTable } = require('../utils/usageStats');
+const { pct, activationFor, sourceTable, withoutTeam, actionTable, searchTable } = require('../utils/usageStats');
+const { readUserToken } = require('../utils/userTokens');
+const { hidePhones } = require('../utils/logPrivacy');
+const crypto = require('crypto');
 
 const millis = (t) => (t?.toDate ? t.toDate().getTime() : (t ? new Date(t).getTime() : null));
+
+const rows = (snap, field = 'timestamp') => snap.docs.map((d) => ({ ...d.data(), at: millis(d.data()[field]) }));
+const linksById = (snap) => Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+// Accounts whose use is ours, not a visitor's (utils/usageStats withoutTeam).
+const teamIds = async () => new Set((await db.collection('users').where('excludeFromStats', '==', true).select().get()).docs.map((d) => d.id));
 
 // Site-wide statistics read whole collections, so they are for admins only.
 
@@ -569,7 +577,11 @@ const GUEST_EVENT_TYPES = new Set([
   'guest_wine_saved',
   'signin_prompt_shown',
   'binnys_click',
+  'wine_search',
+  'table_joined',
+  'content_shared',
 ]);
+const SHARE_TYPES = new Set(['restaurant', 'saved_wine', 'quiz_result', 'table', 'table_pick']);
 const SIGNIN_CONTEXTS = new Set(['save', 'quiz', 'profile', 'table', 'preferences', 'report', 'signin']);
 const VISITOR_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const guestEventLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300 });
@@ -578,12 +590,22 @@ const guestEventLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300 });
 const sourceString = (v) => (typeof v === 'string' && /^[\w .+-]{1,60}$/.test(v.trim()) ? v.trim().toLowerCase() : null);
 const shortString = (v, max) => (typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null);
 
+// Whether a signed-in visit is one of the team's own accounts.
+const isTeamVisit = async (req) => {
+  let userId;
+  try { ({ userId } = readUserToken((req.headers.authorization || '').replace(/^Bearer /, ''))); } catch { return false; }
+  const user = await db.collection('users').doc(userId).get();
+  return user.exists && user.data().excludeFromStats === true;
+};
+
 // POST /api/analytics/guest-event
 router.post('/guest-event', guestEventLimiter, async (req, res) => {
   try {
-    const { visitorId, eventType, restaurantId, context, sessionId, source, medium, campaign, signedIn } = req.body || {};
+    const { visitorId, eventType, restaurantId, context, shareType, sessionId, source, medium, campaign, signedIn } = req.body || {};
     if (!visitorId || !VISITOR_ID_RE.test(visitorId)) return res.status(400).json({ error: 'visitorId required' });
     if (!GUEST_EVENT_TYPES.has(eventType)) return res.status(400).json({ error: 'Unknown event type' });
+
+    if (eventType === 'visit' && signedIn === true && await isTeamVisit(req)) return res.json({ ok: true, team: true });
 
     await db.collection('guest_events').add({
       visitorId,
@@ -591,6 +613,7 @@ router.post('/guest-event', guestEventLimiter, async (req, res) => {
       restaurantId: shortString(restaurantId, 128),
       context: SIGNIN_CONTEXTS.has(context) ? context : null,
       sessionId: shortString(sessionId, 64),
+      ...(eventType === 'content_shared' ? { shareType: SHARE_TYPES.has(shareType) ? shareType : null } : {}),
       ...(eventType === 'visit' ? {
         source: sourceString(source),
         medium: sourceString(medium),
@@ -638,18 +661,16 @@ router.post('/link-visitor', userAuth, async (req, res) => {
 // plus how each sign-in prompt performs. All recorded guest events.
 router.get('/guest-funnel', adminAuth, async (req, res) => {
   try {
-    const [eventsSnap, linksSnap] = await Promise.all([
+    const [eventsSnap, linksSnap, team] = await Promise.all([
       db.collection('guest_events').get(),
       db.collection('visitor_links').get(),
+      teamIds(),
     ]);
-
-    const links = {};
-    linksSnap.forEach((d) => { links[d.id] = d.data(); });
+    const links = linksById(linksSnap);
 
     const visitors = {}; // visitorId -> Set(eventType)
     const promptShown = {}; // context -> Set(visitorId)
-    eventsSnap.forEach((doc) => {
-      const e = doc.data();
+    withoutTeam(rows(eventsSnap), team, links).forEach((e) => {
       if (!e.visitorId || !e.eventType) return;
       if (e.signedIn) return; // someone who arrived with an account isn't a guest
       if (!visitors[e.visitorId]) visitors[e.visitorId] = new Set();
@@ -665,7 +686,7 @@ router.get('/guest-funnel', adminAuth, async (req, res) => {
     const linked = (id) => !!links[id];
     const newlyJoined = (id) => !!links[id] && links[id].newAccount === true;
 
-    const reachedRestaurant = ids.filter((id) => has(id, 'restaurant_view') || has(id, 'pairing_result_viewed'));
+    const reachedRestaurant = ids.filter((id) => has(id, 'restaurant_view') || has(id, 'pairing_result_viewed') || has(id, 'wine_search'));
     const reachedMatch = ids.filter((id) => has(id, 'pairing_result_viewed'));
     const matchThenLinked = reachedMatch.filter(linked);
 
@@ -680,7 +701,7 @@ router.get('/guest-funnel', adminAuth, async (req, res) => {
     res.json({
       steps: [
         { step: 'Guest visitors', visitors: ids.length },
-        { step: 'Viewed a restaurant', visitors: reachedRestaurant.length },
+        { step: 'Viewed a restaurant or searched', visitors: reachedRestaurant.length },
         { step: 'Saw matches', visitors: reachedMatch.length },
         { step: 'Linked a number', visitors: matchThenLinked.length },
       ],
@@ -703,13 +724,13 @@ router.get('/sources', adminAuth, async (req, res) => {
     const { fromDate, toDate } = dayRange(req.query);
     const inRange = (name) => db.collection(name)
       .where('timestamp', '>=', fromDate).where('timestamp', '<=', toDate).get();
-    const [guestSnap, userSnap, linksSnap] = await Promise.all([
-      inRange('guest_events'), inRange('events'), db.collection('visitor_links').get(),
+    const [guestSnap, userSnap, linksSnap, team] = await Promise.all([
+      inRange('guest_events'), inRange('events'), db.collection('visitor_links').get(), teamIds(),
     ]);
-    const read = (snap) => snap.docs.map((d) => ({ ...d.data(), at: millis(d.data().timestamp) }));
-    const links = {};
-    linksSnap.forEach((d) => { links[d.id] = d.data(); });
-    res.json({ sources: sourceTable({ guestEvents: read(guestSnap), userEvents: read(userSnap), links }) });
+    const links = linksById(linksSnap);
+    res.json({ sources: sourceTable({
+      guestEvents: withoutTeam(rows(guestSnap), team, links), userEvents: withoutTeam(rows(userSnap), team), links,
+    }) });
   } catch (err) {
     console.error('[Analytics] sources error:', err);
     res.status(500).json({ error: 'Failed to load visitor sources' });
@@ -728,25 +749,23 @@ router.get('/daily-uniques', adminAuth, async (req, res) => {
     const { fromDate, toDate } = dayRange(req.query);
     const inRange = (name, field = 'timestamp') => db.collection(name)
       .where(field, '>=', fromDate).where(field, '<=', toDate).get();
-    const [guestSnap, userSnap, linksSnap] = await Promise.all([
-      inRange('guest_events'), inRange('events'), inRange('visitor_links', 'linkedAt'),
+    const [guestSnap, userSnap, linksSnap, team] = await Promise.all([
+      inRange('guest_events'), inRange('events'), db.collection('visitor_links').get(), teamIds(),
     ]);
+    const links = linksById(linksSnap);
     const days = {};
     const bucket = (day) => (days[day] ||= { signedInUsers: new Set(), guestVisitors: new Set(), linkedVisitors: 0 });
-    userSnap.forEach((d) => {
-      const e = d.data();
-      const at = millis(e.timestamp);
+    withoutTeam(rows(userSnap), team).forEach((e) => {
+      const { at } = e;
       if (e.userId && at) bucket(chicago(new Date(at)).day).signedInUsers.add(e.userId);
     });
-    guestSnap.forEach((d) => {
-      const e = d.data();
+    withoutTeam(rows(guestSnap), team, links).forEach((e) => {
       if (e.signedIn) return;
-      const at = millis(e.timestamp);
+      const { at } = e;
       if (e.visitorId && at) bucket(chicago(new Date(at)).day).guestVisitors.add(e.visitorId);
     });
-    linksSnap.forEach((d) => {
-      const at = millis(d.data().linkedAt);
-      if (at) bucket(chicago(new Date(at)).day).linkedVisitors++;
+    withoutTeam(rows(linksSnap, 'linkedAt'), team).forEach(({ at }) => {
+      if (at >= fromDate && at <= toDate) bucket(chicago(new Date(at)).day).linkedVisitors++;
     });
     const out = Object.entries(days)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -780,7 +799,11 @@ router.get('/activation-funnel', adminAuth, async (req, res) => {
     ]);
 
     const names = {};
-    usersSnap.forEach(d => { names[d.id] = d.data().name || ''; });
+    const team = new Set();
+    usersSnap.forEach(d => {
+      names[d.id] = d.data().name || '';
+      if (d.data().excludeFromStats === true) team.add(d.id);
+    });
     const links = {};
     linksSnap.forEach(d => { links[d.id] = d.data(); });
 
@@ -789,7 +812,7 @@ router.get('/activation-funnel', adminAuth, async (req, res) => {
     const byUser = {};
     const add = (userId, e) => {
       const at = millis(e.timestamp);
-      if (userId && e.eventType && at) (byUser[userId] ||= []).push({ eventType: e.eventType, at });
+      if (userId && !team.has(userId) && e.eventType && at) (byUser[userId] ||= []).push({ eventType: e.eventType, at });
     };
     eventsSnap.forEach(d => add(d.data().userId, d.data()));
     guestSnap.forEach(d => add(links[d.data().visitorId]?.userId, d.data()));
@@ -856,13 +879,15 @@ router.get('/engagement', adminAuth, async (req, res) => {
     const { fromDate, toDate } = dayRange({ from, to });
 
     // Query top-level events collection by time range
-    const snap = await db.collection('events')
-      .where('timestamp', '>=', fromDate)
-      .where('timestamp', '<=', toDate)
-      .orderBy('timestamp', 'asc')
-      .get();
+    const inRange = (name, field = 'timestamp') => db.collection(name)
+      .where(field, '>=', fromDate).where(field, '<=', toDate).orderBy(field, 'asc').get();
+    const [snap, guestSnap, linksSnap, searchSnap, team] = await Promise.all([
+      inRange('events'), inRange('guest_events'), db.collection('visitor_links').get(), inRange('searchLogs', 'createdAt'), teamIds(),
+    ]);
 
-    const events = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const links = linksById(linksSnap);
+    const events = withoutTeam(rows(snap), team);
+    const guestEvents = withoutTeam(rows(guestSnap), team, links);
 
     // Funnel counts. The former 'wine_card_open' step was removed (H10):
     // no code ever fired that event — wine cards have no open/expand
@@ -976,6 +1001,14 @@ router.get('/engagement', adminAuth, async (req, res) => {
       }
     });
 
+    // Guests' views count towards the most viewed restaurants. Everything else
+    // here is signed-in people only.
+    guestEvents.forEach((e) => {
+      if (e.eventType === 'restaurant_view' && e.restaurantId) {
+        restaurantViews[e.restaurantId] = (restaurantViews[e.restaurantId] || 0) + 1;
+      }
+    });
+
     // Session depth metrics
     const sessionCounts = Object.values(sessionEventCount);
     const avgEventsPerSession = sessionCounts.length > 0
@@ -1005,7 +1038,7 @@ router.get('/engagement', adminAuth, async (req, res) => {
     const usersSnap = await db.collection('users').get();
     let totalSaves = 0;
     const saveUsers = new Set();
-    await Promise.all(usersSnap.docs.map(async (userDoc) => {
+    await Promise.all(usersSnap.docs.filter((d) => !team.has(d.id)).map(async (userDoc) => {
       const histSnap = await db.collection('users').doc(userDoc.id)
         .collection('pairing_history')
         .where('saved_at', '>=', fromDate)
@@ -1064,6 +1097,8 @@ router.get('/engagement', adminAuth, async (req, res) => {
       })),
       dailyActivity: dailyArray,
       topRestaurants,
+      actions: actionTable([...events, ...guestEvents], links),
+      searches: searchTable(rows(searchSnap, 'createdAt')),
       peakHours: hourCounts.map((count, hour) => ({ hour, count })),
       filterDimensions: (() => {
         const dimArray = obj => Object.entries(obj)
@@ -1098,7 +1133,7 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
     const { fromDate, toDate } = dayRange({ from, to });
 
     // Fetch events + lookup data in parallel
-    const [snap, wineCache, usersSnap] = await Promise.all([
+    const [snap, wineCache, usersSnap, team] = await Promise.all([
       db.collection('events')
         .where('timestamp', '>=', fromDate)
         .where('timestamp', '<=', toDate)
@@ -1106,6 +1141,7 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
         .get(),
       getWineCache(db),
       db.collection('users').select('name', 'phoneNumber').get(),
+      teamIds(),
     ]);
 
     // Build lookup maps
@@ -1139,8 +1175,7 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
       'Restaurant', 'Wine', 'Session ID', 'Filters Applied',
     ];
 
-    const rows = snap.docs.map(d => {
-      const e = d.data();
+    const lines = withoutTeam(rows(snap), team).map(e => {
       const ts = e.timestamp?.toDate ? e.timestamp.toDate() : null;
       const date = ts ? chicago(ts).day : '';
       const time = ts ? chicago(ts).time : '';
@@ -1167,7 +1202,7 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
         .map(cell).join(',');
     });
 
-    const csv = [headers.join(','), ...rows].join('\n');
+    const csv = [headers.join(','), ...lines].join('\n');
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename="events-${from || 'all'}-to-${to || 'now'}.csv"`);
     res.send(csv);
@@ -1341,6 +1376,62 @@ router.get('/user/:userId/wine-origins', userAuth, async (req, res) => {
   } catch (err) {
     console.error('[Analytics] wine-origins error:', err);
     res.status(500).json({ error: 'Failed to fetch wine origins' });
+  }
+});
+
+// ─────────────────────────────────────────────────────────
+// CRASHES
+// ─────────────────────────────────────────────────────────
+// What broke on someone's device, with nothing about whose it was. The same
+// error is one record with a count, so a bad day can't fill the database.
+const crashLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20 });
+const crashTotalLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 300, keyBy: () => 'all' });
+const browserName = (ua = '') => {
+  const device = /iPhone|iPad/.test(ua) ? 'iPhone or iPad' : /Android/.test(ua) ? 'Android' : 'Computer';
+  const app = /Instagram|FBAN|FBAV|TikTok|musical_ly/i.test(ua) ? 'inside another app'
+    : /Edg/.test(ua) ? 'Edge' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'other browser';
+  return `${device}, ${app}`;
+};
+
+// POST /api/analytics/crash
+router.post('/crash', crashLimiter, crashTotalLimiter, async (req, res) => {
+  try {
+    const { message, stack, screen, kind } = req.body || {};
+    if (!shortString(message, 300)) return res.status(400).json({ error: 'message required' });
+    const text = hidePhones(message.slice(0, 300));
+    const ref = db.collection('crash_reports').doc(crypto.createHash('sha256').update(text).digest('hex').slice(0, 32));
+    const existing = await ref.get();
+    const now = new Date();
+    await ref.set({
+      message: text,
+      stack: hidePhones(shortString(stack, 1000) || ''),
+      screen: /^[a-z-]{1,30}$/.test(screen) ? screen : 'other',
+      browser: browserName(req.headers['user-agent']),
+      // Once it has shown someone the error page, it stays marked that way.
+      sawErrorPage: kind === 'screen' || (existing.exists && existing.data().sawErrorPage === true),
+      count: (existing.exists ? existing.data().count : 0) + 1,
+      firstAt: existing.exists ? existing.data().firstAt : now,
+      lastAt: now,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Analytics] crash report error:', err);
+    res.status(500).json({ error: 'Failed to save the report' });
+  }
+});
+
+// GET /api/analytics/crashes?from=&to= (last seen in those dates)
+router.get('/crashes', adminAuth, async (req, res) => {
+  try {
+    const { fromDate, toDate } = dayRange(req.query);
+    const snap = await db.collection('crash_reports')
+      .where('lastAt', '>=', fromDate).where('lastAt', '<=', toDate).orderBy('lastAt', 'desc').limit(50).get();
+    res.json({ crashes: rows(snap, 'lastAt').map(({ at, firstAt, lastAt, ...c }) => ({
+      ...c, firstAt: new Date(millis(firstAt)).toISOString(), lastAt: new Date(at).toISOString(),
+    })) });
+  } catch (err) {
+    console.error('[Analytics] crashes error:', err);
+    res.status(500).json({ error: 'Failed to load crashes' });
   }
 });
 

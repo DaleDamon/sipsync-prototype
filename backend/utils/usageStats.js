@@ -37,14 +37,65 @@ function sourceTable({ guestEvents, userEvents, links }) {
     const link = links[id];
     const later = link ? (byUser[link.userId] || []).filter((e) => e.at >= visits[0].at) : [];
     const did = (...types) => [...events, ...later].some((e) => types.includes(e.eventType));
-    const row = (rows[`${source}|${campaign}`] ||= { source, campaign, visitors: 0, visits: 0, sawMatches: 0, saved: 0, signedUp: 0 });
+    const row = (rows[`${source}|${campaign}`] ||= { source, campaign, visitors: 0, visits: 0, sawMatches: 0, searched: 0, saved: 0, signedUp: 0 });
     row.visitors++;
     row.visits += visits.length;
     if (did('pairing_result_viewed')) row.sawMatches++;
+    if (did('wine_search')) row.searched++;
     if (did('wine_saved', 'guest_wine_saved')) row.saved++;
     if (link && link.newAccount) row.signedUp++;
   }
   return Object.values(rows).sort((a, b) => b.visitors - a.visitors || a.source.localeCompare(b.source));
 }
 
-module.exports = { pct, activationFor, sourceTable };
+// The team's own use, left out of every number: accounts marked
+// excludeFromStats, devices that signed in to one, and past events marked team.
+const withoutTeam = (events, teamIds, links = {}) => events
+  .filter((e) => !e.team && !teamIds.has(e.userId) && !teamIds.has(links[e.visitorId]?.userId));
+
+// What people did: how many people, guests included, and how many times. A
+// guest who later signed in is the same person as their account.
+const ACTIONS = {
+  wine_search: 'Searched for a wine',
+  binnys_click: "Clicked through to Binny's",
+  'content_shared:restaurant': 'Shared a restaurant',
+  'content_shared:saved_wine': 'Shared a saved wine',
+  'content_shared:quiz_result': 'Shared a quiz result',
+  table_created: 'Started a table',
+  'content_shared:table': 'Shared a table link',
+  table_joined: 'Joined a table',
+  'content_shared:table_pick': 'Shared a table pick',
+  friend_invite_shared: 'Shared a friend invite',
+};
+function actionTable(events, links) {
+  const rows = Object.fromEntries(Object.keys(ACTIONS).map((k) => [k, { people: new Set(), times: 0 }]));
+  for (const e of events) {
+    const kind = e.shareType || e.metadata?.shareType;
+    const row = rows[e.eventType === 'content_shared' ? `content_shared:${kind}` : e.eventType];
+    if (!row) continue;
+    row.times++;
+    row.people.add(e.userId || links[e.visitorId]?.userId || e.visitorId);
+  }
+  return Object.entries(rows).map(([k, r]) => ({ action: ACTIONS[k], people: r.people.size, times: r.times }));
+}
+
+// The most searched words. Typing "caymus" is recorded as "ca", "caym" and
+// "caymus" seconds apart, so a search the next one builds on is left out.
+const STILL_TYPING_MS = 15000;
+function searchTable(logs) {
+  const all = logs.map((l) => ({ ...l, term: String(l.term || '').trim().toLowerCase() }))
+    .filter((l) => l.term).sort((a, b) => a.at - b.at);
+  const rows = {};
+  all.forEach((log, i) => {
+    for (let j = i + 1; j < all.length && all[j].at - log.at <= STILL_TYPING_MS; j++) {
+      if (all[j].term.startsWith(log.term)) return;
+    }
+    const row = (rows[log.term] ||= { term: log.term, times: 0 });
+    row.times++;
+    row.results = log.resultCount ?? 0; // the latest count
+  });
+  const sorted = Object.values(rows).sort((a, b) => b.times - a.times || a.term.localeCompare(b.term));
+  return { top: sorted.slice(0, 20), notFound: sorted.filter((r) => !r.results).slice(0, 20) };
+}
+
+module.exports = { pct, activationFor, sourceTable, withoutTeam, actionTable, searchTable };

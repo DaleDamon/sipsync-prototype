@@ -11,7 +11,7 @@ import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
 import { OFFLINE } from '../utils/messages';
-import { restaurantLink, shareContent } from '../utils/share';
+import { restaurantLink, shareContent, wasShared } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName } from '../utils/quizProfiles';
@@ -106,6 +106,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   const [searchMoreError, setSearchMoreError] = useState('');
   const searchFetchedTerm = useRef('');
+  const searchCountedAt = useRef(0);
   // C5 (2026-12-02): by-the-glass filter + glass-price ceiling + price sort
   // for cross-restaurant search. searchFetchedParams holds the exact query
   // suffix page 1 was fetched with, so "Show more" pages the same result set.
@@ -346,6 +347,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       text: `${openRestaurantName}'s wine list on SipSync`,
       url: restaurantLink(selectedRestaurant),
     });
+    if (wasShared(outcome)) trackEvent('content_shared', { shareType: 'restaurant', restaurantId: selectedRestaurant });
     if (outcome === 'copied') setShareNote('Link copied');
     else if (outcome === 'failed') setShareNote("Couldn't share. Copy the address from your browser instead.");
     else setShareNote('');
@@ -881,6 +883,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         setSearchShown(groups.reduce((n, g) => n + g.wines.length, 0));
         searchFetchedTerm.current = keyword;
         searchFetchedParams.current = suffix;
+        // That someone searched, not what for. Typing one search fetches
+        // several times, so it counts at most once a minute.
+        if (Date.now() - searchCountedAt.current > 60000) {
+          searchCountedAt.current = Date.now();
+          trackEvent('wine_search');
+        }
       } else {
         setSearchError('Something went wrong with that search.');
         setSearchResults([]);

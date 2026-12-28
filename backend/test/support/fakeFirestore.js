@@ -13,6 +13,8 @@ function query(paths) {
     where: (f, op, v) => query(() => paths().filter((p) => {
       const have = store.get(p)[f];
       if (op === '<') return have < v;
+      if (op === '>=') return have >= v;
+      if (op === '<=') return have <= v;
       return op === 'array-contains' ? (have || []).includes(v) : have === v;
     })),
     orderBy: () => q, limit: () => q, select: () => q,

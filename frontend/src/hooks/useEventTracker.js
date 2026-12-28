@@ -36,6 +36,9 @@ const GUEST_EVENT_TYPES = new Set([
   'guest_wine_saved',
   'signin_prompt_shown',
   'binnys_click',
+  'wine_search',
+  'table_joined',
+  'content_shared',
 ]);
 const VISITOR_KEY = 'sipsync_visitor_id';
 
@@ -54,21 +57,56 @@ export function getVisitorId() {
   }
 }
 
+// Nothing is counted until someone touches, clicks, scrolls or types. Bots
+// open page after page without doing any of that, and once made up most of a
+// day's visitors. Events wait here until then; scrolling is read from the
+// finger or wheel because the app also scrolls by itself.
+const PRESENT_KEY = 'sipsync_person_here';
+const SIGNS_OF_LIFE = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
+const waiting = [];
+let personHere = false;
+try { personHere = sessionStorage.getItem(PRESENT_KEY) === '1'; } catch (e) { /* storage blocked */ }
+const onSignOfLife = () => {
+  personHere = true;
+  try { sessionStorage.setItem(PRESENT_KEY, '1'); } catch (e) { /* storage blocked */ }
+  SIGNS_OF_LIFE.forEach((type) => window.removeEventListener(type, onSignOfLife, true));
+  waiting.splice(0).forEach((send) => send());
+};
+if (!personHere) SIGNS_OF_LIFE.forEach((type) => window.addEventListener(type, onSignOfLife, { capture: true, passive: true }));
+
+// A device that has used the admin portal, or a team member's account, is ours
+// and is left out of the visitor numbers.
+const TEAM_KEY = 'sipsync_team_device';
+const isTeamDevice = () => {
+  if (localStorage.getItem('sipsyncAdminToken')) localStorage.setItem(TEAM_KEY, '1');
+  return localStorage.getItem(TEAM_KEY) === '1';
+};
+
 export function trackGuestEvent(eventType, extra = {}) {
-  if (!GUEST_EVENT_TYPES.has(eventType)) return;
+  if (!GUEST_EVENT_TYPES.has(eventType) || navigator.webdriver) return;
+  if (personHere) sendGuestEvent(eventType, extra);
+  else waiting.push(() => sendGuestEvent(eventType, extra));
+}
+
+function sendGuestEvent(eventType, extra) {
   const visitorId = getVisitorId();
-  if (!visitorId) return;
+  if (!visitorId || isTeamDevice()) return;
   fetch(`${API_URL}/analytics/guest-event`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // A signed-in visit carries the account's token so the team's own can be left out.
+    headers: eventType === 'visit' ? authHeaders() : { 'Content-Type': 'application/json' },
+    keepalive: true,
     body: JSON.stringify({
       visitorId,
       eventType,
       sessionId: getSessionId(),
       restaurantId: extra.restaurantId || null,
       context: extra.context || null,
+      shareType: extra.shareType || null,
       ...(eventType === 'visit' ? extra : {}),
     }),
+  }).then(async (res) => {
+    if (eventType === 'visit' && res.ok && (await res.json()).team) localStorage.setItem(TEAM_KEY, '1');
   }).catch(err => console.warn(`[analytics] failed to log guest ${eventType}:`, err));
 }
 

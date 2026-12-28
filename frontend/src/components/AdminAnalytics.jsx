@@ -158,6 +158,27 @@ export default function AdminAnalytics({ restaurantId, token }) {
     fetchDailyUniques();
   }, [fetchDailyUniques]);
 
+  // What broke on people's devices, last seen in the dates above.
+  const [crashes, setCrashes] = useState(null);
+  const [crashesError, setCrashesError] = useState('');
+
+  const fetchCrashes = useCallback(async () => {
+    setCrashesError('');
+    try {
+      const res = await fetch(`${API_URL}/analytics/crashes?from=${from}&to=${to}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load crashes');
+      setCrashes((await res.json()).crashes);
+    } catch {
+      setCrashesError('Could not load app crashes. Please try again.');
+    }
+  }, [token, from, to]);
+
+  useEffect(() => {
+    fetchCrashes();
+  }, [fetchCrashes]);
+
   if (!restaurantId) {
     return <div className="analytics-empty">Select a restaurant to view analytics.</div>;
   }
@@ -178,6 +199,40 @@ export default function AdminAnalytics({ restaurantId, token }) {
         </button>
       </div>
 
+      <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+        Your own use isn't counted: accounts marked as yours, and any device that has opened this
+        portal. Visitors count once they touch, scroll or type, which leaves out bots.
+      </p>
+
+      {/* ── APP CRASHES ── */}
+      <div className="analytics-section">
+        <div className="analytics-chart-wrap">
+          <h3 style={{ marginTop: 0 }}>App Crashes</h3>
+          {crashesError && <div className="admin-error-msg" style={{ marginBottom: 16 }}>{crashesError}</div>}
+          {crashes && (crashes.length === 0 ? (
+            <div className="analytics-empty">No crashes for these dates.</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="analytics-history-table">
+                <thead>
+                  <tr><th>Last seen</th><th>Times</th><th>What people saw</th><th>Screen</th><th>Device</th><th>Error</th></tr>
+                </thead>
+                <tbody>
+                  {crashes.map((c) => (
+                    <tr key={c.message}>
+                      <td>{new Date(c.lastAt).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'short', timeStyle: 'short' })}</td>
+                      <td>{c.count}</td>
+                      <td>{c.sawErrorPage ? 'The error page' : 'Something may not have worked'}</td>
+                      <td>{c.screen}</td><td>{c.browser}</td>
+                      <td title={c.stack} style={{ wordBreak: 'break-word' }}>{c.message}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* ── DAILY UNIQUE USERS ── */}
       <div className="analytics-section">
@@ -217,7 +272,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
           <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
             For the dates above, counted per device since December 23, 2026. To track an ad or post, add a
             label to its link: <code>sipsync.tech/?utm_source=instagram&amp;utm_campaign=restaurant-week</code>.
-            Links without a label often show as direct.
+            Links shared from inside the app show as &ldquo;shared&rdquo;. Other links without a label often show as direct.
           </p>
           {sourcesError && <div className="admin-error-msg" style={{ marginBottom: 16 }}>{sourcesError}</div>}
           {sources && (sources.length === 0 ? (
@@ -226,13 +281,13 @@ export default function AdminAnalytics({ restaurantId, token }) {
             <div style={{ overflowX: 'auto' }}>
               <table className="analytics-history-table">
                 <thead>
-                  <tr><th>Source</th><th>Campaign</th><th>Visitors</th><th>Visits</th><th>Saw matches</th><th>Saved a wine</th><th>New accounts</th></tr>
+                  <tr><th>Source</th><th>Campaign</th><th>Visitors</th><th>Visits</th><th>Searched</th><th>Saw matches</th><th>Saved a wine</th><th>New accounts</th></tr>
                 </thead>
                 <tbody>
                   {sources.map((s) => (
                     <tr key={`${s.source}|${s.campaign}`}>
                       <td>{s.source}</td><td>{s.campaign || '—'}</td><td>{s.visitors}</td><td>{s.visits}</td>
-                      <td>{s.sawMatches}</td><td>{s.saved}</td><td>{s.signedUp}</td>
+                      <td>{s.searched}</td><td>{s.sawMatches}</td><td>{s.saved}</td><td>{s.signedUp}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -419,6 +474,54 @@ export default function AdminAnalytics({ restaurantId, token }) {
                 </div>
               </div>
 
+              {/* What people did, guests included */}
+              <div className="analytics-section">
+                <div className="analytics-chart-wrap">
+                  <h3 style={{ marginTop: 0 }}>Searches, Shares, Tables and Binny's</h3>
+                  <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+                    For the dates above, guests and signed-in people together. Searches, table joins by guests,
+                    and restaurant and table shares are counted from December 28, 2026.
+                  </p>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table className="analytics-history-table">
+                      <thead><tr><th>Action</th><th>People</th><th>Times</th></tr></thead>
+                      <tbody>
+                        {engagement.actions.map((a) => (
+                          <tr key={a.action}><td>{a.action}</td><td>{a.people}</td><td>{a.times}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* Search words */}
+              <div className="analytics-section">
+                <div className="analytics-chart-wrap">
+                  <h3 style={{ marginTop: 0 }}>What People Search For</h3>
+                  <p style={{ marginTop: 0, color: '#666', fontSize: 13 }}>
+                    For the dates above. Searches are kept without a name or ID, so your own are included here.
+                  </p>
+                  {engagement.searches.top.length === 0 ? (
+                    <div className="analytics-empty">No searches for these dates.</div>
+                  ) : [
+                    { title: 'Most searched', list: engagement.searches.top },
+                    { title: 'Found nothing', list: engagement.searches.notFound },
+                  ].map(({ title, list }) => list.length > 0 && (
+                    <div key={title} style={{ overflowX: 'auto', marginBottom: 20 }}>
+                      <table className="analytics-history-table">
+                        <thead><tr><th>{title}</th><th>Times</th><th>Wines found</th></tr></thead>
+                        <tbody>
+                          {list.map((s) => (
+                            <tr key={s.term}><td>{s.term}</td><td>{s.times}</td><td>{s.results}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* Funnel */}
               <div className="analytics-section">
                 <div className="analytics-chart-wrap">
@@ -560,6 +663,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
                 <div className="analytics-section">
                   <div className="analytics-chart-wrap">
                     <h3 style={{ marginTop: 0 }}>Most Viewed Restaurants</h3>
+                    <p style={{ fontSize: 12, color: '#888', marginTop: 0 }}>Guests and signed-in people together.</p>
                     <ResponsiveContainer width="100%" height={Math.max(220, (engagement.topRestaurants?.length || 0) * 45)}>
                       <BarChart data={engagement.topRestaurants} layout="vertical"
                         margin={{ top: 0, right: 20, left: 10, bottom: 0 }}>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import '../styles/QuizResults.css';
 import { useEventTracker } from '../hooks/useEventTracker';
-import { shareContent } from '../utils/share';
+import { sharedLink, shareContent } from '../utils/share';
 import { getProfileById, currentProfileName } from '../utils/quizProfiles';
 import { rankProfiles, closestProfiles } from '../utils/adaptiveQuiz';
 
@@ -39,7 +39,7 @@ function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, o
     const outcome = await shareContent({
       title: 'SipSync',
       text: `My SipSync wine profile: ${profileName}${profileStyle ? ` (${profileStyle.toLowerCase()})` : ''}${split ? `, right alongside ${nameOf(split.id)}` : runnerUp?.closeSecond ? `, with ${nameOf(runnerUp.id)} close behind` : ''} — ${profileInfo.exampleWines} are my kind of wines. Find yours:`,
-      url: 'https://sipsync.tech/quiz',
+      url: sharedLink('https://sipsync.tech/quiz', 'quiz'),
     });
     if (outcome === 'shared' || outcome === 'copied') {
       trackEvent('content_shared', { shareType: 'quiz_result' });

@@ -5,7 +5,7 @@ import ServerCard from './ServerCard';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { QUIZ_PROFILES } from '../utils/quizProfiles';
 import { useBackCloses } from '../utils/backCloses';
-import { shareContent } from '../utils/share';
+import { restaurantLink, sharedLink, shareContent, wasShared } from '../utils/share';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { addGuestSave } from '../utils/guestStore';
 
@@ -711,12 +711,13 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   };
 
   const shareTable = async () => {
-    const url = `${window.location.origin}/table/${code}`;
+    const url = sharedLink(`${window.location.origin}/table/${code}`, 'table');
     const result = await shareContent({
       title: 'Join my table on SipSync',
       text: `Join my table at ${session?.restaurantName || restaurantName} on SipSync — code ${code}`,
       url,
     });
+    if (wasShared(result)) trackEvent('content_shared', { shareType: 'table', restaurantId: session?.restaurantId });
     setShareNote(result === 'copied' ? 'Link copied' : result === 'failed' ? 'Could not share the link' : '');
     if (result === 'copied' || result === 'failed') setTimeout(() => setShareNote(''), 3000);
   };
@@ -724,11 +725,12 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const sharePick = async () => {
     const pick = session?.pick;
     if (!pick) return;
-    await shareContent({
+    const result = await shareContent({
       title: 'Our table pick on SipSync',
       text: `We picked the ${pick.displayName} at ${session.restaurantName}${pick.price ? ` — $${pick.price} a bottle` : ''}.`,
-      url: `${window.location.origin}/restaurant/${session.restaurantId}`,
+      url: restaurantLink(session.restaurantId, 'table-pick'),
     });
+    if (wasShared(result)) trackEvent('content_shared', { shareType: 'table_pick', restaurantId: session.restaurantId });
   };
 
   const lanePool = () => {

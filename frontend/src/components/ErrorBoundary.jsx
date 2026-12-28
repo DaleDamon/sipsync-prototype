@@ -1,4 +1,5 @@
 import React from 'react';
+import { reportCrash } from '../utils/crashes';
 
 // Batch A: a single render exception anywhere in the tree used to
 // whitescreen the whole app with no way back. This boundary catches it
@@ -16,6 +17,7 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error('UI error boundary caught:', error, info);
+    reportCrash(error, 'screen');
   }
 
   handleReload = () => {
