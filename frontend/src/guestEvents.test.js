@@ -21,6 +21,19 @@ test('nothing is counted until someone touches the page, then it all is', async 
   expect(sent()).toHaveLength(3);
 });
 
+test('reloading before the first touch still counts one visit', async () => {
+  (await load()).logVisit();
+  const { logVisit } = await load(); // the page again, same tab
+  logVisit();
+  logVisit();
+  fireEvent.pointerDown(document.body);
+  expect(sent().length).toBeGreaterThan(0);
+  global.fetch.mockClear();
+  (await load()).logVisit();
+  fireEvent.pointerDown(document.body);
+  expect(sent()).toEqual([]);
+});
+
 test('a device that has opened the admin portal is never counted, even after signing out of it', async () => {
   localStorage.setItem('sipsyncAdminToken', 't');
   const { trackGuestEvent } = await load();

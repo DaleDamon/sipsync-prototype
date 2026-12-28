@@ -64,6 +64,7 @@ export function getVisitorId() {
 const PRESENT_KEY = 'sipsync_person_here';
 const SIGNS_OF_LIFE = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
 const waiting = [];
+let visitWaiting = false;
 let personHere = false;
 try { personHere = sessionStorage.getItem(PRESENT_KEY) === '1'; } catch (e) { /* storage blocked */ }
 const onSignOfLife = () => {
@@ -91,6 +92,10 @@ export function trackGuestEvent(eventType, extra = {}) {
 function sendGuestEvent(eventType, extra) {
   const visitorId = getVisitorId();
   if (!visitorId || isTeamDevice()) return;
+  if (eventType === 'visit') {
+    visitWaiting = false;
+    sessionStorage.setItem('sipsync_visit_logged', '1');
+  }
   fetch(`${API_URL}/analytics/guest-event`, {
     method: 'POST',
     // A signed-in visit carries the account's token so the team's own can be left out.
@@ -135,11 +140,12 @@ export function visitSource(search, referrer) {
 // Read when the page opens: the app rewrites the address soon after.
 const landing = { search: window.location.search, referrer: document.referrer };
 
-// One visit per browser tab, signed in or not.
+// One visit per browser tab, signed in or not. The tab is marked when the
+// visit is sent, so reloading before the first touch doesn't lose it.
 export function logVisit() {
   try {
-    if (sessionStorage.getItem('sipsync_visit_logged')) return;
-    sessionStorage.setItem('sipsync_visit_logged', '1');
+    if (visitWaiting || sessionStorage.getItem('sipsync_visit_logged')) return;
+    visitWaiting = true;
     trackGuestEvent('visit', {
       ...visitSource(landing.search, landing.referrer),
       signedIn: !!localStorage.getItem('sipsyncToken'),
