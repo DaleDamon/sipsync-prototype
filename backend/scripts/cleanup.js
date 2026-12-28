@@ -13,6 +13,8 @@ const at = (t) => (t?.toDate ? t.toDate() : t ? new Date(t) : null); const [last
   const botEvents = bots.flatMap(([, v]) => v); const botIds = new Set(bots.map(([id]) => id));
   console.log('BOT devices', bots.length, 'events', botEvents.length, 'restaurants', new Set(botEvents.map((e) => e.restaurantId).filter(Boolean)).size);
   const near = Object.entries(by).filter(([id, v]) => !botIds.has(id) && v.some((e) => day(e.d) === '2026-12-28')); console.log('other devices today, kept', near.length);
+  const botRest = new Set(botEvents.map((e) => e.restaurantId).filter(Boolean));
+  near.forEach(([id, v]) => { v.sort((a, b) => a.d - b.d); console.log('  ', chicago(v[0].d).day.slice(5), chicago(v[0].d).time, 'secs', Math.round((v[v.length - 1].d - v[0].d) / 1000), v.slice(0, 4).map((e) => e.eventType.slice(0, 12)).join('+'), 'n', v.length, 'linked', !!L[id], 'signedIn', v.some((e) => e.signedIn), 'restaurants not opened by the bot', new Set(v.map((e) => e.restaurantId).filter((r) => r && !botRest.has(r))).size); });
   const recent = E.filter((e) => at(e.timestamp) >= new Date('2026-11-28')); const n = {}; recent.forEach((e) => { n[e.userId] = (n[e.userId] || 0) + 1; }); const [topId, topN] = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
   const me = (await db.collection('users').get()).docs.filter((d) => d.id.endsWith(last4)); console.log('OWNER accounts found', me.length, '| is the busiest account', me[0]?.id === topId, topN + '/' + recent.length);
   if (me.length !== 1) throw new Error('owner not unique');
