@@ -1004,6 +1004,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
         <div>
           <h2 className="tm-title">{session.restaurantName || restaurantName}</h2>
           <p className="tm-code-display">Code <strong>{code}</strong></p>
+          <p className="tm-code-hint">Friends can enter this under “Join with a code” on Find Wines.</p>
         </div>
         <button type="button" className="tm-secondary" onClick={shareTable}>
           Share link

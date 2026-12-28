@@ -104,3 +104,9 @@ test('ending the table asks first', async () => {
   fireEvent.click(screen.getByText('Yes, end it'));
   expect(await screen.findByText("Table's over")).toBeTruthy();
 });
+
+test('the code on the table screen says where friends enter it', async () => {
+  await atTable();
+  expect(screen.getByText('ABC123')).toBeTruthy();
+  expect(screen.getByText(/Join with a code/)).toBeTruthy();
+});

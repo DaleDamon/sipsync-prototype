@@ -113,3 +113,16 @@ test('Orange is always offered, and a list without one says so', async () => {
   fireEvent.click(screen.getByText('Orange'));
   expect(await screen.findByText("This restaurant's list has no orange wine. Try another type.")).toBeTruthy();
 });
+
+test('a friend holding only a table code can enter it before picking a restaurant', async () => {
+  const base = global.fetch;
+  global.fetch = vi.fn(async (url, options) => (url.endsWith('/restaurants')
+    ? { ok: true, status: 200, json: async () => ({ restaurants: [{ restaurantId: 'r1', name: 'Aba' }, { restaurantId: 'r2', name: 'Boka' }] }) }
+    : base(url, options)));
+  render(<PairingDiscovery user={null} onStartQuiz={() => {}} />);
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  const join = await screen.findByText('Join with a code');
+  expect(screen.queryByText(/Ordering for the table/)).toBeNull();
+  fireEvent.click(join);
+  expect(await screen.findByLabelText('Table code')).toBeTruthy();
+});

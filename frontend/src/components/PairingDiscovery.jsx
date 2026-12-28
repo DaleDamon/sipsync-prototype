@@ -1835,9 +1835,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           </div>
         )}
 
-        {/* Phase 2 Table Mode: one bottle for the whole table */}
-        {selectedRestaurant && (
+        {/* Phase 2 Table Mode: one bottle for the whole table.
+            Joining needs no restaurant picked: the code finds the table. */}
         <div className="table-entry-row">
+          {selectedRestaurant && (
           <button
             type="button"
             className="table-entry-btn"
@@ -1852,6 +1853,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           >
             🍷 Ordering for the table?
           </button>
+          )}
           <button
             type="button"
             className="table-join-link"
@@ -1860,7 +1862,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
             Join with a code
           </button>
         </div>
-        )}
 
         <div className={`step-badge-divider${!selectedRestaurant ? ' step-badge-dimmed' : ''}`}><span>STEP 2</span></div>
         <div className={!selectedRestaurant ? 'step-locked' : ''}>
