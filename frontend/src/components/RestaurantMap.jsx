@@ -7,6 +7,7 @@ import '../styles/RestaurantMap.css';
 import { API_URL } from '../config';
 import { formatListDate, isStaleList } from '../utils/freshness';
 import { OFFLINE } from '../utils/messages';
+import { RESTAURANT_COUNT } from '../utils/restaurantCount';
 import { hoodOf, hoodDisplayName, hoodLabel, hoodShapes, spreadApart } from '../utils/neighborhoods';
 import { getCurrentPosition, haversineMiles, formatDistance, formatWalkTime, restaurantCoords } from '../utils/geo';
 
@@ -473,7 +474,7 @@ function RestaurantMap({ onRestaurantSelect }) {
 
           {(searching || selectedHoods.length === 0) && (
             <div className="map-search-count">
-              Showing {visibleRestaurants.length} of {restaurantsWithCoords.length}{searching && selectedHoods.length > 0 ? '' : ' restaurants'}
+              Showing {searching ? visibleRestaurants.length : RESTAURANT_COUNT} {searching && visibleRestaurants.length === 1 ? 'restaurant' : 'restaurants'}
               {searching && selectedHoods.length > 0 && ' · all neighborhoods'}
             </div>
           )}
@@ -551,7 +552,7 @@ function RestaurantMap({ onRestaurantSelect }) {
           </div>
 
           <div className="restaurants-list-sidebar">
-            <h3>Restaurants ({visibleRestaurants.length})</h3>
+            <h3>Restaurants ({searching || selectedHoods.length > 0 ? visibleRestaurants.length : RESTAURANT_COUNT})</h3>
             <div className="restaurants-list">
               {listRestaurants.map((restaurant) => (
                 <a

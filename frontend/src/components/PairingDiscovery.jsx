@@ -11,6 +11,7 @@ import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
 import { wineNameParts } from '../utils/wineDisplay';
 import { OFFLINE } from '../utils/messages';
+import { RESTAURANT_COUNT } from '../utils/restaurantCount';
 import { restaurantLink, shareContent, wasShared } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
@@ -1545,7 +1546,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     <div className="discovery-container">
       <h2>Find Your Perfect Wine</h2>
       <p className="discovery-intro">
-        Real wine lists from {restaurants.length > 1 ? `${restaurants.length} ` : ''}Chicago restaurants, prices included.
+        Real wine lists from {RESTAURANT_COUNT} Chicago restaurants, prices included.
       </p>
 
       {/* Phase 2 Table Mode: the way back to a table this device is

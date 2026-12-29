@@ -162,5 +162,5 @@ test('a missing restaurant is not a view, and one visit is recorded', async () =
 
 test('the page says what SipSync is', async () => {
   openAt('/find');
-  expect(await screen.findByText(/Real wine lists from 2 Chicago restaurants, prices included/)).toBeTruthy();
+  expect(await screen.findByText(/Real wine lists from 100\+ Chicago restaurants, prices included/)).toBeTruthy();
 });
