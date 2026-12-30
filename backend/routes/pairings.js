@@ -1,5 +1,12 @@
 const express = require('express');
 const router = express.Router();
+
+// The price a tie is settled by: the usual one, or the glass price for a wine
+// sold only by the glass. A wine with no price goes last.
+const menuPrice = (prefs, wine) => {
+  const price = effectivePrice(prefs, wine);
+  return Number.isFinite(price) ? price : (wine.glassPrice > 0 ? wine.glassPrice : Number.MAX_SAFE_INTEGER);
+};
 const { db } = require('../firebase');
 const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
 const { getWineCache } = require('../utils/wineCache');
@@ -58,7 +65,7 @@ router.post('/find', async (req, res) => {
       // 2026-12-02), then name, so ordering is fully deterministic.
       .sort((a, b) =>
         (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100)) ||
-        (effectivePrice(userPreferences, a) - effectivePrice(userPreferences, b)) ||
+        (menuPrice(userPreferences, a) - menuPrice(userPreferences, b)) ||
         getWineDisplayName(a).localeCompare(getWineDisplayName(b))
       );
 
