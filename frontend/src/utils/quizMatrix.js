@@ -21,7 +21,7 @@ export const QUIZ_PROFILES = [
       "acidity": 60,
       "tannins": 30,
       "body": 45,
-      "sweetness": 30,
+      "sweetness": 15,
       "intensity": 60
     }
   },

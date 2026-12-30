@@ -13,7 +13,7 @@
 // enthusiast', which matched nothing and silently did nothing.
 export const QUIZ_PROFILES = [
   { id: 'full-bodied-red-enthusiast',      name: 'Tannin Titan', style: 'Full-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'high',   bodyWeight: 'full',   flavorNotes: ['oak', 'cherry'],          sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'medium-bodied-red-aficionado',    name: 'Mellow Merlot', style: 'Medium-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['cherry', 'berry', 'vanilla'], sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
+  { id: 'medium-bodied-red-aficionado',    name: 'Mellow Merlot', style: 'Medium-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['cherry', 'berry', 'vanilla'], sweetness: 'dry', priceRange: { min: 0, max: 1000 } } },
   { id: 'spiced-red-connoisseur',          name: 'Spice and Sizzle', style: 'Spiced red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'medium', bodyWeight: 'full',   flavorNotes: ['spice', 'cherry'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
   { id: 'light-bodied-red-devotee',        name: 'Beaujolais Breeze', style: 'Light-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['berry', 'earthy'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
   { id: 'crisp-acidic-white-enthusiast',    name: 'Zest Blanc', style: 'Crisp & acidic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
@@ -42,3 +42,15 @@ export const currentProfileName = (name) => (name && LEGACY_PROFILE_NAMES[name])
 
 export const getProfileById = (id) => QUIZ_PROFILES.find(p => p.id === id) || null;
 export const getProfileByName = (name) => QUIZ_PROFILES.find(p => p.name === currentProfileName(name)) || null;
+
+// Mellow Merlot asked for "a touch sweet" until 2026-12-30, which hardly any
+// restaurant red is. Accounts and guest results saved before then get the
+// corrected value; settings someone has changed themselves are left alone.
+export function currentPreferences(profileName, prefs) {
+  const merlot = getProfileByName(profileName);
+  if (!prefs || merlot?.id !== 'medium-bodied-red-aficionado' || prefs.sweetness !== 'medium') return prefs;
+  const was = merlot.preferences;
+  const untouched = ['wineType', 'acidity', 'tannins', 'bodyWeight'].every((k) => prefs[k] === was[k])
+    && [...(prefs.flavorNotes || [])].sort().join() === [...was.flavorNotes].sort().join();
+  return untouched ? { ...prefs, sweetness: 'dry' } : prefs;
+}

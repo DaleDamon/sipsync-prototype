@@ -53,10 +53,11 @@ router.post('/find', async (req, res) => {
         return true; // If no type specified, include all wines
       })
       .filter((wine) => wine.matchScore >= 0.6) // Only show wines with 60%+ match
-      // Best score first; ties go to the lowest effective price (Dale's
-      // rule, 2026-12-02), then name, so ordering is fully deterministic.
+      // Best match % first, as shown on the card (82.7 and 83.3 are both
+      // "83%"); ties go to the lowest effective price (Dale's rule,
+      // 2026-12-02), then name, so ordering is fully deterministic.
       .sort((a, b) =>
-        (b.matchScore - a.matchScore) ||
+        (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100)) ||
         (effectivePrice(userPreferences, a) - effectivePrice(userPreferences, b)) ||
         getWineDisplayName(a).localeCompare(getWineDisplayName(b))
       );
@@ -161,7 +162,7 @@ router.get('/restaurant/:restaurantId/wine/:wineId', async (req, res) => {
 router.post('/save-pairing', userAuth, async (req, res) => {
   try {
     const { userId, restaurantId, wineId, foodItemId, matchScore, wineName, restaurantName,
-            wineType, acidity, tannins, bodyWeight, sweetnessLevel, price, region } = req.body;
+            wineType, acidity, tannins, bodyWeight, sweetnessLevel, price, glassPrice, region } = req.body;
 
     if (!userId || !restaurantId || !wineId) {
       return res.status(400).json({ error: 'userId, restaurantId, and wineId are required' });
@@ -207,6 +208,7 @@ router.post('/save-pairing', userAuth, async (req, res) => {
         bodyWeight: bodyWeight || '',
         sweetnessLevel: sweetnessLevel || '',
         price: price || 0,
+        glassPrice: Number(glassPrice) || 0,
         region: region || '',
         saved_at: new Date(),
         notes: '',

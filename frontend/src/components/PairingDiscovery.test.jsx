@@ -43,7 +43,7 @@ test('no score, and no claim about taste, until the visitor gives one', async ()
   expect(within(c).queryByText('Your taste')).toBeNull();
   expect(within(c).queryByLabelText(/matches your taste/)).toBeNull();
   expect(within(c).getByLabelText('Acidity: in the middle')).toBeTruthy();
-  fireEvent.click(screen.getByText('Take the quiz'));
+  fireEvent.click(screen.getAllByText('Take the quiz')[0]);
   expect(onStartQuiz).toHaveBeenCalled();
 });
 
@@ -111,7 +111,7 @@ test('Orange is always offered, and a list without one says so', async () => {
   await card();
   global.fetch.mockImplementation(async (url) => ({ ok: true, status: 200, json: async () => (url.includes('/pairings/find') ? { matches: [], moreMatches: [], typeOnList: false } : respond(url)) }));
   fireEvent.click(screen.getByText('Orange'));
-  expect(await screen.findByText("This restaurant's list has no orange wine. Try another type.")).toBeTruthy();
+  expect(await screen.findByText('No orange wines on this list')).toBeTruthy();
 });
 
 test('a friend holding only a table code can enter it before picking a restaurant', async () => {
@@ -125,4 +125,68 @@ test('a friend holding only a table code can enter it before picking a restauran
   expect(screen.queryByText(/Ordering for the table/)).toBeNull();
   fireEvent.click(join);
   expect(await screen.findByLabelText('Table code')).toBeTruthy();
+});
+
+test('the tips follow what the visitor does, with nothing to click through', async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  open({ preSelectedRestaurant: null });
+  // One restaurant on the list opens by itself, so the first tip gives way.
+  expect(await screen.findByText(/tell us what you like/)).toBeTruthy();
+  await card();
+  fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '3' } });
+  expect(await screen.findByText(/Your matches are ready/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  fireEvent.click(screen.getByText('See my matches'));
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(localStorage.getItem('sipsync_tour_seen')).toBe('1');
+});
+
+test('only the first save explains itself; the next is a short note', async () => {
+  open();
+  const c = await card();
+  fireEvent.click(within(c).getByLabelText('Save this wine'));
+  fireEvent.click(await screen.findByText('Not now'));
+  fireEvent.click(within(c).getByLabelText('Saved'));
+  expect(screen.queryByText('Link my number')).toBeNull();
+  expect(screen.getByText(/Already saved on this phone/)).toBeTruthy();
+});
+
+test('search uses the same card, and a wine saved earlier keeps its heart', async () => {
+  open({ user: { userId: 'u1' }, accountSavedIds: new Set(['x']) });
+  fireEvent.click(screen.getByText('Search Wines'));
+  fireEvent.change(screen.getByPlaceholderText('Search all restaurants...'), { target: { value: 'caymus' } });
+  await screen.findAllByText(/Boka: \$120/);
+  const [aba, boka] = screen.getAllByRole('article');
+  expect(within(aba).getByLabelText('Saved')).toBeTruthy();
+  expect(within(boka).getByLabelText('Save this wine')).toBeTruthy();
+  expect(within(aba).getByText('Acidity')).toBeTruthy();
+});
+
+test('the picker shows and finds neighborhoods', async () => {
+  const base = global.fetch;
+  global.fetch = vi.fn(async (url, o) => (url.endsWith('/restaurants')
+    ? { ok: true, status: 200, json: async () => ({ restaurants: [
+      { restaurantId: 'r1', name: 'Aba', city: 'Chicago', neighborhood: 'Fulton Market' },
+      { restaurantId: 'r2', name: 'LÝRA', city: 'Chicago', neighborhood: 'Gold Coast' }] }) } : base(url, o)));
+  open({ preSelectedRestaurant: null });
+  fireEvent.click(await screen.findByRole('button', { name: /Choose a restaurant/ }));
+  await screen.findByText('Gold Coast');
+  const box = screen.getByPlaceholderText('Restaurant or neighborhood');
+  fireEvent.change(box, { target: { value: 'fulton' } });
+  expect(within(screen.getByRole('listbox')).getAllByRole('option').map((x) => x.textContent)).toEqual(['AbaWest Loop / Fulton Market']);
+  fireEvent.change(box, { target: { value: 'lyra' } });
+  expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1);
+});
+
+test('stepping out of a table offers the way back at once', async () => {
+  const seat = { code: 'ABC123', participantId: 'p', secret: 's', userId: null };
+  const base = global.fetch;
+  global.fetch = vi.fn(async (url, o) => (url.includes('/tables/ABC123')
+    ? { ok: true, status: 200, json: async () => ({ code: 'ABC123', restaurantId: 'r1', restaurantName: 'Aba', status: 'open', participants: [{ participantId: 'p', displayName: 'Ana', excludedTypes: [] }], lanes: null }) } : base(url, o)));
+  open({ tableJoinCode: 'ABC123' });
+  localStorage.setItem('sipsync_table', JSON.stringify(seat));
+  fireEvent.click((await screen.findAllByText('← Back to Find Wines'))[0]);
+  fireEvent.click(await screen.findByText('Rejoin'));
+  expect(await screen.findByText(/Leave table|Leave the table/i)).toBeTruthy();
 });

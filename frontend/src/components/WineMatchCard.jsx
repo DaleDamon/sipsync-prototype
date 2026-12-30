@@ -2,13 +2,15 @@ import React from 'react';
 import '../styles/WineMatchCard.css';
 import MatchRing from './MatchRing';
 import TasteRanges from './TasteRanges';
-import { wineNameParts, wineMeta, priceParts } from '../utils/wineDisplay';
+import { wineNameParts, wineMeta, priceParts, wineTypeLabel } from '../utils/wineDisplay';
+import { bottleSize } from '../utils/wineIdentity';
 import { binnysUrlForWine } from '../utils/binnys';
 
 // A Find Wines result: who made it and what it is, the price, the colour-
 // coded match %, the four taste ranges against the user's taste, and the
 // flavour notes (the user's own in green). One main action, Show the
-// server; Save is the heart and Report an issue is the flag.
+// server; Save is the heart and Report an issue is the flag. Search uses the
+// same card, adding the type, its vintages and where else it's sold (extra).
 function WineMatchCard({
   wine,
   preferences,
@@ -21,9 +23,14 @@ function WineMatchCard({
   onToggleFlag,
   flagForm,
   followUp,
+  showType,
+  hidePrice,
+  extra,
 }) {
   const { producer, name, grapes } = wineNameParts(wine);
-  const meta = wineMeta(wine);
+  const meta = [showType && wineTypeLabel(wine.type)?.label, wineMeta(wine)].filter(Boolean).join(' · ');
+  const size = bottleSize(wine);
+  const unit = (u) => (u === 'bottle' && size ? `${size} bottle` : u);
   const price = priceParts(wine, !!preferences?.btgOnly);
   const binnysUrl = binnysUrlForWine(wine);
   const yourFlavors = new Set((preferences?.flavorNotes || []).map((f) => String(f).toLowerCase()));
@@ -45,17 +52,19 @@ function WineMatchCard({
         {typeof wine.matchScore === 'number' && <MatchRing score={wine.matchScore} />}
       </div>
 
-      {price && (
+      {price && !hidePrice && (
         <p className="match-card-price">
-          <b>${price.main}</b> <span>{price.unit}</span>
+          <b>${price.main}</b> <span>{unit(price.unit)}</span>
           {price.alt && (
             <>
               <span className="match-card-price-sep"> · </span>
-              <b>${price.alt.price}</b> <span>{price.alt.unit}</span>
+              <b>${price.alt.price}</b> <span>{unit(price.alt.unit)}</span>
             </>
           )}
         </p>
       )}
+
+      {extra}
 
       <TasteRanges wine={wine} preferences={preferences} />
 

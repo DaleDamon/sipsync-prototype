@@ -9,13 +9,14 @@ import { getGuestSaves, addGuestSave, getGuestQuiz } from '../utils/guestStore';
 import ServerCard from './ServerCard';
 import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
-import { wineNameParts } from '../utils/wineDisplay';
+import { tasteWord } from '../utils/wineDisplay';
+import { hoodOf, hoodLabel } from '../utils/neighborhoods';
 import { OFFLINE } from '../utils/messages';
 import { RESTAURANT_COUNT } from '../utils/restaurantCount';
 import { restaurantLink, shareContent, wasShared } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
-import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName } from '../utils/quizProfiles';
+import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName, currentPreferences } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } from '../utils/geo';
 
@@ -25,7 +26,7 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // kept / current: refs App uses to hand a guest's settings and search back
 // after the sign-in screen.
 // onRestaurantChange(id | null): App keeps the address on the open restaurant.
-function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled, kept, current }) {
+function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled, kept, current, accountSavedIds, onWineSaved }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(preSelectedRestaurant || null);
   const [restaurantNotFound, setRestaurantNotFound] = useState(false);
@@ -79,7 +80,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   // this component unmounts on top-level nav switches, so the table
   // cannot live only in here.
   const [tableState, setTableState] = useState(null); // { kind, code?, creds? }
-  const [tableBanner, setTableBanner] = useState(null); // { creds, restaurantName }
+  const [tableBanner, setTableBanner] = useState(null); // { creds, restaurantId, restaurantName }: the open table they're at
+  const [bannerHidden, setBannerHidden] = useState(false); // "Not now"
   const tableBannerCheckedRef = useRef(false);
   // Phase 1 item 4: one-time Add to Home Screen tip after the first save.
   const [showInstallTip, setShowInstallTip] = useState(false);
@@ -129,15 +131,18 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const [savedWineIds, setSavedWineIds] = useState(new Set());
   // After the Server Card closes, its result card asks "Did you get it?"
   const [servedWine, setServedWine] = useState(null); // { wineId, wineName }
-  // Phase 1 item 1: one-time three-step tour for first-time users.
+  // One-time guidance for first-time users: one line at a time, see guideStep.
   const [prefsLoaded, setPrefsLoaded] = useState(false);
-  const [tourStep, setTourStep] = useState(0);
-  const [tourDismissed, setTourDismissed] = useState(() => !!localStorage.getItem('sipsync_tour_seen'));
+  const [guideOver, setGuideOver] = useState(() => !!localStorage.getItem('sipsync_tour_seen'));
+  const resultsRef = useRef(null);
+  const [emptyNote, setEmptyNote] = useState(null); // why there are no results: { title, hint }
+  const [saveNote, setSaveNote] = useState(null); // the short note after a save: { text, guest }
   const [loadingTimestamp, setLoadingTimestamp] = useState(false);
 
   const debounceTimer = useRef(null);
   const lastFilterFiredRef = useRef(null);
   const searchDebounceTimer = useRef(null);
+  const isSaved = (wineId) => savedWineIds.has(wineId) || !!accountSavedIds?.has(wineId);
   const searchAbortController = useRef(null);
   const { trackEvent } = useEventTracker(user?.userId);
 
@@ -212,59 +217,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       year: 'numeric'
     });
   };
-
-  // Helper to render a small dot indicating if a wine attribute matches the user's preference
-  const getMatchDot = (wineVal, prefVal) => {
-    const isMatch = wineVal === prefVal;
-    // Batch C accessibility: the shape carries the meaning too (filled vs
-    // hollow ring), not color alone, and the label names it for screen
-    // readers and hover.
-    return (
-      <span
-        className={`attr-dot ${isMatch ? 'attr-dot--match' : 'attr-dot--no-match'}`}
-        role="img"
-        aria-label={isMatch ? 'Matches your preference' : 'Differs from your preference'}
-        title={isMatch ? 'Matches your preference' : 'Differs from your preference'}
-      />
-    );
-  };
-
-  // Phase 1 item 1: everyday two-ended scales. Stored values and the
-  // matching math are unchanged — this layer only changes how a wine's
-  // acidity / tannins / body / sweetness are described. Endpoint words
-  // match the help pop-ups (Soft, Smooth, Light, Dry ...).
-  const TASTE_SCALES = [
-    { key: 'acidity', wineKey: 'acidity', lowWord: 'Soft', highWord: 'Zesty',
-      words: { low: 'soft', medium: 'balanced', high: 'zesty' } },
-    { key: 'tannins', wineKey: 'tannins', lowWord: 'Smooth', highWord: 'Grippy',
-      words: { low: 'smooth', medium: 'balanced', high: 'grippy' } },
-    { key: 'bodyWeight', wineKey: 'bodyWeight', lowWord: 'Light', highWord: 'Full',
-      words: { light: 'light-bodied', medium: 'medium-bodied', full: 'full-bodied' } },
-    { key: 'sweetness', wineKey: 'sweetnessLevel', lowWord: 'Dry', highWord: 'Sweet',
-      words: { dry: 'dry', medium: 'lightly sweet', sweet: 'sweet' } },
-  ];
-  const SCALE_POSITIONS = { low: 0, light: 0, dry: 0, medium: 1, high: 2, full: 2, sweet: 2 };
-
-  const renderTasteScales = (wine) => (
-    <div className="taste-scales">
-      {TASTE_SCALES.map((scale) => {
-        const wineVal = wine[scale.wineKey];
-        const pos = SCALE_POSITIONS[wineVal];
-        return (
-          <div key={scale.key} className="taste-scale-row">
-            {hasTaste && getMatchDot(wineVal, preferences[scale.key])}
-            <span className="taste-scale-end">{scale.lowWord}</span>
-            <span className="taste-scale-track">
-              {pos !== undefined && (
-                <span className="taste-scale-dot" style={{ left: `${pos * 50}%` }} />
-              )}
-            </span>
-            <span className="taste-scale-end taste-scale-end--right">{scale.highWord}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
 
   // Phase 1 item 4: capture Chrome/Android's install prompt when the
   // browser offers it, and never show the tip once the app is installed.
@@ -364,6 +316,41 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tableJoinCode]);
 
+  // The seat kept on this device. Returns false when there is none to use.
+  // The stored seat belongs to the account that earned it: on a shared phone
+  // someone else can be signed in now, and theirs is left for its owner.
+  const checkStoredSeat = () => {
+    let stored = null;
+    try { stored = JSON.parse(localStorage.getItem('sipsync_table') || 'null'); } catch (e) { /* ignore */ }
+    if (!stored?.code || !stored.participantId || !stored.secret
+        || (stored.userId || null) !== (user?.userId || null)) return false;
+    fetch(`${API_URL}/tables/${stored.code}`, {
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
+        'X-Table-Participant': stored.participantId,
+        'X-Table-Secret': stored.secret,
+      },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.status === 'open') {
+          setTableBanner({ creds: stored, restaurantId: data.restaurantId, restaurantName: data.restaurantName || '' });
+        } else {
+          localStorage.removeItem('sipsync_table');
+          setTableBanner(null);
+        }
+      })
+      .catch(() => { /* leave the stored table alone on a network error */ });
+    return true;
+  };
+
+  // Stepping out of the table screen: the way back in shows right away.
+  const leaveTableScreen = () => {
+    setTableState(null);
+    setBannerHidden(false);
+    if (!checkStoredSeat()) setTableBanner(null);
+  };
+
   // Phase 2 Table Mode: if this account is seated at a table that is
   // still open, offer the way back in. The stored credentials on this
   // device are the fast path; the server is the source of truth — a
@@ -373,33 +360,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   useEffect(() => {
     if (tableBannerCheckedRef.current) return;
     tableBannerCheckedRef.current = true;
-    let stored = null;
-    try { stored = JSON.parse(localStorage.getItem('sipsync_table') || 'null'); } catch (e) { /* ignore */ }
-    // The stored seat belongs to the account that earned it. Table
-    // credentials live on the device, so on a shared phone another
-    // account can be signed in now — the banner must not offer (or
-    // act on) someone else's seat. Foreign creds are left in place
-    // for their owner; they are simply not this account's to use.
-    if (stored && stored.code && stored.participantId && stored.secret
-        && (stored.userId || null) === (user?.userId || null)) {
-      fetch(`${API_URL}/tables/${stored.code}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}`,
-          'X-Table-Participant': stored.participantId,
-          'X-Table-Secret': stored.secret,
-        },
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data && data.status === 'open') {
-            setTableBanner({ creds: stored, restaurantName: data.restaurantName || '' });
-          } else {
-            localStorage.removeItem('sipsync_table');
-          }
-        })
-        .catch(() => { /* leave the stored table alone on a network error */ });
-      return;
-    }
+    if (checkStoredSeat()) return;
     // No usable seat stored on this device — ask the server whether
     // this account is at an open table, and recover its credentials.
     if (!user?.userId) return;
@@ -425,7 +386,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               userId: user.userId,
             };
             try { localStorage.setItem('sipsync_table', JSON.stringify(creds)); } catch (e) { /* ignore */ }
-            setTableBanner({ creds, restaurantName: mine.table.restaurantName || '' });
+            setTableBanner({ creds, restaurantId: mine.table.restaurantId, restaurantName: mine.table.restaurantName || '' });
           });
       })
       .catch(() => { /* no banner on a network error */ });
@@ -558,7 +519,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       const guestQuiz = getGuestQuiz();
       const budget = loadBudget();
       if (guestQuiz && guestQuiz.result && guestQuiz.result.preferences) {
-        const quizPrefs = { ...defaultPreferences, ...guestQuiz.result.preferences };
+        const quizPrefs = { ...defaultPreferences, ...currentPreferences(guestQuiz.result.profile, guestQuiz.result.preferences) };
         setQuizProfile(currentProfileName(guestQuiz.result.profile) || null);
         setActiveProfileName(currentProfileName(guestQuiz.result.profile) || null);
         showLoaded(budget ? { ...quizPrefs, priceRange: budget } : quizPrefs, true);
@@ -601,7 +562,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
       // Load most recent saved preferences (manual adjustments from user)
       if (data.savedPreferences && data.savedPreferences.length > 0) {
-        const savedPrefs = data.savedPreferences[0];
+        const savedPrefs = currentPreferences(data.quizProfile, data.savedPreferences[0]);
         const budget = loadBudget();
         showLoaded(budget ? { ...savedPrefs, priceRange: budget } : savedPrefs, true);
       } else {
@@ -1001,6 +962,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
     setLoading(true);
     setError('');
+    setEmptyNote(null);
 
     console.log('[PAIRING] Searching with preferences:', preferences);
     try {
@@ -1039,9 +1001,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         setMoreShown(0);
         if (data.matches.length === 0) {
           const type = preferences.wineType;
-          setError(type !== 'any' && data.typeOnList === false
-            ? `This restaurant's list has no ${type} wine. Try another type.`
-            : 'No wines match your current preferences. Try loosening your filters — expand your price range, remove a flavor note, or adjust a slider.');
+          setEmptyNote(type !== 'any' && data.typeOnList === false
+            ? { title: `No ${type} wines on this list`, hint: 'Pick another wine type to see what they pour.' }
+            : { title: 'No wines on this list fit these choices', hint: 'Try a wider price range, fewer flavors, or a different slider setting.' });
         } else {
           trackEvent('pairing_result_viewed', { restaurantId: selectedRestaurant });
         }
@@ -1054,6 +1016,24 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       setLoading(false);
     }
   }, [selectedRestaurant, preferences, hasTaste, trackEvent, user?.userId]);
+
+  // The first save explains where wines go; after that a short note is enough.
+  const saveNoteTimer = useRef(null);
+  useEffect(() => () => clearTimeout(saveNoteTimer.current), []);
+  const confirmSave = (saved) => {
+    const key = saved.guest ? 'sipsync_save_explained_guest' : 'sipsync_save_explained';
+    if (!localStorage.getItem(key)) {
+      try { localStorage.setItem(key, '1'); } catch (e) { /* storage blocked: explain again next time */ }
+      setConfirmationModal(saved);
+      return;
+    }
+    clearTimeout(saveNoteTimer.current);
+    setSaveNote({
+      guest: !!saved.guest,
+      text: `${saved.alreadySaved ? 'Already saved' : 'Saved'} ${saved.guest ? 'on this phone' : 'in your Profile'}`,
+    });
+    saveNoteTimer.current = setTimeout(() => setSaveNote(null), 4000);
+  };
 
   const savePairing = async (wine, restaurantIdOverride = null, restaurantNameOverride = null) => {
     const effectiveRestaurantId = restaurantIdOverride || selectedRestaurant;
@@ -1074,11 +1054,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         bodyWeight: wine.bodyWeight || '',
         sweetnessLevel: wine.sweetnessLevel || '',
         price: wine.price || 0,
+        glassPrice: wine.glassPrice || 0,
         region: wine.region || '',
       });
       if (!alreadySaved) trackEvent('guest_wine_saved', { restaurantId: effectiveRestaurantId });
       setSavedWineIds(prev => new Set([...prev, wine.wineId]));
-      setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved, guest: true, guestCount: getGuestSaves().length });
+      confirmSave({ wineName: getWineDisplayName(wine), alreadySaved, guest: true, guestCount: getGuestSaves().length });
       return;
     }
 
@@ -1106,6 +1087,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           bodyWeight: wine.bodyWeight || '',
           sweetnessLevel: wine.sweetnessLevel || '',
           price: wine.price || 0,
+          glassPrice: wine.glassPrice || 0,
           region: wine.region || ''
         }),
       });
@@ -1129,8 +1111,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           localStorage.setItem('sipsync_has_saved_wine', '1');
         }
         setSavedWineIds(prev => new Set([...prev, wine.wineId]));
-        setConfirmationModal({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
-        setTimeout(() => setConfirmationModal(null), 4000);
+        if (!data.alreadySaved && onWineSaved) {
+          onWineSaved({
+            historyId: data.pairingHistoryId, wineId: wine.wineId, wineName: getWineDisplayName(wine),
+            saved_at: new Date().toISOString(), rating: '',
+          });
+        }
+        confirmSave({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
       } else {
         setError("Couldn't save that wine. Please try again.");
       }
@@ -1182,27 +1169,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       restaurantName: restaurantName || '',
       backupPool,
     });
-  };
-
-  const renderFlagUI = (wine, restaurantId, restaurantName) => {
-    const isOpen = flaggingWineId === wine.wineId;
-    const alreadyFlagged = flaggedWineIds.has(wine.wineId);
-
-    if (alreadyFlagged) {
-      return <span className="flagged-label">✓ Reported</span>;
-    }
-
-    return (
-      <>
-        <button
-          className="flag-btn"
-          onClick={() => toggleFlag(wine)}
-        >
-          ⚑ Report issue
-        </button>
-        {isOpen && renderFlagForm(wine, restaurantId, restaurantName)}
-      </>
-    );
   };
 
   // The Report an issue form, shared by search cards and match cards.
@@ -1358,32 +1324,21 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 const wine = vintages.find(v => v.wineId === shownVintage[first.wineId]) || first;
                 const compare = priceComparison(wine, searchOffers.get(wine.wineKey) || []);
                 return (
-                <div
+                <WineMatchCard
                   key={first.wineId}
-                  className={`wine-card search-result ${compare.restaurants > 1 ? 'has-duplicate' : ''}`}
-                >
-                  <div className="wine-header">
-                    {(() => {
-                      const parts = wineNameParts(wine);
-                      return (
-                        <div className="wine-header-name">
-                          <h4>
-                            {wine.year && `${wine.year} `}{parts.producer}
-                            {parts.name && <span className="wine-header-wine"> {parts.name}</span>}
-                            {wine.flagCount >= 3 && <span className="flag-indicator" title="Multiple users reported an issue with this wine"> ⚑</span>}
-                          </h4>
-                          {parts.grapes && <p className="wine-header-grapes">{parts.grapes}</p>}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                  {wine.region && (
-                    <p className="wine-region">
-                      <span className="region-icon">📍</span>
-                      {wine.region}
-                    </p>
-                  )}
-                  <p className="wine-type">{wine.type}</p>
+                  wine={wine}
+                  preferences={{ ...tasteForCards, btgOnly: searchBtgOnly }}
+                  showType
+                  hidePrice={vintages.length > 1}
+                  saved={isSaved(wine.wineId)}
+                  onSave={() => savePairing(wine, restaurant.restaurantId, restaurant.restaurantName)}
+                  onShowServer={() => openServerCard(wine, restaurant.restaurantName)}
+                  onBinnysClick={() => trackEvent('binnys_click', { restaurantId: restaurant.restaurantId, wineName: getWineDisplayName(wine) })}
+                  flagged={flaggedWineIds.has(wine.wineId)}
+                  flagOpen={flaggingWineId === wine.wineId}
+                  onToggleFlag={() => toggleFlag(wine)}
+                  flagForm={renderFlagForm(wine, restaurant.restaurantId, restaurant.restaurantName)}
+                  extra={<>
                   {vintages.length > 1 && (
                     <div className="vintage-list" role="group" aria-label="Vintages">
                       {vintages.map(v => (
@@ -1402,15 +1357,6 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                       ))}
                     </div>
                   )}
-                  {vintages.length > 1 ? null : wine.price > 0 ? (
-                    <p className="wine-price">${wine.price} <span className="price-unit">/ {bottleSize(wine) ? `${bottleSize(wine)} bottle` : 'bottle'}</span></p>
-                  ) : wine.glassPrice ? (
-                    <p className="wine-price">${wine.glassPrice} <span className="price-unit">/ glass</span></p>
-                  ) : null}
-                  {vintages.length === 1 && wine.price > 0 && wine.glassPrice > 0 && (
-                    <div className="btg-banner">🥂 By the glass: ${wine.glassPrice}</div>
-                  )}
-
                   {compare.restaurants > 1 && (
                     <div className="price-comparison-badge">
                       <span className="badge-icon">🏷️</span>
@@ -1435,29 +1381,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                     </div>
                   )}
 
-                  {renderTasteScales(wine)}
-
-                  {wine.flavorProfile && wine.flavorProfile.length > 0 && (
-                    <div className="flavor-list">
-                      {wine.flavorProfile.map((flavor) => (
-                        <span key={flavor} className="flavor-badge">{flavor}</span>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    className="save-pairing-btn"
-                    onClick={() => savePairing(wine, restaurant.restaurantId, restaurant.restaurantName)}
-                  >
-                    ♥ Save this Wine
-                  </button>
-                  <button
-                    className="server-card-btn-open"
-                    onClick={() => openServerCard(wine, restaurant.restaurantName)}
-                  >
-                    🍷 Show the server
-                  </button>
-                  {renderFlagUI(wine, restaurant.restaurantId, restaurant.restaurantName)}
-                </div>
+                  </>}
+                />
                 );
               })}
             </div>
@@ -1487,38 +1412,45 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       const coords = userPos ? restaurantCoords(r) : null;
       return {
         value: r.restaurantId,
-        label: `${r.name} (${r.city})`,
+        label: r.name,
+        note: hoodLabel(hoodOf(r, ...(restaurantCoords(r) || []))) || r.city,
+        search: [r.neighborhood, r.address?.neighborhood, r.city].filter(Boolean).join(' '),
         distance: coords ? haversineMiles(userPos.latitude, userPos.longitude, coords[0], coords[1]) : null,
       };
     });
     if (userPos) {
       withDistance.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
       withDistance.forEach(o => {
-        if (o.distance !== null) o.label += ` · ${formatDistance(o.distance)}`;
+        if (o.distance !== null) o.note += ` · ${formatDistance(o.distance)}`;
       });
     }
     return withDistance;
   }, [restaurants, userPos]);
 
-  const TOUR_STEPS = [
-    {
-      title: '1. Pick a restaurant',
-      body: "Choose where you're eating. Every list in SipSync is the restaurant's real menu, prices included.",
-    },
-    {
-      title: '2. Set your taste',
-      body: 'Use the sliders — or take the quick taste quiz — and SipSync scores every wine against what you like.',
-    },
-    {
-      title: '3. Find your wine',
-      body: 'See how each wine compares to your taste, save the ones you want to remember, and order with confidence.',
-    },
-  ];
-  const showTour = prefsLoaded && !showQuizBanner && !tourDismissed;
-  const dismissTour = () => {
+  // One line of help beside the thing to do next. It moves on by itself as
+  // they pick a restaurant and say what they like; there is no Next button.
+  const guideStep = !prefsLoaded || guideOver || searchMode !== 'matching' ? 0
+    : !selectedRestaurant ? 1
+      : !hasTaste ? 2
+        : matches.length > 0 ? 3 : 0;
+  const endGuide = () => {
     localStorage.setItem('sipsync_tour_seen', '1');
-    setTourDismissed(true);
+    setGuideOver(true);
   };
+  // The last tip has done its job once their matches are on screen.
+  useEffect(() => {
+    if (guideStep !== 3 || !resultsRef.current || typeof IntersectionObserver === 'undefined') return undefined;
+    const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) endGuide(); }, { rootMargin: '0px 0px -40% 0px' });
+    seen.observe(resultsRef.current);
+    return () => seen.disconnect();
+  }, [guideStep]);
+  const guide = (step, text, action) => guideStep === step && (
+    <div className={`guide${step === 3 ? ' guide--float' : ''}`} role="note">
+      <p>{text}</p>
+      {action}
+      <button type="button" className="guide-close" onClick={endGuide} aria-label="Hide these tips">✕</button>
+    </div>
+  );
 
   // What the cards may call "your taste".
   const tasteForCards = hasTaste ? preferences : { btgOnly: preferences.btgOnly };
@@ -1535,8 +1467,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           hasTaste={hasTaste}
           myProfileLabel={activeProfileName || quizProfile || null}
           initial={tableState}
-          onExit={() => setTableState(null)}
-          onStartQuiz={() => { setTableState(null); if (onStartQuiz) onStartQuiz(); }}
+          onExit={leaveTableScreen}
+          onStartQuiz={() => { leaveTableScreen(); if (onStartQuiz) onStartQuiz(); }}
         />
       </div>
     );
@@ -1551,7 +1483,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
       {/* Phase 2 Table Mode: the way back to a table this device is
           already seated at. */}
-      {tableBanner && !tableState && (
+      {tableBanner && !bannerHidden && (
         <div className="table-rejoin-banner">
           <span>🍷 You're at a table{tableBanner.restaurantName ? <> at <strong>{tableBanner.restaurantName}</strong></> : ''}</span>
           <span>
@@ -1562,36 +1494,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
             >
               Rejoin
             </button>{' '}
-            <button type="button" className="table-join-link" onClick={() => setTableBanner(null)}>
+            <button type="button" className="table-join-link" onClick={() => setBannerHidden(true)}>
               Not now
             </button>
           </span>
-        </div>
-      )}
-
-      {/* Phase 1 item 1: one-time three-step tour */}
-      {showTour && (
-        <div className="tour-card">
-          <button className="tour-close" onClick={dismissTour} aria-label="Dismiss tour">✕</button>
-          <h3>{TOUR_STEPS[tourStep].title}</h3>
-          <p>{TOUR_STEPS[tourStep].body}</p>
-          <div className="tour-actions">
-            <div className="tour-dots">
-              {TOUR_STEPS.map((_, i) => (
-                <span key={i} className={`tour-dot${i === tourStep ? ' active' : ''}`} />
-              ))}
-            </div>
-            <div className="tour-buttons">
-              {tourStep > 0 && (
-                <button className="tour-btn secondary" onClick={() => setTourStep(tourStep - 1)}>Back</button>
-              )}
-              {tourStep < TOUR_STEPS.length - 1 ? (
-                <button className="tour-btn primary" onClick={() => setTourStep(tourStep + 1)}>Next</button>
-              ) : (
-                <button className="tour-btn primary" onClick={dismissTour}>Start exploring</button>
-              )}
-            </div>
-          </div>
         </div>
       )}
 
@@ -1638,7 +1544,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                   <p className="modal-message">
                     {confirmationModal.alreadySaved
                       ? "This wine is already in your saved wines. You'll find it in your Profile."
-                      : "Once you've tried it, head to your Profile to give it a rating."}
+                      : "It's in your Profile. We'll ask how you liked it tomorrow, or you can rate it there any time."}
                   </p>
                   <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
                     Got it!
@@ -1647,6 +1553,25 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Floats, so it's there whichever setting they were changing */}
+      {guide(3, 'Your matches are ready, closest to your taste first.',
+        <button
+          type="button"
+          className="guide-action"
+          onClick={() => { endGuide(); resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+        >
+          See my matches
+        </button>)}
+
+      {saveNote && (
+        <div className="save-note" role="status">
+          <span>♥ {saveNote.text}</span>
+          {saveNote.guest && onRequestSignIn && (
+            <button type="button" onClick={() => onRequestSignIn('save')}>Sign in to keep it</button>
+          )}
         </div>
       )}
 
@@ -1690,7 +1615,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           Users with a profile no longer get an apply banner; Step 2
           carries a small "Apply my profile" button that appears only
           while their settings differ from the profile. */}
-      {showQuizBanner && !hasQuiz && (
+      {showQuizBanner && !hasQuiz && guideOver && (
         <div className="quiz-banner">
           <div className="banner-content">
             <div className="banner-text">
@@ -1747,6 +1672,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           {/* Preferences Section at Top */}
           <div className="preferences-section">
         <div className="step-badge-divider"><span>STEP 1</span></div>
+        {guide(1, 'Start here. Which restaurant are you ordering at?')}
         <div className="pref-row">
           <div className="pref-item">
             <label>Select Restaurant</label>
@@ -1770,6 +1696,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 value={selectedRestaurant || ''}
                 onChange={setSelectedRestaurant}
                 placeholder="Choose a restaurant..."
+                searchPlaceholder="Restaurant or neighborhood"
                 loadingText="Loading restaurants…"
                 openSignal={pickerOpenSignal}
               />
@@ -1857,10 +1784,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 if (onRequestSignIn) onRequestSignIn('table');
                 return;
               }
-              setTableState({ kind: 'create' });
+              // Already hosting or sitting at one here: back to it, not a second.
+              const here = tableBanner?.restaurantId === selectedRestaurant;
+              setTableState(here ? { kind: 'session', creds: tableBanner.creds } : { kind: 'create' });
             }}
           >
-            🍷 Ordering for the table?
+            {tableBanner?.restaurantId === selectedRestaurant ? '🍷 Back to your table' : '🍷 Ordering for the table?'}
           </button>
           )}
           <button
@@ -1874,6 +1803,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
         <div className={`step-badge-divider${!selectedRestaurant ? ' step-badge-dimmed' : ''}`}><span>STEP 2</span></div>
         <div className={!selectedRestaurant ? 'step-locked' : ''}>
+        {guide(2, 'Next, tell us what you like. Move a slider, pick a profile, or let a short quiz do it.',
+          <button type="button" className="guide-action" onClick={onStartQuiz}>Take the quiz</button>)}
         <div className="pref-row">
           <div className="pref-item">
             <label>Quick-fill from profile</label>
@@ -1950,14 +1881,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 min="1"
                 max="3"
                 id="slider-acidity"
-                aria-valuetext={{ low: 'Soft', medium: 'Balanced', high: 'Zesty' }[preferences.acidity]}
+                aria-valuetext={tasteWord('acidity', preferences.acidity)}
                 value={reverseSlider[preferences.acidity]}
                 onChange={(e) => handleSliderChange('acidity', e.target.value)}
                 className="slider"
               />
               <span className="slider-label">Zesty</span>
             </div>
-            <p className="slider-value">{{ low: 'Soft', medium: 'Balanced', high: 'Zesty' }[preferences.acidity] || preferences.acidity}</p>
+            <p className="slider-value">{tasteWord('acidity', preferences.acidity)}</p>
           </div>
 
           <div className="pref-item slider-item">
@@ -1974,14 +1905,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 min="1"
                 max="3"
                 id="slider-tannins"
-                aria-valuetext={{ low: 'Smooth', medium: 'Balanced', high: 'Grippy' }[preferences.tannins]}
+                aria-valuetext={tasteWord('tannins', preferences.tannins)}
                 value={reverseSlider[preferences.tannins]}
                 onChange={(e) => handleSliderChange('tannins', e.target.value)}
                 className="slider"
               />
               <span className="slider-label">Grippy</span>
             </div>
-            <p className="slider-value">{{ low: 'Smooth', medium: 'Balanced', high: 'Grippy' }[preferences.tannins] || preferences.tannins}</p>
+            <p className="slider-value">{tasteWord('tannins', preferences.tannins)}</p>
           </div>
 
           <div className="pref-item slider-item">
@@ -1998,14 +1929,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 min="1"
                 max="3"
                 id="slider-body"
-                aria-valuetext={{ light: 'Light', medium: 'Medium-bodied', full: 'Full' }[preferences.bodyWeight]}
+                aria-valuetext={tasteWord('body', preferences.bodyWeight)}
                 value={reverseBodyWeight[preferences.bodyWeight] || 2}
                 onChange={(e) => handleSliderChange('bodyWeight', e.target.value)}
                 className="slider"
               />
               <span className="slider-label">Full</span>
             </div>
-            <p className="slider-value">{{ light: 'Light', medium: 'Medium-bodied', full: 'Full' }[preferences.bodyWeight] || preferences.bodyWeight}</p>
+            <p className="slider-value">{tasteWord('body', preferences.bodyWeight)}</p>
           </div>
 
           <div className="pref-item slider-item">
@@ -2022,14 +1953,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 min="1"
                 max="3"
                 id="slider-sweetness"
-                aria-valuetext={{ dry: 'Dry', medium: 'A touch sweet', sweet: 'Sweet' }[preferences.sweetness]}
+                aria-valuetext={tasteWord('sweetness', preferences.sweetness)}
                 value={reverseSweetness[preferences.sweetness]}
                 onChange={(e) => handleSweetnessChange(e.target.value)}
                 className="slider"
               />
               <span className="slider-label">Sweet</span>
             </div>
-            <p className="slider-value">{{ dry: 'Dry', medium: 'A touch sweet', sweet: 'Sweet' }[preferences.sweetness] || preferences.sweetness}</p>
+            <p className="slider-value">{tasteWord('sweetness', preferences.sweetness)}</p>
           </div>
         </div>
 
@@ -2239,7 +2170,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       {searchMode === 'matching' && (
         <div className={`step-badge-divider${!selectedRestaurant ? ' step-badge-dimmed' : ''}`}><span>STEP 3</span></div>
       )}
-      <div className={`results-panel${searchMode === 'matching' && !selectedRestaurant ? ' step-locked' : ''}`}>
+      <div ref={resultsRef} className={`results-panel${searchMode === 'matching' && !selectedRestaurant ? ' step-locked' : ''}`}>
         {searchMode === 'matching' ? (
           <>
             <h3>{hasTaste ? 'Matching Wines' : 'Wines on This List'}</h3>
@@ -2265,7 +2196,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                   key={wine.wineId}
                   wine={wine}
                   preferences={tasteForCards}
-                  saved={savedWineIds.has(wine.wineId)}
+                  saved={isSaved(wine.wineId)}
                   onSave={() => savePairing(wine)}
                   onShowServer={() => openServerCard(wine, restaurantName, [...matches, ...moreMatches])}
                   onBinnysClick={() => trackEvent('binnys_click', { restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) })}
@@ -2293,9 +2224,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           )}
           </>
         ) : (
-          <p className="empty-state">
-            {selectedRestaurant ? 'Adjust your preferences to find wines' : 'Select a restaurant to get started'}
-          </p>
+          <div className="empty-state" role="status">
+            {!selectedRestaurant ? 'Select a restaurant to get started'
+              : emptyNote ? <><strong>{emptyNote.title}</strong><p className="empty-state-hint">{emptyNote.hint}</p></>
+                : error || loading ? null : 'Finding wines…'}
+          </div>
         )}
           </>
         ) : (

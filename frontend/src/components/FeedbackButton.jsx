@@ -57,9 +57,9 @@ function FeedbackButton({ user, currentScreen }) {
   return (
     <>
       <button
-        className="feedback-fab"
+        type="button"
+        className="footer-link"
         onClick={() => setOpen(true)}
-        aria-label="Send feedback"
       >
         Feedback
       </button>

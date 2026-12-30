@@ -420,8 +420,10 @@ router.get('/user/:userId', userAuth, async (req, res) => {
     const dominantType = wineTypeBreakdown[0]?.type || null;
 
     // ── Comfort zone score ──
-    const adventurousSaves = pairings.filter(p => (p.matchScore || 0) < 0.85).length;
-    const adventurousPct = totalPairings > 0 ? Math.round(adventurousSaves / totalPairings * 100) : 0;
+    // Only saves with a match score, and only for someone with a profile.
+    const scoredSaves = userData.quizProfile ? pairings.filter(p => p.matchScore > 0) : [];
+    const adventurousPct = scoredSaves.length
+      ? Math.round(scoredSaves.filter(p => p.matchScore < 0.85).length / scoredSaves.length * 100) : 0;
     const comfortZoneLabel = adventurousPct >= 40 ? 'Adventurous Sipper'
       : adventurousPct >= 20 ? 'Curious Explorer'
       : 'Profile Loyalist';
@@ -492,7 +494,7 @@ router.get('/user/:userId', userAuth, async (req, res) => {
       preferenceProfile: userData.savedPreferences || null,
       wineTypeBreakdown,
       dominantType,
-      comfortZone: { adventurousPct, label: comfortZoneLabel },
+      comfortZone: scoredSaves.length ? { adventurousPct, label: comfortZoneLabel } : null,
       favoriteRestaurant,
       priceTendency,
       regionsExplored: regionsExploredList,

@@ -53,6 +53,15 @@ export const TASTE_RANGES = [
   { name: 'Sweetness', low: 'Dry', high: 'Sweet', prefKey: 'sweetness', wineKey: 'sweetnessLevel' },
 ];
 
+// The word for one taste value, the same everywhere: sliders, quiz result, Profile.
+const TASTE_WORDS = {
+  acidity: { low: 'Soft', medium: 'Balanced', high: 'Zesty' },
+  tannins: { low: 'Smooth', medium: 'Balanced', high: 'Grippy' },
+  body: { light: 'Light', medium: 'Medium-bodied', full: 'Full' },
+  sweetness: { dry: 'Dry', medium: 'A touch sweet', sweet: 'Sweet' },
+};
+export const tasteWord = (dimension, value) => TASTE_WORDS[dimension]?.[value] || value;
+
 const POSITIONS = { low: 0, light: 0, dry: 0, medium: 1, high: 2, full: 2, sweet: 2 };
 
 export function tastePosition(value) {

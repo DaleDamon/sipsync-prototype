@@ -3,6 +3,7 @@ import '../styles/QuizResults.css';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { sharedLink, shareContent } from '../utils/share';
 import { getProfileById, currentProfileName } from '../utils/quizProfiles';
+import { tasteWord } from '../utils/wineDisplay';
 import { rankProfiles, closestProfiles } from '../utils/adaptiveQuiz';
 
 function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, onSaveProfile }) {
@@ -100,10 +101,10 @@ function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, o
   };
 
   const characteristicsDisplay = result?.characteristics ? [
-    { label: 'Acidity', value: result.characteristics.acidity },
-    { label: 'Tannins', value: result.characteristics.tannins },
-    { label: 'Body', value: result.characteristics.bodyWeight },
-    { label: 'Sweetness', value: result.characteristics.sweetness }
+    { label: 'Acidity', value: tasteWord('acidity', result.characteristics.acidity) },
+    { label: 'Tannins', value: tasteWord('tannins', result.characteristics.tannins) },
+    { label: 'Body', value: tasteWord('body', result.characteristics.bodyWeight) },
+    { label: 'Sweetness', value: tasteWord('sweetness', result.characteristics.sweetness) }
   ] : [];
 
   return (

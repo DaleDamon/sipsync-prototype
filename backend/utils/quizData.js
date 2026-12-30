@@ -27,12 +27,12 @@ const profiles = [
     name: 'Mellow Merlot',
     style: 'Medium-bodied red',
     wineType: 'red',
-    dimensions: { acidity: 60, tannins: 30, body: 45, sweetness: 30, intensity: 60 },
+    dimensions: { acidity: 60, tannins: 30, body: 45, sweetness: 15, intensity: 60 },
     characteristics: {
       acidity: 'medium',
       tannins: 'low',
       bodyWeight: 'medium',
-      sweetness: 'medium',
+      sweetness: 'dry',
       flavorNotes: ['cherry', 'berry', 'vanilla']
     }
   },

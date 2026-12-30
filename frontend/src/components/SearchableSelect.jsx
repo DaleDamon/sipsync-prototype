@@ -1,7 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import '../styles/SearchableSelect.css';
 
-function SearchableSelect({ options, value, onChange, placeholder = 'Select...', disabled = false, openSignal = 0, loadingText = '' }) {
+// Accents don't matter: "lyra" finds LÝRA.
+const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// Options: { value, label, note (shown under the label), search (other words that find it) }
+function SearchableSelect({ options, value, onChange, placeholder = 'Select...', searchPlaceholder = 'Type to search...', disabled = false, openSignal = 0, loadingText = '' }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -12,8 +16,8 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
   // Filter options based on search term
   const filteredOptions = useMemo(() => {
     if (!searchTerm.trim()) return options;
-    const query = searchTerm.toLowerCase();
-    return options.filter(opt => opt.label.toLowerCase().includes(query));
+    const query = fold(searchTerm.trim());
+    return options.filter(opt => fold(`${opt.label} ${opt.note || ''} ${opt.search || ''}`).includes(query));
   }, [options, searchTerm]);
 
   // Get selected option label
@@ -158,7 +162,7 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
                 ref={inputRef}
                 type="text"
                 className="searchable-select-input"
-                placeholder="Type to search..."
+                placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -194,6 +198,7 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
                     aria-selected={option.value === value}
                   >
                     {option.label}
+                    {option.note && <span className="searchable-select-note">{option.note}</span>}
                   </button>
                 ))
               ) : (

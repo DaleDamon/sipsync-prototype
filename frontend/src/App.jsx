@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import './App.css';
 import AuthScreen from './components/AuthScreen';
 import PairingDiscovery from './components/PairingDiscovery';
@@ -16,6 +16,7 @@ import { handleSessionExpired, renewSession } from './utils/sessionExpiry';
 import { opensElsewhere } from './utils/links';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
 import { useBackCloses, onLeftoverEntry } from './utils/backCloses';
+import { winesToRate } from './utils/ratings';
 import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
 
 // Soft gate: signed-out visitors browse freely, and the phone number is
@@ -132,7 +133,9 @@ function App() {
   const [quizAnswerCount, setQuizAnswerCount] = useState(0);
   const [pendingNav, setPendingNav] = useState(null);
   const [userHasPreferences, setUserHasPreferences] = useState(true);
-  const [unratedCount, setUnratedCount] = useState(0);
+  // The account's saved wines: hearts on the cards, and the rating reminder.
+  const [savedWines, setSavedWines] = useState([]);
+  const [savesMoved, setSavesMoved] = useState(0); // guest saves just added to the account
   const [focusUnrated, setFocusUnrated] = useState(false);
   // Where a signed-out visitor's link was headed, kept across sign-in.
   const [pendingDestination, setPendingDestination] = useState(null);
@@ -162,6 +165,24 @@ function App() {
   // The address sync below skips its first run: on load the mount effect
   // has already put the screen and the address in step with each other.
   const addressSyncReady = useRef(false);
+
+  // Every screen opens at its top, not where the last one was scrolled to.
+  const screenKey = [currentScreen, !!signInPrompt, showQuiz || anonQuizOpen, !!anonInviteToken, !!user].join();
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [screenKey]);
+
+  useEffect(() => {
+    if (!user?.userId) { setSavedWines([]); return undefined; }
+    let current = true;
+    fetch(`${API_URL}/auth/user/me/pairing-history?limit=50`, {
+      headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (current && data?.pairingHistory) setSavedWines(data.pairingHistory); })
+      .catch(() => { /* no hearts or reminder this time */ });
+    return () => { current = false; };
+  }, [user?.userId, savesMoved]);
+  const toRate = useMemo(() => winesToRate(savedWines), [savedWines]);
+  const savedIds = useMemo(() => new Set(savedWines.map((w) => w.wineId)), [savedWines]);
 
   // Keep <html data-theme> in step with the preference and the system
   // setting. The Admin Portal always stays on the light theme.
@@ -288,7 +309,7 @@ function App() {
       if (path === `${target}.html`) window.history.replaceState({}, document.title, target);
       return;
     }
-    if (showQuiz || anonQuizOpen) return;
+    if (showQuiz || anonQuizOpen || anonInviteToken) return;
     if (!target || path === target) return;
     // "/" is Find Wines too: Back to it must not add a new entry.
     if (target === '/find' && path === '/') return;
@@ -299,7 +320,7 @@ function App() {
       return;
     }
     window.history.pushState({}, document.title, target);
-  }, [currentScreen, preSelectedRestaurant, user, showQuiz, anonQuizOpen]);
+  }, [currentScreen, preSelectedRestaurant, user, showQuiz, anonQuizOpen, anonInviteToken]);
 
   // Browser Back/Forward: reopen the screen the address names.
   useEffect(() => {
@@ -308,6 +329,7 @@ function App() {
       setShowQuiz(false);
       setAnonQuizOpen(false);
       setSignInPrompt(null);
+      setAnonInviteToken(null);
       if (destination?.tableCode) {
         tableDestinationRef.current = true;
         setPendingTableCode(destination.tableCode);
@@ -419,7 +441,7 @@ function App() {
     // lost, so there is no reason to put off linking a number.
     linkVisitor(userData.userId, userData.token);
     migrateGuestData({ userId: userData.userId, token: userData.token })
-      .then((moved) => { if (moved.quizMoved) setUserHasPreferences(true); })
+      .then((moved) => { if (moved.quizMoved) setUserHasPreferences(true); if (moved.savesMoved) setSavesMoved((n) => n + 1); })
       .catch(() => {});
     setAnonQuizOpen(false);
     setSignInPrompt(null);
@@ -541,6 +563,7 @@ function App() {
             guardNav(() => {
               closeQuiz();
               setSignInPrompt(null);
+              setAnonInviteToken(null);
               setPreSelectedRestaurant(null);
               setCurrentScreen('discovery');
               window.scrollTo(0, 0);
@@ -556,6 +579,7 @@ function App() {
               setShowQuiz(false);
               setAnonQuizOpen(false);
               setSignInPrompt(null);
+              setAnonInviteToken(null);
               // From another screen this starts fresh; already here, the
               // open restaurant stays open.
               if (currentScreen !== 'discovery' || showQuiz || anonQuizOpen) setPreSelectedRestaurant(null);
@@ -570,6 +594,7 @@ function App() {
               setShowQuiz(false);
               setAnonQuizOpen(false);
               setSignInPrompt(null);
+              setAnonInviteToken(null);
               setCurrentScreen('map');
             })}
           >
@@ -618,14 +643,15 @@ function App() {
             </button>
           </div>
         )}
-        {user && unratedCount > 0 && (
-          <div
+        {user && toRate.length > 0 && !showQuiz && currentScreen !== 'admin' && (
+          <button
+            type="button"
             className="pending-ratings-banner"
             onClick={() => { setCurrentScreen('profile'); setFocusUnrated(true); }}
           >
-            {unratedCount} wine{unratedCount !== 1 ? 's' : ''} waiting to be rated — tap to rate
-            <span className="pending-ratings-arrow">→</span>
-          </div>
+            {toRate.length === 1 ? `How was the ${toRate[0].wineName}?` : `How were your last ${toRate.length} wines?`} Tap to rate
+            <span className="pending-ratings-arrow" aria-hidden="true">→</span>
+          </button>
         )}
         {!user ? (
           signInPrompt || currentScreen === 'profile' ? (
@@ -658,6 +684,7 @@ function App() {
             <InviteLanding
               token={anonInviteToken}
               onSignIn={() => requestSignIn('signin')}
+              onBrowse={() => setAnonInviteToken(null)}
             />
           ) : currentScreen === 'map' ? (
             <RestaurantMap onRestaurantSelect={handleMapRestaurantSelect} />
@@ -687,6 +714,8 @@ function App() {
         ) : currentScreen === 'discovery' ? (
           <PairingDiscovery
             user={user}
+            accountSavedIds={savedIds}
+            onWineSaved={(saved) => setSavedWines((prev) => [saved, ...prev])}
             kept={findWinesKept}
             current={findWinesNow}
             preSelectedRestaurant={preSelectedRestaurant}
@@ -706,7 +735,7 @@ function App() {
             themePref={themePref}
             onThemePrefChange={handleThemePrefChange}
             onRetakeQuiz={() => setShowQuiz(true)}
-            onUnratedCount={setUnratedCount}
+            onSavedWines={setSavedWines}
             focusUnrated={focusUnrated}
             onFocusHandled={() => setFocusUnrated(false)}
             inviteToken={pendingInviteToken}
@@ -727,11 +756,17 @@ function App() {
       {/* Soft gate: the footer (About, Privacy, Terms) is for guests too —
           the wine-list disclaimer lives behind About instead of in a form. */}
       <footer className="app-footer">
-        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('about'); }}>About</button>
+        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setAnonInviteToken(null); setCurrentScreen('about'); }}>About</button>
         <span className="footer-sep">·</span>
-        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('privacy'); }}>Privacy</button>
+        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setAnonInviteToken(null); setCurrentScreen('privacy'); }}>Privacy</button>
         <span className="footer-sep">·</span>
-        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setCurrentScreen('terms'); }}>Terms</button>
+        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setAnonInviteToken(null); setCurrentScreen('terms'); }}>Terms</button>
+        {user && !showQuiz && (
+          <>
+            <span className="footer-sep">·</span>
+            <FeedbackButton user={user} currentScreen={currentScreen} />
+          </>
+        )}
         <p className="footer-age">© 2026 SipSync™ · Chicago, IL</p>
         <p className="footer-age">For ages 21 and over. Please drink responsibly.</p>
       </footer>
@@ -769,14 +804,6 @@ function App() {
         </div>
       )}
 
-      {/* Hidden during the quiz: on phones the floating button sat on top
-          of the quiz's Next button. */}
-      {user && !showQuiz && (
-        <FeedbackButton
-          user={user}
-          currentScreen={currentScreen}
-        />
-      )}
     </div>
   );
 }

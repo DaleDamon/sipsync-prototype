@@ -7,17 +7,18 @@ import { restaurantLink, sharedLink, shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
 import { API_URL } from '../config';
 import { OFFLINE } from '../utils/messages';
-import { QUIZ_PROFILES, currentProfileName } from '../utils/quizProfiles';
+import { QUIZ_PROFILES, currentProfileName, currentPreferences } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { wineIdentityKey, normalizeIdentityText } from '../utils/wineIdentity';
 import { binnysUrlForDisplayName } from '../utils/binnys';
+import { tasteWord } from '../utils/wineDisplay';
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line,
 } from 'recharts';
 
 
-function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {}, onAccountDeleted = () => {} }) {
+function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {}, onAccountDeleted = () => {} }) {
   const [pairingHistory, setPairingHistory] = useState([]);
   const [visitedRestaurants, setVisitedRestaurants] = useState([]);
   const [quizProfile, setQuizProfile] = useState(null);
@@ -302,7 +303,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       if (!res.ok) throw new Error(`Rating request failed (${res.status})`);
       setPairingHistory(prev => {
         const updated = prev.map(p => p.historyId === historyId ? { ...p, rating } : p);
-        if (onUnratedCount) onUnratedCount(updated.filter(p => !p.rating).length);
+        if (onSavedWines) onSavedWines(updated);
         return updated;
       });
       setRatingModal(null);
@@ -327,7 +328,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
       if (!res.ok) throw new Error(`Remove request failed (${res.status})`);
       setPairingHistory(prev => {
         const updated = prev.filter(p => p.historyId !== historyId);
-        if (onUnratedCount) onUnratedCount(updated.filter(p => !p.rating).length);
+        if (onSavedWines) onSavedWines(updated);
         return updated;
       });
       // Keep the analytics "Saved Pairings" stat in step without a reload
@@ -454,14 +455,14 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
 
       if (userResponse.ok) {
         if (userData.quizProfile) setQuizProfile(currentProfileName(userData.quizProfile));
-        if (userData.savedPreferences?.length > 0) setSavedPreferences(userData.savedPreferences[0]);
+        if (userData.savedPreferences?.length > 0) setSavedPreferences(currentPreferences(userData.quizProfile, userData.savedPreferences[0]));
         if (userData.customProfiles) setCustomProfiles(userData.customProfiles);
       }
 
       if (historyResponse.ok) {
         const history = historyData.pairingHistory || [];
         setPairingHistory(history);
-        if (onUnratedCount) onUnratedCount(history.filter(p => !p.rating).length);
+        if (onSavedWines) onSavedWines(history);
       }
 
       if (restaurantsResponse.ok) {
@@ -664,7 +665,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         </div>
         {onRetakeQuiz && (
           <button className="retake-quiz-btn" onClick={onRetakeQuiz}>
-            Retake Wine Quiz
+            {quizProfile ? 'Retake the Quiz' : 'Take the Quiz'}
           </button>
         )}
       </div>
@@ -876,6 +877,11 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                       <div className="pairing-info">
                         <h4>{pairing.wineName}</h4>
                         <p className="restaurant-name">{pairing.restaurantName}</p>
+                        {(pairing.price > 0 || pairing.glassPrice > 0) && (
+                          <p className="pairing-price">
+                            {[pairing.price > 0 && `$${pairing.price} bottle`, pairing.glassPrice > 0 && `$${pairing.glassPrice} glass`].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                       <div className="pairing-header-right">
                         {pairing.rating ? (
@@ -959,7 +965,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
         {/* Visited Restaurants Section */}
         <div className="section">
           <div className="section-header-row">
-            <h3>Visited Restaurants</h3>
+            <h3>Where You've Saved Wines</h3>
             {visitedRestaurants.length > 5 && (
               <button className="see-all-btn" onClick={() => setShowAllRestaurants(v => !v)}>
                 {showAllRestaurants ? 'Show less' : `See all (${visitedRestaurants.length})`}
@@ -977,13 +983,13 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                     </div>
                     <span className="pairing-count">{restaurant.pairingCount} saved {restaurant.pairingCount === 1 ? 'wine' : 'wines'}</span>
                   </div>
-                  <p className="last-visit">Last visited {formatDate(restaurant.lastVisit)}</p>
+                  <p className="last-visit">Last saved {formatDate(restaurant.lastVisit)}</p>
                 </div>
               ))}
             </div>
           ) : (
             <p className="empty-state">
-              No visited restaurants yet. Start exploring!
+              Save a wine and its restaurant shows up here.
             </p>
           )}
         </div>
@@ -1025,6 +1031,7 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
           // figure wins whenever history is loaded; its value is the
           // fallback only when there is no local history at all.
           const comfortZone = (() => {
+            if (!quizProfile) return null; // nothing to be inside or outside of
             if (scoredPairings.length) {
               const adventurous = scoredPairings.filter(p => p.matchScore < 0.85).length;
               const pct = Math.round(adventurous / scoredPairings.length * 100);
@@ -1135,9 +1142,9 @@ function UserProfile({ user, onRetakeQuiz, onUnratedCount, focusUnrated, onFocus
                     {palateRealityCheck.drifts.map(({ dimension, quiz, actual }) => (
                       <div key={dimension} className="ua-palate-drift-row">
                         <span className="ua-drift-dim">{dimension.charAt(0).toUpperCase() + dimension.slice(1)}</span>
-                        <span className="ua-drift-quiz">{quiz}</span>
+                        <span className="ua-drift-quiz">{tasteWord(dimension.toLowerCase(), quiz)}</span>
                         <span className="ua-drift-arrow">→</span>
-                        <span className="ua-drift-actual">{actual}</span>
+                        <span className="ua-drift-actual">{tasteWord(dimension.toLowerCase(), actual)}</span>
                       </div>
                     ))}
                   </div>

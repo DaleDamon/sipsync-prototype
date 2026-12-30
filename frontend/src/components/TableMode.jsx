@@ -273,6 +273,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const [pickFailed, setPickFailed] = useState(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   useBackCloses(true, onExit);
+  useEffect(() => { window.scrollTo(0, 0); }, [phase]);
 
   const code = creds?.code || initial?.code || '';
 
@@ -449,6 +450,18 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     if (!clean) return;
     setBusy(true);
     setError('');
+    // Typing the code of a table you're already at takes you back to your
+    // seat, never to a second one.
+    let mine = null;
+    try { mine = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { /* ignore */ }
+    if (mine?.code === clean && credsBelongToMe(mine)) {
+      setCreds(mine);
+      setPhase('table');
+      fetchSession(mine);
+      setBusy(false);
+      return;
+    }
+    if (await resumeFromServer(clean)) { setBusy(false); return; }
     try {
       const response = await fetch(`${API_URL}/tables/${clean}/info`, { headers: authHeaders() });
       if (handleSessionExpired(response)) return;
@@ -465,7 +478,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [credsBelongToMe, fetchSession, resumeFromServer]);
 
   useEffect(() => {
     if (phase === 'join' && joinCode) lookupJoin(joinCode);

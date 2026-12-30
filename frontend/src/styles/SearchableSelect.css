@@ -261,3 +261,10 @@
   outline: 2px solid var(--info);
   outline-offset: -2px;
 }
+
+.searchable-select-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  opacity: 0.75;
+}

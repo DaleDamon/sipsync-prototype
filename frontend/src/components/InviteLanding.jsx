@@ -7,7 +7,7 @@ import { RESTAURANT_COUNT } from '../utils/restaurantCount';
 // (first name only, from the public invite endpoint) and hands off to
 // the normal phone gate — connecting itself happens after sign-in, in
 // Profile's Friends section.
-export default function InviteLanding({ token, onSignIn }) {
+export default function InviteLanding({ token, onSignIn, onBrowse }) {
   const [inviterName, setInviterName] = useState(null);
   const [failed, setFailed] = useState(false);
 
@@ -42,6 +42,7 @@ export default function InviteLanding({ token, onSignIn }) {
         <button type="button" className="invite-signin-btn" onClick={onSignIn}>
           {failed ? 'Sign in' : 'Sign in to connect'}
         </button>
+        <button type="button" className="invite-browse-btn" onClick={onBrowse}>Look around first</button>
         <p className="invite-note">Free — sign in with your phone number, no password.</p>
       </div>
     </div>
