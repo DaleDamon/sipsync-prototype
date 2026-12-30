@@ -5,3 +5,31 @@ export const winesToRate = (history, now = Date.now()) => (history || []).filter
   const age = now - new Date(p.saved_at).getTime();
   return !p.rating && age >= 10 * HOUR && age <= 14 * 24 * HOUR;
 });
+
+// Matches start using someone's ratings at the third one (the server decides
+// this; see backend/utils/learnedTaste.js).
+export const RATINGS_NEEDED = 3;
+export const ratingsNote = (history) => {
+  const rated = (history || []).filter((p) => p.rating).length;
+  if (rated >= RATINGS_NEEDED) return `Your matches use your ${rated} ratings. Every new one sharpens them.`;
+  const left = RATINGS_NEEDED - rated;
+  return `Rate ${left} ${rated ? 'more ' : ''}${left === 1 ? 'wine' : 'wines'} and your matches start learning what you like.`;
+};
+
+// The bottle a table chose. Everyone at the table is asked about it the next
+// day, on their own phone, whether or not they saved it.
+const PICK_KEY = 'sipsync_table_pick';
+export const keepTablePick = (wine) => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(PICK_KEY) || 'null');
+    if (kept?.wine.wineId === wine.wineId) return;
+    localStorage.setItem(PICK_KEY, JSON.stringify({ wine, at: Date.now() }));
+  } catch (e) { /* storage blocked: no reminder */ }
+};
+export const dropTablePick = () => { try { localStorage.removeItem(PICK_KEY); } catch (e) { /* ignore */ } };
+export const tablePickToRate = (now = Date.now()) => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(PICK_KEY) || 'null');
+    return kept && winesToRate([{ saved_at: kept.at }], now).length ? kept.wine : null;
+  } catch (e) { return null; }
+};

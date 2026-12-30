@@ -1,5 +1,13 @@
 const express = require('express');
 const router = express.Router();
+const { db } = require('../firebase');
+const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
+const { getWineCache } = require('../utils/wineCache');
+const { wineTypeOf } = require('../utils/wineTypes');
+const { userAuth } = require('../middleware/userAuth');
+const { readUserToken } = require('../utils/userTokens');
+const { learnFrom } = require('../utils/learnedTaste');
+const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 
 // The price a tie is settled by: the usual one, or the glass price for a wine
 // sold only by the glass. A wine with no price goes last.
@@ -7,12 +15,29 @@ const menuPrice = (prefs, wine) => {
   const price = effectivePrice(prefs, wine);
   return Number.isFinite(price) ? price : (wine.glassPrice > 0 ? wine.glassPrice : Number.MAX_SAFE_INTEGER);
 };
-const { db } = require('../firebase');
-const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
-const { getWineCache } = require('../utils/wineCache');
-const { wineTypeOf } = require('../utils/wineTypes');
-const { userAuth } = require('../middleware/userAuth');
-const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
+
+// Whose ratings to use, if any. Matching works without an account, so a
+// missing or expired sign-in just means no ratings.
+const signedInAs = (req) => {
+  try { return readUserToken((req.headers.authorization || '').replace(/^Bearer /, '')).userId || null; } catch { return null; }
+};
+
+// Someone's saved wines that carry a rating. Every slider move searches
+// again, so they're kept for a few minutes and dropped when a rating changes.
+const RATED_FOR = 5 * 60 * 1000;
+const ratedCache = new Map(); // userId -> { at, wines }
+const forgetRated = (userId) => ratedCache.delete(String(userId));
+async function ratedWines(userId) {
+  if (!userId) return [];
+  const kept = ratedCache.get(userId);
+  if (kept && Date.now() - kept.at < RATED_FOR) return kept.wines;
+  const snap = await db.collection('users').doc(userId).collection('pairing_history')
+    .where('rating', 'in', ['pass', 'pour', 'cellar']).limit(200).get();
+  const wines = snap.docs.map((doc) => doc.data());
+  if (ratedCache.size > 2000) ratedCache.clear();
+  ratedCache.set(userId, { at: Date.now(), wines });
+  return wines;
+}
 
 // POST /api/pairings/find
 // Find wine matches based on user preferences
@@ -30,11 +55,23 @@ router.post('/find', async (req, res) => {
     const { winesByRestaurant } = await getWineCache(db);
     const wines = winesByRestaurant.get(restaurantId) || [];
 
+    // A failed read costs the ratings, never the matches.
+    const rated = await ratedWines(signedInAs(req)).catch(() => []);
+    const learned = learnFrom(rated);
+
     // Calculate match scores (detailed form also carries the per-category
     // contributions, exposed as scoreBreakdown for a future reason line)
     const scoredWines = wines.map((wine) => {
       const { score, contributions } = calculateMatchScoreDetailed(userPreferences, wine);
-      return { ...wine, matchScore: score, scoreBreakdown: contributions };
+      if (!learned) return { ...wine, matchScore: score, baseScore: score, scoreBreakdown: contributions };
+      const { shift, note } = learned(wine);
+      return {
+        ...wine,
+        matchScore: Math.min(1, Math.max(0, score + shift)),
+        baseScore: score,
+        ...(note ? { ratingNote: note } : {}),
+        scoreBreakdown: contributions,
+      };
     });
 
     // Filter and sort by match score
@@ -59,7 +96,7 @@ router.post('/find', async (req, res) => {
         }
         return true; // If no type specified, include all wines
       })
-      .filter((wine) => wine.matchScore >= 0.6) // Only show wines with 60%+ match
+      .filter((wine) => wine.baseScore >= 0.6) // Only show wines with 60%+ match
       // Best match % first, as shown on the card (82.7 and 83.3 are both
       // "83%"); ties go to the lowest effective price (Dale's rule,
       // 2026-12-02), then name, so ordering is fully deterministic.
@@ -67,7 +104,8 @@ router.post('/find', async (req, res) => {
         (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100)) ||
         (menuPrice(userPreferences, a) - menuPrice(userPreferences, b)) ||
         getWineDisplayName(a).localeCompare(getWineDisplayName(b))
-      );
+      )
+      .map(({ baseScore, ...wine }) => wine);
 
     // The next matches after the top 8, for the Server Card's "If it's out"
     // backup (a match within $10 of the chosen wine). Up to 40, without the
@@ -86,6 +124,7 @@ router.post('/find', async (req, res) => {
       // that fit the other choices.
       typeOnList: wines.some((w) => wineTypeOf(w.type) === wineTypeOf(userPreferences.wineType)),
       moreMatches,
+      ratingsUsed: learned ? rated.length : 0,
     });
   } catch (error) {
     console.error('Error finding pairings:', error);
@@ -253,6 +292,7 @@ router.delete('/save-pairing/:pairingId', userAuth, async (req, res) => {
     }
 
     await pairingRef.delete();
+    forgetRated(req.user.userId);
     res.json({ message: 'Pairing removed successfully', pairingHistoryId: pairingId });
   } catch (error) {
     console.error('Error removing pairing:', error);
@@ -274,6 +314,7 @@ router.patch('/rating', userAuth, async (req, res) => {
     await db.collection('users').doc(userId)
       .collection('pairing_history').doc(pairingHistoryId)
       .update({ rating });
+    forgetRated(userId);
     res.json({ message: 'Rating saved' });
   } catch (err) {
     console.error('Error saving rating:', err);

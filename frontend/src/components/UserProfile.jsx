@@ -5,6 +5,8 @@ import ServerCard from './ServerCard';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { restaurantLink, sharedLink, shareContent } from '../utils/share';
 import WineOriginMap from './WineOriginMap';
+import WinesILove from './WinesILove';
+import { ratingsNote, dropTablePick } from '../utils/ratings';
 import { API_URL } from '../config';
 import { OFFLINE } from '../utils/messages';
 import { QUIZ_PROFILES, currentProfileName, currentPreferences } from '../utils/quizProfiles';
@@ -18,7 +20,7 @@ import {
 } from 'recharts';
 
 
-function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {}, onAccountDeleted = () => {} }) {
+function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHandled, inviteToken, onInviteHandled, themePref = 'system', onThemePrefChange = () => {}, onAccountDeleted = () => {}, onOpenRestaurant = () => {}, tablePick, onTablePickHandled = () => {} }) {
   const [pairingHistory, setPairingHistory] = useState([]);
   const [visitedRestaurants, setVisitedRestaurants] = useState([]);
   const [quizProfile, setQuizProfile] = useState(null);
@@ -40,14 +42,13 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
   const [serverWine, setServerWine] = useState(null);
   // Phase 1 item 5: "send this pick" share feedback.
   const [sharedPickId, setSharedPickId] = useState(null);
-  // Phase 2 Friends: collapsed-by-default section. Sharing is off by
-  // default and global (the friendSharing flag on the user doc).
+  // Phase 2 Friends: collapsed-by-default section. Friends see
+  // each other's saved wines; there is no setting for it.
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [friendsLoaded, setFriendsLoaded] = useState(false);
   const [invitePath, setInvitePath] = useState(null);
   const [friendRequests, setFriendRequests] = useState([]);
   const [friendsList, setFriendsList] = useState([]);
-  const [mySharing, setMySharing] = useState(false);
   const [friendsBusy, setFriendsBusy] = useState(false);
   const [friendsError, setFriendsError] = useState('');
   const [askReset, setAskReset] = useState(false);
@@ -72,6 +73,11 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
       fetchRecommendations();
     }
   }, [user?.userId]);
+
+  // The reminder about last night's table opens straight on the question.
+  useEffect(() => {
+    if (tablePick && !loading) setRatingModal({ wineName: tablePick.wineName, unsaved: tablePick });
+  }, [tablePick, loading]);
 
   useEffect(() => {
     if (focusUnrated && !loading && firstUnratedRef.current) {
@@ -117,7 +123,6 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
       if (listRes.ok) {
         const d = await listRes.json();
         setFriendsList(d.friends || []);
-        setMySharing(!!d.mySharing);
       }
       if (reqRes.ok) {
         const d = await reqRes.json();
@@ -195,23 +200,6 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
     setFriendsBusy(false);
   };
 
-  const toggleSharing = async () => {
-    const next = !mySharing;
-    setMySharing(next);
-    try {
-      const res = await fetch(`${API_URL}/auth/user/me`, {
-        method: 'PUT',
-        headers: friendsHeaders(),
-        body: JSON.stringify({ friendSharing: next }),
-      });
-      if (!res.ok) throw new Error('save failed');
-      if (next) trackEvent('friend_sharing_enabled', {});
-    } catch (e) {
-      setMySharing(!next);
-      setFriendsError('Could not save the sharing setting.');
-    }
-  };
-
   const shareInvite = async () => {
     if (!invitePath) return;
     const url = sharedLink(`${window.location.origin}${invitePath}`, 'invite');
@@ -282,16 +270,29 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
       const res = await fetch(`${API_URL}/friends/${friend.friendUserId}/shared`, {
         headers: friendsHeaders(),
       });
-      if (res.ok) setSharedView(await res.json());
-    } catch (e) { /* non-fatal */ }
+      if (!res.ok) throw new Error('not loaded');
+      setSharedView({ ...(await res.json()), mine: friend.friendUserId === 'me' });
+    } catch (e) {
+      setFriendsError("We couldn't load those wines. Please try again.");
+    }
   };
 
   const submitRating = async (rating) => {
     if (!ratingModal || ratingSaving) return;
-    const { historyId } = ratingModal;
+    let { historyId } = ratingModal;
     setRatingError('');
     setRatingSaving(true);
     try {
+      // The table's pick may not be saved yet; a rating saves it.
+      if (ratingModal.unsaved) {
+        const saved = await fetch(`${API_URL}/pairings/save-pairing`, {
+          method: 'POST',
+          headers: friendsHeaders(),
+          body: JSON.stringify({ ...ratingModal.unsaved, userId: user.userId }),
+        });
+        if (!saved.ok) throw new Error(`Save failed (${saved.status})`);
+        historyId = (await saved.json()).pairingHistoryId;
+      }
       const res = await fetch(`${API_URL}/pairings/rating`, {
         method: 'PATCH',
         headers: {
@@ -306,6 +307,11 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
         if (onSavedWines) onSavedWines(updated);
         return updated;
       });
+      if (ratingModal.unsaved) {
+        dropTablePick();
+        onTablePickHandled();
+        fetchUserData();
+      }
       setRatingModal(null);
     } catch (_) {
       // Keep the sheet open and say so — never show a failed rating as saved
@@ -313,6 +319,12 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
     } finally {
       setRatingSaving(false);
     }
+  };
+
+  const closeRating = () => {
+    setRatingModal(null);
+    setRatingError('');
+    onTablePickHandled();
   };
 
   const removePairing = async (historyId) => {
@@ -684,7 +696,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
       <WineOriginMap userId={user?.userId} />
 
       {/* Phase 2 Friends: collapsed by default. Invite-link connections,
-          mutual accept, sharing off by default and global. */}
+          mutual accept; friends see each other's wines. */}
       <div className="section friends-section">
         <button
           type="button"
@@ -705,7 +717,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                   <p>Request sent to {pendingInvite.inviterFirstName || 'your friend'} — you'll be connected when they accept.</p>
                 ) : (
                   <>
-                    <p><strong>{pendingInvite.inviterFirstName || 'A friend'}</strong> invited you to connect on SipSync.</p>
+                    <p><strong>{pendingInvite.inviterFirstName || 'A friend'}</strong> invited you to connect on SipSync. You'll see each other's saved wines and the ones you love.</p>
                     <button type="button" className="friends-primary" disabled={friendsBusy} onClick={sendInviteRequest}>
                       Connect with {pendingInvite.inviterFirstName || 'them'}
                     </button>
@@ -718,7 +730,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
 
             <div className="friends-block">
               <p className="friends-label">Your invite link</p>
-              <p className="friends-note">Anyone with your link can ask to connect. Nothing is shared until you accept, and connecting only ever happens inside SipSync.</p>
+              <p className="friends-note">Anyone with your link can ask to connect. Nothing is shared until you accept.</p>
               {invitePath && <p className="friends-link">{`${window.location.origin}${invitePath}`}</p>}
               <div className="friends-actions">
                 <button type="button" className="friends-primary" onClick={shareInvite} disabled={!invitePath}>
@@ -745,6 +757,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
             {friendRequests.length > 0 && (
               <div className="friends-block">
                 <p className="friends-label">Requests</p>
+                <p className="friends-note">Once you accept, you'll see each other's saved wines.</p>
                 {friendRequests.map((r) => (
                   <div key={r.requestId} className="friends-row">
                     <span>{r.firstName} wants to connect{r.source === 'table' ? ' · from your table' : ''}</span>
@@ -757,20 +770,10 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
               </div>
             )}
 
-            <div className="friends-block friends-sharing-row">
-              <div>
-                <p className="friends-label">Sharing</p>
-                <p className="friends-note">Friends can see my wine type and saved wines. Off by default, and one setting for all friends.</p>
-              </div>
-              <button
-                type="button"
-                className={`friends-switch${mySharing ? ' on' : ''}`}
-                role="switch"
-                aria-checked={mySharing}
-                onClick={toggleSharing}
-              >
-                {mySharing ? 'On' : 'Off'}
-              </button>
+            <div className="friends-block">
+              <p className="friends-label">Wines I love</p>
+              <p className="friends-note">Friends see the wines you save and the ones you love, so they know what to bring to dinner or wrap for your birthday.</p>
+              <button type="button" className="friends-quiet" onClick={() => openShared({ friendUserId: 'me' })}>See what friends see</button>
             </div>
 
             {friendsList.length > 0 ? (
@@ -792,12 +795,12 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                     <span>
                       <strong>{f.name}</strong>
                       {f.sharing
-                        ? <span className="friends-meta"> · {f.profileLabel || f.wineType || 'sharing on'}</span>
-                        : <span className="friends-meta"> · not sharing</span>}
+                        ? <span className="friends-meta"> · {f.profileLabel || f.wineType || 'connected'}</span>
+                        : <span className="friends-meta"> · their wines show after their next visit</span>}
                     </span>
                     <span className="friends-row-actions">
                       {f.sharing && (
-                        <button type="button" className="friends-quiet" onClick={() => openShared(f)}>Shared wines</button>
+                        <button type="button" className="friends-quiet" onClick={() => openShared(f)}>Wines they love</button>
                       )}
                       <button type="button" className="friends-quiet" disabled={friendsBusy} onClick={() => setAskFriend({ id: f.friendUserId, action: 'remove' })}>Remove</button>
                       <button type="button" className="friends-quiet danger" disabled={friendsBusy} onClick={() => setAskFriend({ id: f.friendUserId, action: 'block' })}>Block</button>
@@ -862,6 +865,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
               </button>
             )}
           </div>
+          {pairingHistory.length > 0 && <p className="ratings-note">{ratingsNote(pairingHistory)}</p>}
           {pairingHistory.length > 0 ? (
             <div className="pairings-list">
               {(showAllPairings ? pairingHistory : pairingHistory.slice(0, 5)).map((pairing, idx) => {
@@ -876,7 +880,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                     <div className="pairing-header">
                       <div className="pairing-info">
                         <h4>{pairing.wineName}</h4>
-                        <p className="restaurant-name">{pairing.restaurantName}</p>
+                        <p className="restaurant-name"><button type="button" className="place-link" onClick={() => onOpenRestaurant(pairing.restaurantId)}>{pairing.restaurantName}</button></p>
                         {(pairing.price > 0 || pairing.glassPrice > 0) && (
                           <p className="pairing-price">
                             {[pairing.price > 0 && `$${pairing.price} bottle`, pairing.glassPrice > 0 && `$${pairing.glassPrice} glass`].filter(Boolean).join(' · ')}
@@ -885,9 +889,14 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                       </div>
                       <div className="pairing-header-right">
                         {pairing.rating ? (
-                          <span className={`pairing-rating pairing-rating--${pairing.rating}`}>
+                          <button
+                            type="button"
+                            className={`pairing-rating pairing-rating--${pairing.rating}`}
+                            title="Change your rating"
+                            onClick={() => setRatingModal({ historyId: pairing.historyId, wineName: pairing.wineName })}
+                          >
                             {pairing.rating === 'pass' ? 'Pass' : pairing.rating === 'pour' ? 'Pour' : 'Cellar'}
-                          </span>
+                          </button>
                         ) : (
                           <button
                             className="rate-it-btn"
@@ -978,7 +987,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                 <div key={restaurant.restaurantId} className="restaurant-card">
                   <div className="restaurant-header">
                     <div className="restaurant-info">
-                      <h4>{restaurant.restaurantName}</h4>
+                      <h4><button type="button" className="place-link" onClick={() => onOpenRestaurant(restaurant.restaurantId)}>{restaurant.restaurantName}</button></h4>
                       <p className="restaurant-city">{restaurant.city}</p>
                     </div>
                     <span className="pairing-count">{restaurant.pairingCount} saved {restaurant.pairingCount === 1 ? 'wine' : 'wines'}</span>
@@ -1239,37 +1248,16 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
       </div>
 
       {sharedView && (
-        <div className="rating-sheet-overlay" onClick={() => setSharedView(null)}>
-          <div className="rating-sheet" onClick={e => e.stopPropagation()}>
-            <p className="rating-sheet-wine">{sharedView.name}’s wines</p>
-            {sharedView.sharing ? (
-              <>
-                {(sharedView.profileLabel || sharedView.wineType) && (
-                  <p className="rating-sheet-prompt">{sharedView.profileLabel || sharedView.wineType}</p>
-                )}
-                {sharedView.saves && sharedView.saves.length > 0 ? (
-                  <div className="friends-saves">
-                    {sharedView.saves.map((s, i) => (
-                      <div key={i} className="friends-save-row">
-                        <span>{s.wineName}</span>
-                        <span className="friends-meta">{s.restaurantName}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="rating-sheet-prompt">No saved wines yet.</p>
-                )}
-              </>
-            ) : (
-              <p className="rating-sheet-prompt">{sharedView.name} isn’t sharing right now.</p>
-            )}
-            <button className="rating-skip" onClick={() => setSharedView(null)}>Close</button>
-          </div>
-        </div>
+        <WinesILove
+          data={sharedView}
+          mine={sharedView.mine}
+          onClose={() => setSharedView(null)}
+          onBinnys={(s) => trackEvent('binnys_click', { wineName: s.wineName })}
+        />
       )}
 
       {ratingModal && (
-        <div className="rating-sheet-overlay" onClick={() => { setRatingModal(null); setRatingError(''); }}>
+        <div className="rating-sheet-overlay" onClick={closeRating}>
           <div className="rating-sheet" onClick={e => e.stopPropagation()}>
             <p className="rating-sheet-wine">{ratingModal.wineName}</p>
             <p className="rating-sheet-prompt">How was it?</p>
@@ -1288,7 +1276,13 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                 <span className="rating-btn-desc">Absolutely loved it</span>
               </button>
             </div>
-            <button className="rating-skip" onClick={() => { setRatingModal(null); setRatingError(''); }}>Cancel</button>
+            <button className="rating-skip" onClick={() => {
+              if (ratingModal.unsaved) dropTablePick();
+              closeRating();
+            }}
+            >
+              {ratingModal.unsaved ? "I didn't have it" : 'Cancel'}
+            </button>
           </div>
         </div>
       )}

@@ -1265,7 +1265,7 @@ router.get('/user/:userId/recommendations', userAuth, async (req, res) => {
     const allPairings = histSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const savedWineIds = new Set(allPairings.map(p => p.wineId).filter(Boolean));
 
-    const savedProfile = deriveProfileFromSavedWines(allPairings);
+    const savedProfile = deriveProfileFromSavedWines(allPairings.filter(p => p.rating !== 'pass'));
 
     // Phase 0 Batch 1 (item 3): serve from the shared wine cache rather
     // than a raw full-catalog collectionGroup scan on every request. The

@@ -122,3 +122,22 @@ test('By the glass tapped right after typing is not undone by the typed search',
   expect(searches.length).toBeGreaterThan(0);
   expect(searches.filter((c) => !c.includes('btgOnly=true'))).toEqual([]);
 });
+
+test('a guest who taps the heart signs in, and the wine is saved with nothing in the way', async () => {
+  const bodies = [];
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 80)); }); // the browser's own Back
+  routes['/pairings/find'] = () => reply(200, { matches: [{ wineId: 'w', producer: 'Ridge', varietal: 'Zinfandel', type: 'red', price: 60, matchScore: 1, flavorProfile: [] }], moreMatches: [] });
+  routes['/pairings/save-pairing'] = (o) => { bodies.push(JSON.parse(o.body)); return reply(200, { pairingHistoryId: 'h' }); };
+  routes['/auth/user/me'] = () => reply(200, { name: 'Ana', termsVersion: TERMS_VERSION, savedPreferences: [] });
+  open('/restaurant/r1');
+  fireEvent.click(await screen.findByLabelText('Save this wine', {}, { timeout: 4000 }));
+  fireEvent.click(screen.getByText('← Back'));
+  await settle();
+  expect(localStorage.getItem('sipsync_guest_saves')).toBeNull();
+  fireEvent.click(await screen.findByLabelText('Save this wine', {}, { timeout: 4000 }));
+  await signIn();
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({ wineId: 'w', restaurantId: 'r1', userId: 'u' });
+  expect(await screen.findByText(/Saved in your Profile/)).toBeTruthy();
+  expect(screen.queryByText('Skip for Now')).toBeNull();
+});

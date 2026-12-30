@@ -35,8 +35,9 @@ export default function TermsPrompt({ onAgreed, onSignOut }) {
           <>
             <h2>We've updated our terms</h2>
             <p>
-              They now say that AI estimates how each wine tastes, and you can delete your
-              account yourself in Profile.
+              Friends you connect with now see your taste profile and the wines you save,
+              including the ones you love. You can remove a friend, or a wine, any time in
+              Profile.
             </p>
             <p className="auth-agree">
               By tapping “I agree,” you agree to

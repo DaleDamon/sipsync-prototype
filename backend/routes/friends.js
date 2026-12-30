@@ -9,8 +9,8 @@ const { currentProfileName } = require('../utils/quizData');
 const { friendCode, accountForCode } = require('../utils/friendIds');
 
 // Friends / invites (Phase 2). Invite-link connections with mutual
-// accept; sharing is OFF by default and global (one friendSharing flag
-// on the user doc), and visibility is in-app only. No contact access
+// accept. Friends see each other's taste and saved wines; there is no
+// setting for it (Dale's rule, 2026-12-30), and it is in-app only. No contact access
 // of any kind exists here.
 //
 // PRIVACY RULES (load-bearing): user doc IDs are phone numbers, and a
@@ -48,8 +48,14 @@ async function userData(userId) {
   return doc.exists ? doc.data() : null;
 }
 
-// The taste fields a friend may see — and only when that friend's own
-// sharing toggle is on (callers gate on this).
+// Until 2026-12-30 sharing was off unless someone turned it on, and the
+// Privacy Policy said so. Accounts from before then share once they have
+// agreed to the terms that say friends see their wines; the app asks on
+// their next visit.
+const SHARING_TERMS = '2026-12-30';
+const sharesWithFriends = (data) => data.friendSharing === true || String(data.termsVersion || '') >= SHARING_TERMS;
+
+// The taste fields a friend may see (callers check sharesWithFriends).
 function tasteFields(data) {
   const prefs = data && Array.isArray(data.savedPreferences) ? data.savedPreferences[0] : null;
   return {
@@ -259,18 +265,16 @@ router.post('/requests/:id/decline', userAuth, async (req, res) => {
 });
 
 // GET /api/friends — my friends. Name + connection facts always; taste
-// fields only for friends whose own sharing toggle is on. Also returns
-// my own sharing state for the Profile toggle.
+// fields once that friend shares (see sharesWithFriends).
 router.get('/', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    const myData = await userData(me);
     const snap = await friendsRef(me).orderBy('connectedAt', 'desc').get();
     const friends = [];
     for (const doc of snap.docs) {
       const data = await userData(doc.id);
       if (!data) continue; // account gone — skip the dangling connection
-      const sharing = data.friendSharing === true;
+      const sharing = sharesWithFriends(data);
       friends.push({
         friendUserId: friendCode(me, doc.id), // a code, not the account ID
         name: data.name || 'Friend',
@@ -280,7 +284,7 @@ router.get('/', userAuth, async (req, res) => {
         ...(sharing ? tasteFields(data) : { wineType: null, profileLabel: null }),
       });
     }
-    res.json({ friends, mySharing: !!(myData && myData.friendSharing === true) });
+    res.json({ friends });
   } catch (error) {
     console.error('Error listing friends:', error);
     res.status(500).json({ error: 'Failed to list friends' });
@@ -288,30 +292,32 @@ router.get('/', userAuth, async (req, res) => {
 });
 
 // GET /api/friends/:friendId/shared — a connected friend's shared
-// wines, read live from their pairing_history so turning sharing off
-// takes effect immediately. Requires the connection doc AND their
-// toggle; anything else returns name-only or an error.
+// wines, read live from their pairing_history, so removing a friend or a
+// wine takes effect immediately. Wines they passed on are left out.
 router.get('/:friendId/shared', userAuth, async (req, res) => {
   try {
     const me = req.user.userId;
-    const friendId = await friendFromCode(me, req.params.friendId);
+    const isMe = req.params.friendId === 'me'; // "See what friends see"
+    const friendId = isMe ? me : await friendFromCode(me, req.params.friendId);
     if (!friendId) {
       return res.status(403).json({ error: 'You are not connected with this person' });
     }
     const data = await userData(friendId);
     if (!data) return res.status(404).json({ error: 'Friend not found' });
-    if (data.friendSharing !== true) {
+    if (!isMe && !sharesWithFriends(data)) {
       return res.json({ sharing: false, name: data.name || 'Friend' });
     }
     const snap = await userRef(friendId)
       .collection('pairing_history')
       .orderBy('saved_at', 'desc')
-      .limit(20)
+      .limit(100)
       .get();
     const saves = [];
     snap.forEach((doc) => {
       const d = doc.data();
+      if (d.rating === 'pass') return; // not one they'd want bought or poured
       saves.push({
+        rating: d.rating === 'cellar' || d.rating === 'pour' ? d.rating : null,
         wineName: d.wineName || '',
         restaurantName: d.restaurantName || '',
         wineType: d.wineType || '',

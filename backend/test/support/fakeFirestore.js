@@ -12,6 +12,7 @@ function query(paths) {
   const q = {
     where: (f, op, v) => query(() => paths().filter((p) => {
       const have = store.get(p)[f];
+      if (op === 'in') return v.includes(have);
       if (op === '<') return have < v;
       if (op === '>=') return have >= v;
       if (op === '<=') return have <= v;

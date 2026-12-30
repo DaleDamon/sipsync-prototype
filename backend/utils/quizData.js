@@ -97,13 +97,13 @@ const profiles = [
     name: 'Riesling Rhapsody',
     style: 'Aromatic white',
     wineType: 'white',
-    dimensions: { acidity: 60, tannins: 15, body: 45, sweetness: 60, intensity: 60 },
+    dimensions: { acidity: 75, tannins: 15, body: 45, sweetness: 60, intensity: 60 },
     characteristics: {
-      acidity: 'medium',
+      acidity: 'high',
       tannins: 'low',
       bodyWeight: 'medium',
       sweetness: 'medium',
-      flavorNotes: ['floral', 'citrus']
+      flavorNotes: ['floral', 'honey']
     }
   },
   {
@@ -117,7 +117,7 @@ const profiles = [
       tannins: 'low',
       bodyWeight: 'medium',
       sweetness: 'dry',
-      flavorNotes: ['citrus']
+      flavorNotes: ['pear', 'tropical']
     }
   },
   {

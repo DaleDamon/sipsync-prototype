@@ -7,7 +7,7 @@ import { QUIZ_PROFILES } from '../utils/quizProfiles';
 import { useBackCloses } from '../utils/backCloses';
 import { restaurantLink, sharedLink, shareContent, wasShared } from '../utils/share';
 import { handleSessionExpired } from '../utils/sessionExpiry';
-import { addGuestSave } from '../utils/guestStore';
+import { keepTablePick } from '../utils/ratings';
 
 // Table Mode (Phase 2, re-scoped to REST polling per the Dec 2 audit):
 // a host opens a table at a restaurant, tablemates join by link/code
@@ -207,8 +207,8 @@ function TableConnect({ session, creds }) {
     <div className="tm-connect">
       <h3>Stay connected?</h3>
       <p className="tm-note">
-        Connect inside SipSync to pick bottles together next time. If they tap too,
-        you're connected right away.
+        Connected friends see each other's saved wines and the ones they love. If they
+        tap too, you're connected right away.
       </p>
       {others.map((p) => (
         <div key={p.participantId} className="tm-connect-row">
@@ -234,7 +234,7 @@ function TableConnect({ session, creds }) {
   );
 }
 
-function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste, myProfileLabel: profileLabel, initial, onExit, onStartQuiz }) {
+function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste, myProfileLabel: profileLabel, initial, onExit, onStartQuiz, onRequestSignIn }) {
   const { trackEvent } = useEventTracker(user?.userId);
   // Only a taste the person actually gave can be used as theirs; the
   // untouched sliders are not one.
@@ -672,26 +672,32 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     }
   };
 
+  // The pick, as the save endpoint takes it.
+  const pickToSave = session?.pick && {
+    restaurantId: session.restaurantId,
+    wineId: session.pick.wineId,
+    wineName: session.pick.displayName,
+    restaurantName: session.restaurantName,
+    wineType: session.pick.type || '',
+    acidity: session.pick.acidity || '',
+    tannins: session.pick.tannins || '',
+    bodyWeight: session.pick.bodyWeight || '',
+    sweetnessLevel: session.pick.sweetnessLevel || '',
+    price: session.pick.price || 0,
+    glassPrice: session.pick.glassPrice || 0,
+    region: session.pick.region || '',
+  };
+  // Kept so tomorrow can ask how it was.
+  useEffect(() => {
+    if (pickToSave) keepTablePick(pickToSave);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickToSave?.wineId]);
+
   const handleSavePick = async () => {
     const pick = session?.pick;
     if (!pick || savingPick) return;
     if (!user?.userId) {
-      // Soft gate: a guest at the table keeps the pick on this phone; it
-      // moves into their account if they link a number later.
-      addGuestSave({
-        restaurantId: session.restaurantId,
-        wineId: pick.wineId,
-        wineName: pick.displayName,
-        restaurantName: session.restaurantName,
-        wineType: pick.type || '',
-        acidity: pick.acidity || '',
-        tannins: pick.tannins || '',
-        bodyWeight: pick.bodyWeight || '',
-        sweetnessLevel: pick.sweetnessLevel || '',
-        price: pick.price || 0,
-        region: pick.region || '',
-      });
-      setSavedPick(true);
+      if (onRequestSignIn) onRequestSignIn('save', pickToSave);
       return;
     }
     setSavingPick(true);
@@ -701,17 +707,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
         headers: authHeaders(),
         body: JSON.stringify({
           userId: user.userId,
-          restaurantId: session.restaurantId,
-          wineId: pick.wineId,
-          wineName: pick.displayName,
-          restaurantName: session.restaurantName,
-          wineType: pick.type || '',
-          acidity: pick.acidity || '',
-          tannins: pick.tannins || '',
-          bodyWeight: pick.bodyWeight || '',
-          sweetnessLevel: pick.sweetnessLevel || '',
-          price: pick.price || 0,
-          region: pick.region || '',
+          ...pickToSave,
         }),
       });
       if (response.ok) {
@@ -973,7 +969,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
                 Show the server
               </button>
               <button type="button" className="tm-secondary" onClick={handleSavePick} disabled={savingPick || savedPick}>
-                {savedPick ? (user?.userId ? 'Saved ✓' : 'Saved on this phone ✓') : savingPick ? 'Saving…' : 'Save this pick'}
+                {savedPick ? 'Saved ✓' : savingPick ? 'Saving…' : 'Save this pick'}
               </button>
               <button type="button" className="tm-secondary" onClick={sharePick}>
                 Send this pick

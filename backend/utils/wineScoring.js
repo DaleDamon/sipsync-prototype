@@ -89,4 +89,4 @@ function calculateMatchScore(userPreferences, wine) {
   return calculateMatchScoreDetailed(userPreferences, wine).score;
 }
 
-module.exports = { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice };
+module.exports = { ordinalScore, getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice };

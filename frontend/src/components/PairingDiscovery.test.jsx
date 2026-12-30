@@ -71,14 +71,16 @@ test('a slider or a flavor brings the scores in, and Reset takes them away', asy
 });
 
 test('an unearned score is neither saved nor shown to the server', async () => {
-  open();
+  const onRequestSignIn = vi.fn();
+  open({ onRequestSignIn });
   const c = await card();
   fireEvent.click(within(c).getByLabelText('Save this wine'));
-  const stored = Object.values(localStorage).join('') || JSON.stringify({ ...localStorage });
-  expect(stored).toContain('Maker a');
-  expect(stored).not.toContain('matchScore');
+  const [context, going] = onRequestSignIn.mock.calls[0];
+  expect(context).toBe('save');
+  expect(going).toMatchObject({ wineId: 'a', restaurantId: 'r1' });
+  expect(going).not.toHaveProperty('matchScore');
+  expect(within(c).getByLabelText('Save this wine')).toBeTruthy(); // not saved yet
   expect(saved).toBeNull();
-  fireEvent.click(screen.getByText('Not now'));
   fireEvent.click(within(c).getByText('Show the server'));
   const card2 = screen.getByRole('dialog');
   expect(within(card2).getByText('Maker b')).toBeTruthy();
@@ -143,13 +145,38 @@ test('the tips follow what the visitor does, with nothing to click through', asy
 });
 
 test('only the first save explains itself; the next is a short note', async () => {
-  open();
+  open({ user: { userId: 'u1' } });
   const c = await card();
   fireEvent.click(within(c).getByLabelText('Save this wine'));
-  fireEvent.click(await screen.findByText('Not now'));
+  fireEvent.click(await screen.findByText('Got it!'));
   fireEvent.click(within(c).getByLabelText('Saved'));
-  expect(screen.queryByText('Link my number')).toBeNull();
-  expect(screen.getByText(/Already saved on this phone/)).toBeTruthy();
+  expect(await screen.findByText(/Saved in your Profile/)).toBeTruthy();
+  expect(screen.queryByText('Got it!')).toBeNull();
+});
+
+test("a restaurant's name in Search opens it in Find Wines", async () => {
+  const onRestaurantChange = vi.fn();
+  open({ preSelectedRestaurant: null, onRestaurantChange });
+  window.scrollTo = () => {};
+  fireEvent.click(screen.getByText('Search Wines'));
+  fireEvent.change(screen.getByPlaceholderText('Search all restaurants...'), { target: { value: 'caymus' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Aba' }));
+  expect(await screen.findByText('STEP 1')).toBeTruthy();
+  expect(onRestaurantChange).toHaveBeenLastCalledWith('r1');
+});
+
+test('the cards say when their ratings moved a wine', async () => {
+  const prefs = { wineType: 'any', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium', sweetness: 'dry', flavorNotes: [], priceRange: { min: 0, max: 1000 } };
+  global.fetch = vi.fn(async (url) => ({ ok: true, status: 200, json: async () => {
+    if (url.includes('/auth/user/')) return { savedPreferences: [prefs] };
+    if (url.includes('/pairings/find')) return { matches: [{ ...wine('a'), matchScore: 1, ratingNote: 'You loved this one' }], moreMatches: [], ratingsUsed: 4 };
+    return respond(url);
+  } }));
+  localStorage.setItem('sipsyncToken', 't');
+  open({ user: { userId: 'u1' } });
+  expect(await screen.findByText('You loved this one')).toBeTruthy();
+  expect(screen.getByText(/Shaped by your 4 ratings/)).toBeTruthy();
+  expect(global.fetch.mock.calls.find(([u]) => u.includes('/pairings/find'))[1].headers.Authorization).toBe('Bearer t');
 });
 
 test('search uses the same card, and a wine saved earlier keeps its heart', async () => {

@@ -18,8 +18,8 @@ export const QUIZ_PROFILES = [
   { id: 'light-bodied-red-devotee',        name: 'Beaujolais Breeze', style: 'Light-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['berry', 'earthy'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
   { id: 'crisp-acidic-white-enthusiast',    name: 'Zest Blanc', style: 'Crisp & acidic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
   { id: 'full-bodied-white-aficionado',    name: 'Oak & Butter', style: 'Full-bodied white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'full',   flavorNotes: ['oak', 'vanilla', 'butter'],  sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'aromatic-white-connoisseur',      name: 'Riesling Rhapsody', style: 'Aromatic white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['floral', 'citrus'],        sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
-  { id: 'fruit-forward-white-devotee',     name: 'Chenin Charmer', style: 'Fruit-forward white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['citrus'],                  sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
+  { id: 'aromatic-white-connoisseur',      name: 'Riesling Rhapsody', style: 'Aromatic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['floral', 'honey'],         sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
+  { id: 'fruit-forward-white-devotee',     name: 'Chenin Charmer', style: 'Fruit-forward white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['pear', 'tropical'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
   { id: 'sparkling-wine-enthusiast',       name: 'Brut Force', style: 'Sparkling', preferences: { wineType: 'sparkling', acidity: 'high',  tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
   { id: 'dessert-wine-aficionado',         name: 'Sweet Finish', style: 'Dessert wine', preferences: { wineType: 'dessert',  acidity: 'low',    tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['berry', 'vanilla'],        sweetness: 'sweet',  priceRange: { min: 0, max: 1000 } } },
 ];
@@ -43,14 +43,23 @@ export const currentProfileName = (name) => (name && LEGACY_PROFILE_NAMES[name])
 export const getProfileById = (id) => QUIZ_PROFILES.find(p => p.id === id) || null;
 export const getProfileByName = (name) => QUIZ_PROFILES.find(p => p.name === currentProfileName(name)) || null;
 
-// Mellow Merlot asked for "a touch sweet" until 2026-12-30, which hardly any
-// restaurant red is. Accounts and guest results saved before then get the
-// corrected value; settings someone has changed themselves are left alone.
+// Profiles corrected on 2026-12-30, with the values they had before: Mellow
+// Merlot was "a touch sweet", which hardly any restaurant red is, and the two
+// whites were nearly the same profile. A copy saved before then gets the new
+// values; settings someone has changed themselves are left alone.
+const BEFORE = {
+  'medium-bodied-red-aficionado': { sweetness: 'medium' },
+  'aromatic-white-connoisseur': { acidity: 'medium', flavorNotes: ['floral', 'citrus'] },
+  'fruit-forward-white-devotee': { flavorNotes: ['citrus'] },
+};
 export function currentPreferences(profileName, prefs) {
-  const merlot = getProfileByName(profileName);
-  if (!prefs || merlot?.id !== 'medium-bodied-red-aficionado' || prefs.sweetness !== 'medium') return prefs;
-  const was = merlot.preferences;
-  const untouched = ['wineType', 'acidity', 'tannins', 'bodyWeight'].every((k) => prefs[k] === was[k])
-    && [...(prefs.flavorNotes || [])].sort().join() === [...was.flavorNotes].sort().join();
-  return untouched ? { ...prefs, sweetness: 'dry' } : prefs;
+  const profile = getProfileByName(profileName);
+  const before = profile && BEFORE[profile.id];
+  if (!prefs || !before) return prefs;
+  const old = { ...profile.preferences, ...before };
+  const flavors = (list) => [...(list || [])].sort().join();
+  const untouched = ['wineType', 'acidity', 'tannins', 'bodyWeight', 'sweetness'].every((k) => prefs[k] === old[k])
+    && flavors(prefs.flavorNotes) === flavors(old.flavorNotes);
+  if (!untouched) return prefs;
+  return { ...prefs, ...Object.fromEntries(Object.keys(before).map((k) => [k, profile.preferences[k]])) };
 }

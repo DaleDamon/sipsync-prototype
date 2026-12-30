@@ -64,6 +64,8 @@ function WineMatchCard({
         </p>
       )}
 
+      {wine.ratingNote && <p className="match-card-rating-note">{wine.ratingNote}</p>}
+
       {extra}
 
       <TasteRanges wine={wine} preferences={preferences} />

@@ -2085,3 +2085,17 @@
   font-size: 13px;
   margin: -8px 0 16px;
 }
+
+/* A restaurant's name in Search opens it in Find Wines */
+.group-name {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}

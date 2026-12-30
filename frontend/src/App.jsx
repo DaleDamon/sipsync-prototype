@@ -16,8 +16,8 @@ import { handleSessionExpired, renewSession } from './utils/sessionExpiry';
 import { opensElsewhere } from './utils/links';
 import { getThemePreference, storeThemePreference, applyTheme } from './utils/theme';
 import { useBackCloses, onLeftoverEntry } from './utils/backCloses';
-import { winesToRate } from './utils/ratings';
-import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
+import { winesToRate, tablePickToRate } from './utils/ratings';
+import { addGuestSave, setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore';
 
 // Soft gate: signed-out visitors browse freely, and the phone number is
 // asked for only when they reach for something that has to remember them.
@@ -25,11 +25,15 @@ import { setGuestQuiz, getGuestQuiz, migrateGuestData } from './utils/guestStore
 const SIGN_IN_CONTEXTS = {
   save: {
     title: 'Keep this wine',
-    subtitle: "It's saved on this phone for now. Link your number so it's still here next time, on any phone.",
+    subtitle: 'Sign in with your number and it\'s in your Profile, on any phone.',
   },
   quiz: {
     title: 'Keep your wine style',
     subtitle: 'Link your number so your profile is still here next time, on any phone.',
+  },
+  rate: {
+    title: 'How was the wine?',
+    subtitle: 'Sign in with your number to rate it, and your matches learn what you like.',
   },
   profile: {
     title: 'Your profile',
@@ -136,6 +140,9 @@ function App() {
   // The account's saved wines: hearts on the cards, and the rating reminder.
   const [savedWines, setSavedWines] = useState([]);
   const [savesMoved, setSavesMoved] = useState(0); // guest saves just added to the account
+  const [justSaved, setJustSaved] = useState(false); // the wine a guest signed in to save is in
+  const pendingSave = useRef(null);
+  const [ratingTablePick, setRatingTablePick] = useState(null);
   const [focusUnrated, setFocusUnrated] = useState(false);
   // Where a signed-out visitor's link was headed, kept across sign-in.
   const [pendingDestination, setPendingDestination] = useState(null);
@@ -181,8 +188,15 @@ function App() {
       .catch(() => { /* no hearts or reminder this time */ });
     return () => { current = false; };
   }, [user?.userId, savesMoved]);
+  // Leaving the sign-in screen without signing in lets go of the wine.
+  useEffect(() => { if (!signInPrompt) pendingSave.current = null; }, [signInPrompt]);
   const toRate = useMemo(() => winesToRate(savedWines), [savedWines]);
   const savedIds = useMemo(() => new Set(savedWines.map((w) => w.wineId)), [savedWines]);
+  // Last night's table bottle, unless it's among their saved wines, which
+  // have their own reminder. Read again as they move around the app.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tablePick = useMemo(() => tablePickToRate(), [currentScreen, ratingTablePick, user?.userId]);
+  const askTablePick = tablePick && !savedIds.has(tablePick.wineId) ? tablePick : null;
 
   // Keep <html data-theme> in step with the preference and the system
   // setting. The Admin Portal always stays on the light theme.
@@ -408,6 +422,8 @@ function App() {
     // the "Discover Your Wine Profile" modal is not shown to them.
     if (getGuestQuiz()) quizPromptSuppressedRef.current = true;
     const promptContext = signInPrompt?.context || null;
+    // Someone saving or rating a wine gets to finish that first.
+    if (promptContext === 'save' || promptContext === 'rate') quizPromptSuppressedRef.current = true;
     // A table join or a friend invite suppresses the quiz prompt —
     // set the flag before the preferences check below can raise it.
     if (destination?.tableCode || destination?.inviteToken) {
@@ -427,6 +443,9 @@ function App() {
     } else if (destination?.restaurantId) {
       setPreSelectedRestaurant(destination.restaurantId);
       setCurrentScreen('discovery');
+    } else if (promptContext === 'rate') {
+      setRatingTablePick(tablePickToRate());
+      setCurrentScreen('profile');
     } else if (promptContext === 'profile' || destination?.screen === 'profile') {
       setCurrentScreen('profile');
     } else if (currentScreen === 'auth' || currentScreen === 'profile') {
@@ -440,8 +459,10 @@ function App() {
     // this phone, a quiz taken — moves into the account now. Nothing is
     // lost, so there is no reason to put off linking a number.
     linkVisitor(userData.userId, userData.token);
+    const saving = pendingSave.current;
+    if (saving) addGuestSave(saving);
     migrateGuestData({ userId: userData.userId, token: userData.token })
-      .then((moved) => { if (moved.quizMoved) setUserHasPreferences(true); if (moved.savesMoved) setSavesMoved((n) => n + 1); })
+      .then((moved) => { if (moved.quizMoved) setUserHasPreferences(true); if (moved.savesMoved) { setSavesMoved((n) => n + 1); if (saving) setJustSaved(true); } })
       .catch(() => {});
     setAnonQuizOpen(false);
     setSignInPrompt(null);
@@ -456,7 +477,8 @@ function App() {
     if (currentScreen !== 'discovery' || showQuiz || anonQuizOpen) findWinesKept.current = null;
   }, [currentScreen, showQuiz, anonQuizOpen]);
 
-  const requestSignIn = useCallback((context) => {
+  const requestSignIn = useCallback((context, wineToSave = null) => {
+    pendingSave.current = wineToSave;
     if (findWinesNow.current) findWinesKept.current = { ...findWinesNow.current, context };
     trackGuestEvent('signin_prompt_shown', { context });
     setSignInPrompt({ context, ...(SIGN_IN_CONTEXTS[context] || {}) });
@@ -623,7 +645,7 @@ function App() {
           ) : (
             <button
               className={`nav-btn ${signInPrompt ? 'active' : ''}`}
-              onClick={() => guardNav(() => { setAnonQuizOpen(false); requestSignIn('signin'); })}
+              onClick={() => guardNav(() => { setAnonQuizOpen(false); if (!signInPrompt) requestSignIn('signin'); })}
             >
               Sign in
             </button>
@@ -643,7 +665,21 @@ function App() {
             </button>
           </div>
         )}
-        {user && toRate.length > 0 && !showQuiz && currentScreen !== 'admin' && (
+        {askTablePick && !ratingTablePick && !showQuiz && !anonQuizOpen && !signInPrompt && currentScreen !== 'admin' && (
+          <button
+            type="button"
+            className="pending-ratings-banner"
+            onClick={() => {
+              if (!user) { requestSignIn('rate'); return; }
+              setRatingTablePick(askTablePick);
+              setCurrentScreen('profile');
+            }}
+          >
+            How was the table's pick, {askTablePick.wineName}? Tap to rate
+            <span className="pending-ratings-arrow" aria-hidden="true">→</span>
+          </button>
+        )}
+        {user && !askTablePick && toRate.length > 0 && !showQuiz && currentScreen !== 'admin' && (
           <button
             type="button"
             className="pending-ratings-banner"
@@ -715,6 +751,8 @@ function App() {
           <PairingDiscovery
             user={user}
             accountSavedIds={savedIds}
+            justSaved={justSaved}
+            onJustSavedShown={() => setJustSaved(false)}
             onWineSaved={(saved) => setSavedWines((prev) => [saved, ...prev])}
             kept={findWinesKept}
             current={findWinesNow}
@@ -741,6 +779,9 @@ function App() {
             inviteToken={pendingInviteToken}
             onInviteHandled={() => setPendingInviteToken(null)}
             onAccountDeleted={handleAccountDeleted}
+            onOpenRestaurant={handleMapRestaurantSelect}
+            tablePick={ratingTablePick}
+            onTablePickHandled={() => setRatingTablePick(null)}
           />
         ) : currentScreen === 'admin' ? (
           <AdminPortal />

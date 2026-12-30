@@ -55,7 +55,7 @@ test('no friends response carries a phone number, and everything still works', a
   assert.equal(ben[0].name, 'Ana Ruiz');
   assert.notEqual(ana[0].friendUserId, ben[0].friendUserId);
 
-  store.set(`users/${BEN}`, { name: 'Ben Ito', friendSharing: true });
+  store.set(`users/${BEN}`, { name: 'Ben Ito', termsVersion: '2026-12-30' });
   store.set(`users/${BEN}/pairing_history/x`, { wineName: 'Barolo' });
   const shared = await call(ANA, 'GET', `friends/${ana[0].friendUserId}/shared`);
   assert.equal(shared.body.saves[0].wineName, 'Barolo');
@@ -63,6 +63,22 @@ test('no friends response carries a phone number, and everything still works', a
   assert.equal((await call(ANA, 'DELETE', `friends/${ana[0].friendUserId}`)).status, 200);
   assert.equal((await call(BEN, 'GET', 'friends')).body.friends.length, 0);
   noPhones();
+});
+
+test('friends see loved wines, never passed ones, and older accounts only after the new terms', async () => {
+  const requestId = await connect();
+  await call(ANA, 'POST', `friends/requests/${requestId}/accept`);
+  store.set(`users/${BEN}`, { name: 'Ben Ito', termsVersion: '2026-12-24' });
+  store.set(`users/${BEN}/pairing_history/x`, { wineName: 'Barolo', rating: 'cellar' });
+  store.set(`users/${BEN}/pairing_history/y`, { wineName: 'Plonk', rating: 'pass' });
+  const [ben] = (await call(ANA, 'GET', 'friends')).body.friends;
+  const look = () => call(ANA, 'GET', `friends/${ben.friendUserId}/shared`);
+  assert.equal(ben.sharing, false);
+  assert.equal((await look()).body.saves, undefined);
+  await call(BEN, 'POST', 'auth/accept-terms', { termsVersion: '2026-12-30' });
+  assert.deepEqual((await look()).body.saves.map((s) => [s.wineName, s.rating]), [['Barolo', 'cellar']]);
+  assert.equal((await call(BEN, 'GET', 'friends/me/shared')).body.saves.length, 1);
+  assert.equal((await call(CAM, 'GET', `friends/${ben.friendUserId}/shared`)).status, 403);
 });
 
 test('declining a request and blocking a friend work by code', async () => {

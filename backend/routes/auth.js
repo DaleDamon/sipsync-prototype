@@ -216,7 +216,7 @@ router.get('/user/:userId', userAuth, async (req, res) => {
 router.put('/user/:userId', userAuth, async (req, res) => {
   try {
     const { userId } = req.params;
-    const { name, savedPreferences, customProfiles, quizProfile, friendSharing } = req.body;
+    const { name, savedPreferences, customProfiles, quizProfile } = req.body;
 
     const userRef = db.collection('users').doc(userId);
     const updateData = {};
@@ -225,8 +225,6 @@ router.put('/user/:userId', userAuth, async (req, res) => {
     if (savedPreferences) updateData.savedPreferences = savedPreferences;
     if (customProfiles !== undefined) updateData.customProfiles = customProfiles;
     if (quizProfile !== undefined) updateData.quizProfile = quizProfile;
-    // Phase 2 Friends: one global sharing toggle, off by default.
-    if (friendSharing !== undefined) updateData.friendSharing = friendSharing === true;
 
     if (Object.keys(updateData).length === 0) {
       return res.json({ message: 'Nothing to update', user: { userId } });

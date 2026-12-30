@@ -78,7 +78,7 @@ export const QUIZ_PROFILES = [
     "name": "Riesling Rhapsody",
     "wineType": "white",
     "dimensions": {
-      "acidity": 60,
+      "acidity": 75,
       "tannins": 15,
       "body": 45,
       "sweetness": 60,

@@ -323,7 +323,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
                   </div>
                   <div className="analytics-stat-card">
                     <div className="analytics-stat-value">{guestFunnel.guestSaves}</div>
-                    <div className="analytics-stat-label">Guests who saved on their phone</div>
+                    <div className="analytics-stat-label">Guests who tapped save</div>
                   </div>
                 </div>
                 <div className="funnel-steps">

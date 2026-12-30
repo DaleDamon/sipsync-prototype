@@ -35,7 +35,7 @@ export default function InviteLanding({ token, onSignIn, onBrowse }) {
             <p>
               SipSync matches your taste to the wine lists at {RESTAURANT_COUNT} Chicago restaurants,
               so the right bottle is an easy call. Connect with {inviterName || 'your friend'} to
-              pick bottles together.
+              pick bottles together and see each other's saved wines.
             </p>
           </>
         )}

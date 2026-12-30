@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import '../styles/PairingDiscovery.css';
 import { API_URL } from '../config';
 import SearchableSelect from './SearchableSelect';
-import { getGuestSaves, addGuestSave, getGuestQuiz } from '../utils/guestStore';
+import { getGuestSaves, getGuestQuiz } from '../utils/guestStore';
 import ServerCard from './ServerCard';
 import TableMode from './TableMode';
 import WineMatchCard from './WineMatchCard';
@@ -26,7 +26,7 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // kept / current: refs App uses to hand a guest's settings and search back
 // after the sign-in screen.
 // onRestaurantChange(id | null): App keeps the address on the open restaurant.
-function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled, kept, current, accountSavedIds, onWineSaved }) {
+function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled, kept, current, accountSavedIds, onWineSaved, justSaved, onJustSavedShown }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(preSelectedRestaurant || null);
   const [restaurantNotFound, setRestaurantNotFound] = useState(false);
@@ -136,7 +136,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const [guideOver, setGuideOver] = useState(() => !!localStorage.getItem('sipsync_tour_seen'));
   const resultsRef = useRef(null);
   const [emptyNote, setEmptyNote] = useState(null); // why there are no results: { title, hint }
-  const [saveNote, setSaveNote] = useState(null); // the short note after a save: { text, guest }
+  const [saveNote, setSaveNote] = useState(''); // the short note after a save
+  const [ratingsUsed, setRatingsUsed] = useState(0); // how many of their ratings shaped these matches
   const [loadingTimestamp, setLoadingTimestamp] = useState(false);
 
   const debounceTimer = useRef(null);
@@ -972,7 +973,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     try {
       const response = await fetch(`${API_URL}/pairings/find`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // Signed in, their ratings shape the order; matching works without.
+          ...(user?.userId ? { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` } : {}),
+        },
         body: JSON.stringify({
           restaurantId: selectedRestaurant,
           userPreferences: preferences,
@@ -995,10 +1000,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         }
         const scored = (wines) => (hasTaste
           ? wines || []
-          : (wines || []).map(({ matchScore, scoreBreakdown, ...wine }) => wine));
+          : (wines || []).map(({ matchScore, scoreBreakdown, ratingNote, ...wine }) => wine));
         setMatches(scored(data.matches));
         setMoreMatches(scored(data.moreMatches));
         setMoreShown(0);
+        setRatingsUsed(hasTaste ? data.ratingsUsed || 0 : 0);
         if (data.matches.length === 0) {
           const type = preferences.wineType;
           setEmptyNote(type !== 'any' && data.typeOnList === false
@@ -1021,45 +1027,52 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const saveNoteTimer = useRef(null);
   useEffect(() => () => clearTimeout(saveNoteTimer.current), []);
   const confirmSave = (saved) => {
-    const key = saved.guest ? 'sipsync_save_explained_guest' : 'sipsync_save_explained';
+    const key = 'sipsync_save_explained';
     if (!localStorage.getItem(key)) {
       try { localStorage.setItem(key, '1'); } catch (e) { /* storage blocked: explain again next time */ }
       setConfirmationModal(saved);
       return;
     }
-    clearTimeout(saveNoteTimer.current);
-    setSaveNote({
-      guest: !!saved.guest,
-      text: `${saved.alreadySaved ? 'Already saved' : 'Saved'} ${saved.guest ? 'on this phone' : 'in your Profile'}`,
-    });
-    saveNoteTimer.current = setTimeout(() => setSaveNote(null), 4000);
+    showSaveNote(saved.alreadySaved ? 'Already saved in your Profile' : 'Saved in your Profile');
   };
+  const showSaveNote = (text) => {
+    clearTimeout(saveNoteTimer.current);
+    setSaveNote(text);
+    saveNoteTimer.current = setTimeout(() => setSaveNote(''), 4000);
+  };
+  // A guest tapped the heart, signed in, and the wine is in their account now.
+  useEffect(() => {
+    if (!justSaved) return;
+    showSaveNote('Saved in your Profile');
+    if (onJustSavedShown) onJustSavedShown();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [justSaved]);
 
   const savePairing = async (wine, restaurantIdOverride = null, restaurantNameOverride = null) => {
     const effectiveRestaurantId = restaurantIdOverride || selectedRestaurant;
     const effectiveRestaurantName = restaurantNameOverride || restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '';
 
     if (!user || !user.userId) {
-      // Soft gate: a guest's save stays on this phone (no account needed
-      // to try it) and moves into their account when they link a number.
-      const alreadySaved = addGuestSave({
-        restaurantId: effectiveRestaurantId,
-        wineId: wine.wineId,
-        ...(typeof wine.matchScore === 'number' ? { matchScore: wine.matchScore } : {}),
-        wineName: getWineDisplayName(wine),
-        restaurantName: effectiveRestaurantName,
-        wineType: wine.type || '',
-        acidity: wine.acidity || '',
-        tannins: wine.tannins || '',
-        bodyWeight: wine.bodyWeight || '',
-        sweetnessLevel: wine.sweetnessLevel || '',
-        price: wine.price || 0,
-        glassPrice: wine.glassPrice || 0,
-        region: wine.region || '',
-      });
-      if (!alreadySaved) trackEvent('guest_wine_saved', { restaurantId: effectiveRestaurantId });
-      setSavedWineIds(prev => new Set([...prev, wine.wineId]));
-      confirmSave({ wineName: getWineDisplayName(wine), alreadySaved, guest: true, guestCount: getGuestSaves().length });
+      // Saving needs an account. The wine goes along to the sign-in screen
+      // and is saved the moment they're in.
+      trackEvent('guest_wine_saved', { restaurantId: effectiveRestaurantId });
+      if (onRequestSignIn) {
+        onRequestSignIn('save', {
+          restaurantId: effectiveRestaurantId,
+          wineId: wine.wineId,
+          ...(typeof wine.matchScore === 'number' ? { matchScore: wine.matchScore } : {}),
+          wineName: getWineDisplayName(wine),
+          restaurantName: effectiveRestaurantName,
+          wineType: wine.type || '',
+          acidity: wine.acidity || '',
+          tannins: wine.tannins || '',
+          bodyWeight: wine.bodyWeight || '',
+          sweetnessLevel: wine.sweetnessLevel || '',
+          price: wine.price || 0,
+          glassPrice: wine.glassPrice || 0,
+          region: wine.region || '',
+        });
+      }
       return;
     }
 
@@ -1233,8 +1246,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     if (!servedWine) return;
     trackEvent('server_card_helpful', { helpful, wineName: servedWine.wineName });
     // Soft gate: "Yes, I got it" is the strongest moment to offer keeping
-    // the wine — a guest's yes saves it on this phone and shows the
-    // link-your-number option in the confirmation.
+    // the wine: a guest's yes goes to sign-in, with the wine.
     if (helpful && (!user || !user.userId)) {
       const wine = [...matches, ...moreMatches].find(w => w.wineId === servedWine.wineId);
       if (wine) savePairing(wine);
@@ -1266,6 +1278,17 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       </span>
     </div>
   );
+
+  // From Search to that restaurant in Find Wines, ready for their taste.
+  const openFromSearch = (restaurantId) => {
+    setSearchMode('matching');
+    setSearchKeyword('');
+    setSearchFilters(EMPTY_FILTERS);
+    clearSearchResults();
+    setError('');
+    setSelectedRestaurant(restaurantId);
+    window.scrollTo(0, 0);
+  };
 
   // Render search results grouped by restaurant
   const renderSearchResults = () => {
@@ -1309,7 +1332,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         {searchResults.map(restaurant => (
           <div key={restaurant.restaurantId} className="restaurant-group">
             <div className="restaurant-header">
-              <h4>{restaurant.restaurantName}</h4>
+              <h4>
+                <button type="button" className="group-name" onClick={() => openFromSearch(restaurant.restaurantId)}>
+                  {restaurant.restaurantName}
+                </button>
+              </h4>
               <span className="restaurant-city">{restaurant.restaurantCity}</span>
               <span className="wine-count">{restaurant.wines.length} {restaurant.wines.length === 1 ? 'wine' : 'wines'}</span>
               {restaurant.lastUpdated && formatListDate(restaurant.lastUpdated) && (
@@ -1468,6 +1495,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           myProfileLabel={activeProfileName || quizProfile || null}
           initial={tableState}
           onExit={leaveTableScreen}
+          onRequestSignIn={onRequestSignIn}
           onStartQuiz={() => { leaveTableScreen(); if (onStartQuiz) onStartQuiz(); }}
         />
       </div>
@@ -1516,41 +1544,16 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           <div className="confirmation-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content">
               <div className="modal-icon">🍷</div>
-              <h3>
-                {confirmationModal.guest
-                  ? (confirmationModal.alreadySaved ? 'Already saved on this phone' : 'Saved on this phone')
-                  : (confirmationModal.alreadySaved ? 'Already Saved' : 'Wine Saved!')}
-              </h3>
+              <h3>{confirmationModal.alreadySaved ? 'Already Saved' : 'Wine Saved!'}</h3>
               <p className="selected-wine">{confirmationModal.wineName}</p>
-              {confirmationModal.guest ? (
-                <>
-                  <p className="modal-message">
-                    {confirmationModal.guestCount > 1
-                      ? `You have ${confirmationModal.guestCount} wines saved on this phone. Link your number so you don't lose them — they'll be there next time, on any phone.`
-                      : "Link your number so you don't lose it — it'll be there next time, on any phone."}
-                  </p>
-                  <button
-                    className="modal-close-btn"
-                    onClick={() => { setConfirmationModal(null); if (onRequestSignIn) onRequestSignIn('save'); }}
-                  >
-                    Link my number
-                  </button>
-                  <button className="modal-secondary-btn" onClick={() => setConfirmationModal(null)}>
-                    Not now
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="modal-message">
-                    {confirmationModal.alreadySaved
-                      ? "This wine is already in your saved wines. You'll find it in your Profile."
-                      : "It's in your Profile. We'll ask how you liked it tomorrow, or you can rate it there any time."}
-                  </p>
-                  <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
-                    Got it!
-                  </button>
-                </>
-              )}
+              <p className="modal-message">
+                {confirmationModal.alreadySaved
+                  ? "This wine is already in your saved wines. You'll find it in your Profile."
+                  : "It's in your Profile. We'll ask how you liked it tomorrow, or you can rate it there any time."}
+              </p>
+              <button className="modal-close-btn" onClick={() => setConfirmationModal(null)}>
+                Got it!
+              </button>
             </div>
           </div>
         </div>
@@ -1568,10 +1571,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
       {saveNote && (
         <div className="save-note" role="status">
-          <span>♥ {saveNote.text}</span>
-          {saveNote.guest && onRequestSignIn && (
-            <button type="button" onClick={() => onRequestSignIn('save')}>Sign in to keep it</button>
-          )}
+          <span>♥ {saveNote}</span>
         </div>
       )}
 
@@ -2175,7 +2175,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           <>
             <h3>{hasTaste ? 'Matching Wines' : 'Wines on This List'}</h3>
             {hasTaste && matches.length > 0 && (
-              <p className="taste-estimate-note">AI estimates how each wine tastes, so scores are a guide.</p>
+              <p className="taste-estimate-note">AI estimates how each wine tastes, so scores are a guide.{ratingsUsed > 0 && ` Shaped by your ${ratingsUsed} ratings.`}</p>
             )}
             {!hasTaste && matches.length > 0 && (
               <div className="taste-hint">

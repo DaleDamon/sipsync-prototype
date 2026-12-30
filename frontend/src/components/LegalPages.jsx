@@ -9,7 +9,7 @@ import { RESTAURANT_COUNT } from '../utils/restaurantCount';
 // The date the Terms last changed. People agree to this version when they
 // sign in; anyone signed in under an older one is asked again. Change it, and
 // the date shown on the page, whenever the meaning of the Terms changes.
-export const TERMS_VERSION = '2026-12-24';
+export const TERMS_VERSION = '2026-12-30';
 
 export function AboutPage({ onBack }) {
   return (
@@ -66,7 +66,7 @@ export function PrivacyPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Privacy Policy</h2>
-      <p className="legal-updated">Last updated December 28, 2026</p>
+      <p className="legal-updated">Last updated December 30, 2026</p>
 
       <h3>What we collect when you sign in</h3>
       <ul>
@@ -83,8 +83,8 @@ export function PrivacyPage({ onBack }) {
 
       <h3>Browsing without an account</h3>
       <p>
-        Wines you save and quiz answers stay on your device until you sign in, and
-        then move into your account. We also store a random ID on your device and use
+        Quiz answers stay on your device until you sign in, and then move into your
+        account. Saving a wine needs an account. We also store a random ID on your device and use
         it to record a few basic actions, such as viewing a restaurant, searching,
         seeing matches, sharing a link, joining a table, or being asked to sign in. If you later sign in on that device, we
         link that ID, and what it recorded, to your account.
@@ -110,7 +110,7 @@ export function PrivacyPage({ onBack }) {
 
       <h3>How we use it</h3>
       <p>
-        To run SipSync, personalize your matches, fix problems, and see which parts of
+        To run SipSync, personalize your matches (including from how you rate wines), fix problems, and see which parts of
         the app are useful. We don't sell your personal information, and we don't
         share it with restaurants or advertisers.
       </p>
@@ -126,9 +126,11 @@ export function PrivacyPage({ onBack }) {
       <h3>Friends</h3>
       <p>
         Anyone with your invite link can see your first name. People you connect with
-        can see your name. Sharing is off by default: if you turn it on, your friends
-        can also see your wine type, your taste profile, and the wines you've saved,
-        with the restaurants and dates. Friends never see your phone number, and we
+        can see your name, your wine type, your taste profile, and the wines you've
+        saved, with the restaurants and dates, and which ones you'd order again or
+        loved. They don't see wines you rated Pass. This comes with being connected, so
+        there's no separate setting: you choose who to connect with, and you can remove
+        or block a friend, or remove a saved wine, at any time. Friends never see your phone number, and we
         never access your contacts.
       </p>
 
@@ -156,7 +158,8 @@ export function PrivacyPage({ onBack }) {
       <p>
         A sign-in token keeps you signed in for up to six months after your last visit;
         signing out removes it. Your device also remembers small settings, such as your
-        last budget, dark mode, and tips you've closed.
+        last budget, dark mode, tips you've closed, and the last bottle your table
+        chose, so we can ask how it was.
       </p>
 
       <h3>Your choices</h3>
@@ -189,7 +192,7 @@ export function TermsPage({ onBack }) {
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
       <h2>Terms of Use</h2>
-      <p className="legal-updated">Last updated December 24, 2026</p>
+      <p className="legal-updated">Last updated December 30, 2026</p>
 
       <h3>The service</h3>
       <p>
@@ -210,6 +213,13 @@ export function TermsPage({ onBack }) {
         You sign in with a code we text to your phone. Use your own number, and don't
         share your codes. Message and data rates may apply. We don't send marketing
         texts. You can delete your account in Profile at any time.
+      </p>
+
+      <h3>Friends</h3>
+      <p>
+        When you connect with someone, you each see the other's taste profile and saved
+        wines, including the ones you loved. Only connect with people you're happy to
+        share that with. You can remove a friend at any time.
       </p>
 
       <h3>Accuracy</h3>
