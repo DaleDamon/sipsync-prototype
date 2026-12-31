@@ -123,7 +123,7 @@ test('a friend holding only a table code can enter it before picking a restauran
     : base(url, options)));
   render(<PairingDiscovery user={null} onStartQuiz={() => {}} />);
   await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-  const join = await screen.findByText('Join with a code');
+  const join = await screen.findByText('Join table with code');
   expect(screen.queryByText(/Ordering for the table/)).toBeNull();
   fireEvent.click(join);
   expect(await screen.findByLabelText('Table code')).toBeTruthy();

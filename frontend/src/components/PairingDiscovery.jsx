@@ -1797,7 +1797,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
             className="table-join-link"
             onClick={() => setTableState({ kind: 'join', code: '' })}
           >
-            Join with a code
+            Join table with code
           </button>
         </div>
 

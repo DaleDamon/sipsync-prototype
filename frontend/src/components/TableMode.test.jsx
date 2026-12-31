@@ -108,5 +108,5 @@ test('ending the table asks first', async () => {
 test('the code on the table screen says where friends enter it', async () => {
   await atTable();
   expect(screen.getByText('ABC123')).toBeTruthy();
-  expect(screen.getByText(/Join with a code/)).toBeTruthy();
+  expect(screen.getByText(/Join table with code/)).toBeTruthy();
 });
