@@ -584,7 +584,7 @@ const GUEST_EVENT_TYPES = new Set([
   'content_shared',
 ]);
 const SHARE_TYPES = new Set(['restaurant', 'saved_wine', 'quiz_result', 'table', 'table_pick']);
-const SIGNIN_CONTEXTS = new Set(['save', 'quiz', 'profile', 'table', 'preferences', 'report', 'signin']);
+const SIGNIN_CONTEXTS = new Set(['save', 'quiz', 'profile', 'table', 'preferences', 'report', 'signin', 'rate']);
 const VISITOR_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const guestEventLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300 });
 
