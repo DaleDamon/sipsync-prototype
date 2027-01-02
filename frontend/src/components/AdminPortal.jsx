@@ -880,7 +880,7 @@ function AdminPortal() {
     {/* Kept in the page, out of sight, so an open review survives the sign-in */}
     <div className="admin-portal" hidden={expired}>
       <div className="admin-header">
-        <h2>Admin Portal</h2>
+        <h1>Admin Portal</h1>
         <div className="admin-header-right">
           <span className="admin-email">{adminUser.email} ({adminUser.role})</span>
           <button className="admin-logout-btn" onClick={() => askToLeave(handleAdminLogout)}>Logout</button>

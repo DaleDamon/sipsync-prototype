@@ -110,7 +110,7 @@ function QuizResults({ result, answers, user, onComplete, onRetake, anonymous, o
   return (
     <div className="results-container">
       <div className="results-content">
-        <h2>🎉 Your Wine Profile</h2>
+        <h1>🎉 Your Wine Profile</h1>
 
         <div className="profile-card">
           <h3>{profileName}</h3>

@@ -752,6 +752,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       });
       if (!response.ok) throw new Error('Failed to save');
       setCustomProfiles(updatedProfiles);
+      showSaveNote(`Saved as ${newProfile.name}`, '✓');
       setShowSaveModal(false);
       setNewProfileName('');
       setReplaceTargetId('');
@@ -1105,10 +1106,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     }
     showSaveNote(saved.alreadySaved ? 'Already saved in your Profile' : 'Saved in your Profile');
   };
-  const showSaveNote = (text) => {
+  const showSaveNote = (text, mark = '♥') => {
     clearTimeout(saveNoteTimer.current);
     setFailNote('');
-    setSaveNote(text);
+    setSaveNote(`${mark} ${text}`);
     saveNoteTimer.current = setTimeout(() => setSaveNote(''), 4000);
   };
   const showFailNote = (text) => {
@@ -1585,7 +1586,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
   return (
     <div className="discovery-container">
-      <h2>Find Your Perfect Wine</h2>
+      <h1>Find Your Perfect Wine</h1>
       <p className="discovery-intro">
         Real wine lists from {RESTAURANT_COUNT} Chicago restaurants, prices included.
       </p>
@@ -1652,7 +1653,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
       {saveNote && (
         <div className="save-note" role="status">
-          <span>♥ {saveNote}</span>
+          <span>{saveNote}</span>
         </div>
       )}
       {failNote && (
@@ -1899,8 +1900,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           <button type="button" className="guide-action" onClick={onStartQuiz}>Take the quiz</button>)}
         <div className="pref-row">
           <div className="pref-item">
-            <label>Quick-fill from profile</label>
+            <label htmlFor="quick-fill">Quick-fill from profile</label>
             <select
+              id="quick-fill"
               className={`profile-dropdown${!activeProfileName ? ' placeholder' : ''}`}
               value={(() => {
                 if (!activeProfileName) return '';

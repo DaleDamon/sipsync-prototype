@@ -154,7 +154,7 @@ function AuthScreen({ onLogin, title, subtitle }) {
   return (
     <div className="auth-container">
       <div className="auth-card">
-        <h2>{heading}</h2>
+        <h1>{heading}</h1>
         <p className="subtitle">{lead}</p>
 
         {error && <div className="error-message" role="alert">{error}</div>}

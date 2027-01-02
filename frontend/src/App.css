@@ -327,3 +327,21 @@ body {
   padding: 12px 16px;
   min-height: 44px;
 }
+
+/* An address that names no page */
+.not-found-page {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 64px 20px;
+  text-align: center;
+}
+
+.not-found-page h1 {
+  margin-bottom: 12px;
+  color: var(--brand-text);
+}
+
+.not-found-page p {
+  margin-bottom: 24px;
+  color: var(--text);
+}

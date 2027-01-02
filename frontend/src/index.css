@@ -29,7 +29,7 @@
   --text-ghost: #6b6b6b;
   --text-faintest: #dddddd;
   --text-deep: #2b0a0a;
-  --tan-text: #9e8878;
+  --tan-text: #7a6555;
   --border: #dddddd;
   --border-light: #e0e0e0;
   --border-strong: #cccccc;
@@ -83,8 +83,8 @@
   --info-deep: #3a7bc8;
   --info-bg: #e3f2fd;
   --info-bg-faint: #f0f8ff;
-  --fill-neutral: #999999;
-  --fill-neutral-hover: #777777;
+  --fill-neutral: #6e6e6e;
+  --fill-neutral-hover: #5a5a5a;
   --fill-neutral-strong: #555555;
   --tint-rose: #fdf6f6;
   --tint-rose-soft: #f9f6f6;
@@ -237,4 +237,9 @@ code {
   color: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* One per page: its title, for screen readers and search engines. */
+h1 {
+  font-size: 1.5em;
 }

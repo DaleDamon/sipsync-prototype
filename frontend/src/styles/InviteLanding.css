@@ -18,7 +18,7 @@
 
 .invite-glass { font-size: 40px; }
 
-.invite-card h2 {
+.invite-card :is(h1, h2) {
   color: var(--text-deep);
   font-size: 22px;
   margin: 12px 0 10px;

@@ -12,7 +12,7 @@
   width: 100%;
 }
 
-.results-content > h2 {
+.results-content > :is(h1, h2) {
   text-align: center;
   color: var(--brand-text);
   font-size: 32px;
@@ -238,7 +238,7 @@
     min-height: auto;
   }
 
-  .results-content > h2 {
+  .results-content > :is(h1, h2) {
     font-size: 24px;
     margin-bottom: 25px;
   }

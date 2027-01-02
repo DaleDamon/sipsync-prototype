@@ -26,12 +26,12 @@ export default function InviteLanding({ token, onSignIn, onBrowse }) {
         <div className="invite-glass" aria-hidden="true">🍷</div>
         {failed ? (
           <>
-            <h2>This invite link doesn't work anymore</h2>
+            <h1>This invite link doesn't work anymore</h1>
             <p>It may have been reset by the person who sent it. Ask them for a fresh link — or just sign in and start finding wines.</p>
           </>
         ) : (
           <>
-            <h2>{inviterName ? `${inviterName} invited you to SipSync` : 'You’re invited to SipSync'}</h2>
+            <h1>{inviterName ? `${inviterName} invited you to SipSync` : 'You’re invited to SipSync'}</h1>
             <p>
               SipSync matches your taste to the wine lists at {RESTAURANT_COUNT} Chicago restaurants,
               so the right bottle is an easy call. Connect with {inviterName || 'your friend'} to

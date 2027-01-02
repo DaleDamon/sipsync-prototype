@@ -347,7 +347,7 @@ function WineQuiz({ user, onComplete, onProgressChange, anonymous, onAnonymousRe
         >
           ✕
         </button>
-        <h2>Discover Your Wine Profile</h2>
+        <h1>Discover Your Wine Profile</h1>
         <p>About {MAX_QUESTIONS} quick questions. We stop as soon as we know your style.</p>
       </div>
 

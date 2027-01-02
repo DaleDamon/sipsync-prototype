@@ -45,7 +45,7 @@ function AdminLogin({ onAdminLogin, notice }) {
     <div className="admin-login-container">
       <div className="admin-login-card">
         <div className="admin-badge">Restaurant Admin</div>
-        <h2>Admin Portal</h2>
+        <h1>Admin Portal</h1>
         <p className="subtitle">Manage your restaurant's wine menu</p>
 
         {notice && !error && <div className="admin-login-notice" role="alert">{notice}</div>}

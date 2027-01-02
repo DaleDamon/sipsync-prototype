@@ -54,41 +54,6 @@
   transition: all 0.3s ease;
 }
 
-.reference-polygon {
-  opacity: 0.5;
-}
-
-.graph-legend {
-  display: flex;
-  gap: 24px;
-  margin: 20px 0;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.legend-box {
-  width: 20px;
-  height: 20px;
-  border-radius: 3px;
-  border: 2px solid var(--border-dark);
-}
-
-.legend-line {
-  width: 30px;
-  height: 2px;
-  background: var(--fill-neutral);
-  position: relative;
-  background-image: linear-gradient(90deg, var(--fill-neutral) 0%, var(--fill-neutral) 40%, transparent 40%, transparent 60%, var(--fill-neutral) 60%, var(--fill-neutral) 100%);
-}
-
 .graph-interpretation {
   width: 100%;
   margin-top: 20px;
@@ -135,10 +100,6 @@
     max-width: 100%;
   }
 
-  .graph-legend {
-    gap: 16px;
-  }
-
   .graph-interpretation ul {
     grid-template-columns: 1fr;
   }
@@ -167,10 +128,6 @@
 
 .axis-line {
   stroke: var(--svg-axis);
-}
-
-.reference-polygon {
-  stroke: var(--border-strong);
 }
 
 .axis-label {

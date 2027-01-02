@@ -128,6 +128,34 @@ const readStoredDestination = () => {
   }
 };
 
+// "/" and the addresses of screens that open another way. Any other address
+// that names no screen was mistyped, or is gone.
+const isUnknownPath = (pathname) => !destinationForPath(pathname)
+  && !['', 'index', 'admin', 'auth', 'restaurant', 'table', 'invite'].includes(pathname.split('/')[1].replace(/\.html$/, ''))
+  && !screenForPath(pathname.replace(/\.html$/, ''));
+const screenForVisit = (destination) => destination?.screen
+  || (isUnknownPath(window.location.pathname) ? 'notfound' : 'discovery');
+
+// Browser tabs, bookmarks and history name the page. Find Wines adds the
+// restaurant itself.
+const DEFAULT_TITLE = 'SipSync - Chicago Restaurant Wine Lists';
+const TITLES = {
+  map: 'Map', about: 'About', privacy: 'Privacy Policy', terms: 'Terms of Use', profile: 'Profile', quiz: 'Wine Quiz', notfound: 'Page not found',
+};
+
+function NotFoundPage({ onFindWines, onMap }) {
+  return (
+    <div className="not-found-page">
+      <h1>We couldn't find that page</h1>
+      <p>The address may be mistyped, or the page may have moved.</p>
+      <div className="modal-actions">
+        <button className="modal-btn primary" onClick={onFindWines}>Find Wines</button>
+        <button className="modal-btn secondary" onClick={onMap}>Open the map</button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [user, setUser] = useState(null);
   const [currentScreen, setCurrentScreen] = useState('auth');
@@ -263,7 +291,7 @@ function App() {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
       } else {
-        setCurrentScreen(destination?.screen || 'discovery');
+        setCurrentScreen(screenForVisit(destination));
       }
     } else {
       // Soft gate: a signed-out visitor opens the app itself — Find
@@ -290,12 +318,19 @@ function App() {
         setCurrentScreen('discovery');
       } else {
         // Profile, for a guest, is the in-context sign-in screen.
-        setCurrentScreen(destination?.screen || 'discovery');
+        setCurrentScreen(screenForVisit(destination));
       }
     }
   }, []);
 
   useEffect(() => { logVisit(); }, []);
+
+  const titled = showQuiz || anonQuizOpen ? 'quiz' : currentScreen;
+  useEffect(() => {
+    if (!TITLES[titled]) return undefined;
+    document.title = `${TITLES[titled]} | SipSync`;
+    return () => { document.title = DEFAULT_TITLE; };
+  }, [titled]);
 
   // Phone Back closes the quiz (asking first when there are answers) and the
   // sign-in screen, and returns to what was underneath.
@@ -355,7 +390,7 @@ function App() {
         setPreSelectedRestaurant(destination.restaurantId);
         setCurrentScreen('discovery');
       } else {
-        const screen = destination?.screen || 'discovery';
+        const screen = screenForVisit(destination);
         // Back to plain Find Wines closes the restaurant.
         if (screen === 'discovery') setPreSelectedRestaurant(null);
         setCurrentScreen(screen);
@@ -740,6 +775,8 @@ function App() {
             <PrivacyPage onBack={() => setCurrentScreen('discovery')} />
           ) : currentScreen === 'terms' ? (
             <TermsPage onBack={() => setCurrentScreen('discovery')} />
+          ) : currentScreen === 'notfound' ? (
+            <NotFoundPage onFindWines={() => setCurrentScreen('discovery')} onMap={() => setCurrentScreen('map')} />
           ) : currentScreen === 'auth' ? null : (
             <PairingDiscovery
               user={null}
@@ -801,6 +838,8 @@ function App() {
           <PrivacyPage onBack={() => setCurrentScreen('discovery')} />
         ) : currentScreen === 'terms' ? (
           <TermsPage onBack={() => setCurrentScreen('discovery')} />
+        ) : currentScreen === 'notfound' ? (
+          <NotFoundPage onFindWines={() => setCurrentScreen('discovery')} onMap={() => setCurrentScreen('map')} />
         ) : null}
       </main>
 
@@ -818,7 +857,7 @@ function App() {
             <FeedbackButton user={user} currentScreen={currentScreen} />
           </>
         )}
-        <p className="footer-age">© 2026 SipSync™ · Chicago, IL</p>
+        <p className="footer-age">© {new Date().getFullYear()} SipSync™ · Chicago, IL</p>
         <p className="footer-age">For ages 21 and over. Please drink responsibly.</p>
       </footer>
 

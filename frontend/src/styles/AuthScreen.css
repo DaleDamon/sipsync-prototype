@@ -16,7 +16,7 @@
   width: 100%;
 }
 
-.auth-card h2 {
+.auth-card :is(h1, h2) {
   color: var(--brand-text);
   margin-bottom: 10px;
   text-align: center;

@@ -601,12 +601,13 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
   return (
     <div className="profile-container">
       <div className="profile-header">
-        <h2>Your Profile</h2>
+        <h1>Your Profile</h1>
         <div className="user-info">
           <p className="user-name">{user?.name || 'You'}</p>
           <div className="user-profile-selector">
-            <label className="user-profile-selector-label">🍷 Wine Profile</label>
+            <label className="user-profile-selector-label" htmlFor="profile-in-use">🍷 Wine Profile</label>
             <select
+              id="profile-in-use"
               className="user-profile-selector-select"
               value={
                 (() => {
@@ -671,7 +672,8 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
             </div>
           )}
           <p className="user-stats">
-            {pairingHistory.length} saved {pairingHistory.length === 1 ? 'wine' : 'wines'} from {visitedRestaurants.length} {visitedRestaurants.length === 1 ? 'restaurant' : 'restaurants'}
+            {pairingHistory.length === 0 ? 'No saved wines yet'
+              : `${pairingHistory.length} saved ${pairingHistory.length === 1 ? 'wine' : 'wines'}${visitedRestaurants.length ? ` from ${visitedRestaurants.length} ${visitedRestaurants.length === 1 ? 'restaurant' : 'restaurants'}` : ''}`}
           </p>
           <div className="appearance-setting">
             <span className="appearance-setting-label">Appearance</span>
@@ -1143,7 +1145,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                     <div className="ua-insight-card">
                       <div className="ua-insight-label">Favorite Spot</div>
                       <div className="ua-insight-value">{favoriteRestaurant.name}</div>
-                      <div className="ua-insight-sub">{favoriteRestaurant.count} wines saved here</div>
+                      <div className="ua-insight-sub">{favoriteRestaurant.count} {favoriteRestaurant.count === 1 ? 'wine' : 'wines'} saved here</div>
                     </div>
                   )}
                   {priceTendency && (
@@ -1232,7 +1234,9 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                           <span>Taste: {rec.savedMatchPct}%</span>
                         </div>
                         {rec.restaurantName && (
-                          <div className="ua-next-wine-rest">At {rec.restaurantName}</div>
+                          <button type="button" className="ua-rec-open" onClick={() => onOpenRestaurant(rec.restaurantId)}>
+                            See the list at {rec.restaurantName}
+                          </button>
                         )}
                       </div>
                     ))}

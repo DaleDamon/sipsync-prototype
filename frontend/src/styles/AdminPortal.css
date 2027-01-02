@@ -13,7 +13,7 @@
   border-bottom: 2px solid #f0f0f0;
 }
 
-.admin-header h2 {
+.admin-header :is(h1, h2) {
   color: #8b0000;
   font-size: 24px;
   margin: 0;

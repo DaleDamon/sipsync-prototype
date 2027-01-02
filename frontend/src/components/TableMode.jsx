@@ -275,6 +275,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const [myDealBreakers, setMyDealBreakers] = useState([]);
   const [ceilingDraft, setCeilingDraft] = useState('');
   const ceilingRef = useRef(null);
+  const [pickShared, setPickShared] = useState('');
   const [failed, setFailed] = useState({}); // what didn't go through, by button
   const [serverWine, setServerWine] = useState(null); // { wine, backupPool }
   const [savedPick, setSavedPick] = useState(false);
@@ -777,6 +778,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       text: `We picked the ${pick.displayName} at ${session.restaurantName}${pick.price ? ` — $${pick.price} a bottle` : ''}.`,
       url: restaurantLink(session.restaurantId, 'table-pick'),
     });
+    setPickShared({ shared: 'Sent ✓', copied: 'Link copied. Paste it in a message.', failed: "Couldn't share it. Please try again." }[result] || '');
     if (wasShared(result)) trackEvent('content_shared', { shareType: 'table_pick', restaurantId: session.restaurantId });
   };
 
@@ -835,7 +837,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     return (
       <div className="table-mode">
         <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
-        <h2 className="tm-title">Your table is open somewhere else</h2>
+        <h1 className="tm-title">Your table is open somewhere else</h1>
         <p className="tm-note">You opened it on another device or browser. You can bring it back here.</p>
         {error && <p className="tm-error">{error}</p>}
         <button type="button" className="tm-primary" disabled={busy} onClick={bringBack}>
@@ -858,7 +860,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     return (
       <div className="table-mode">
         <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
-        <h2 className="tm-title">Ordering for the table?</h2>
+        <h1 className="tm-title">Ordering for the table?</h1>
         <p className="tm-note">
           Start a table at <strong>{restaurantName}</strong>. Everyone joins with a link or
           code, adds their tastes, and SipSync finds the bottle that works for the whole table.
@@ -907,7 +909,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     return (
       <div className="table-mode">
         <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
-        <h2 className="tm-title">Join a table</h2>
+        <h1 className="tm-title">Join a table</h1>
         {showCodeRow && (
           <div className="tm-field">
             <label className="tm-label" htmlFor="tm-code">Table code</label>
@@ -993,7 +995,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
     return (
       <div className="table-mode">
         <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
-        <h2 className="tm-title">Table's over</h2>
+        <h1 className="tm-title">Table's over</h1>
         <p className="tm-note">{session?.restaurantName}</p>
         {pick ? (
           <div className="tm-end-pick">
@@ -1014,6 +1016,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
                 Send this pick
               </button>
             </div>
+            {pickShared && <p className="tm-note" role="status">{pickShared}</p>}
             {failed.save && <p className="tm-error" role="alert">{failed.save}</p>}
           </div>
         ) : (
@@ -1053,7 +1056,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       <button type="button" className="tm-back" onClick={onExit}>← Back to Find Wines</button>
       <div className="tm-table-head">
         <div>
-          <h2 className="tm-title">{session.restaurantName || restaurantName}</h2>
+          <h1 className="tm-title">{session.restaurantName || restaurantName}</h1>
           <p className="tm-code-display">Code <strong>{code}</strong></p>
           <p className="tm-code-hint">Friends can enter this under “Join table with code” on Find Wines.</p>
         </div>

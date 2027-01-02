@@ -397,7 +397,7 @@ function RestaurantMap({ onRestaurantSelect }) {
 
   return (
     <div className="map-container">
-      <h2>🗺️ Restaurants Across Chicago</h2>
+      <h1>🗺️ Restaurants Across Chicago</h1>
       <p className="map-subtitle">Tap a restaurant to see details and find matches</p>
 
       {/* Phase 1 item 3: Near me — location requested only on tap */}

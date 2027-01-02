@@ -15,7 +15,7 @@ export function AboutPage({ onBack }) {
   return (
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
-      <h2>About SipSync</h2>
+      <h1>About SipSync</h1>
       <p>
         SipSync helps you find a wine you'll love at Chicago restaurants. Tell us what
         you're in the mood for — or what you usually like — and we match it against the
@@ -65,7 +65,7 @@ export function PrivacyPage({ onBack }) {
   return (
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
-      <h2>Privacy Policy</h2>
+      <h1>Privacy Policy</h1>
       <p className="legal-updated">Last updated December 30, 2026</p>
 
       <h3>What we collect when you sign in</h3>
@@ -191,7 +191,7 @@ export function TermsPage({ onBack }) {
   return (
     <div className="legal-page">
       {onBack && <button className="legal-back" onClick={onBack}>← Back</button>}
-      <h2>Terms of Use</h2>
+      <h1>Terms of Use</h1>
       <p className="legal-updated">Last updated December 30, 2026</p>
 
       <h3>The service</h3>

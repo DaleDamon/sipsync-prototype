@@ -30,12 +30,13 @@ function PolarGraph({ preferences, profileName }) {
     return colors[wineType] || '#8b0000';
   };
 
-  // Extract numeric values for each dimension
+  // Where each point sits, and the word for it
+  const dimension = (name, level) => ({ name, value: mapValue(level), level: level.charAt(0).toUpperCase() + level.slice(1) });
   const dimensions = [
-    { name: 'Acidity', value: mapValue(preferences.acidity || 'medium') },
-    { name: 'Tannins', value: mapValue(preferences.tannins || 'medium') },
-    { name: 'Body', value: mapValue(preferences.bodyWeight || 'medium') },
-    { name: 'Sweetness', value: mapValue(preferences.sweetness || 'dry') },
+    dimension('Acidity', preferences.acidity || 'medium'),
+    dimension('Tannins', preferences.tannins || 'medium'),
+    dimension('Body', preferences.bodyWeight || 'medium'),
+    dimension('Sweetness', preferences.sweetness || 'dry'),
   ];
 
   const radius = 120;
@@ -63,15 +64,6 @@ function PolarGraph({ preferences, profileName }) {
   });
 
   const polygonPoints = points.map(p => `${p.x},${p.y}`).join(' ');
-
-  // Generate points for the reference line (average = 50)
-  const referencePoints = dimensions.map((dim, i) => {
-    const angle = angleSlice * i;
-    const distance = (50 / maxValue) * radius; // Fixed at 50 (average)
-    return polarToCartesian(angle, distance);
-  });
-
-  const referencePolygonPoints = referencePoints.map(p => `${p.x},${p.y}`).join(' ');
 
   // Generate grid circles
   const gridCircles = [25, 50, 75, 100].map((value) => {
@@ -125,16 +117,6 @@ function PolarGraph({ preferences, profileName }) {
           />
         ))}
 
-        {/* Reference polygon (average) */}
-        <polygon
-          points={referencePolygonPoints}
-          className="reference-polygon"
-          fill="none"
-          stroke="#cccccc"
-          strokeWidth="1.5"
-          strokeDasharray="4,3"
-        />
-
         {/* User profile polygon */}
         <polygon
           points={polygonPoints}
@@ -180,24 +162,12 @@ function PolarGraph({ preferences, profileName }) {
         ))}
       </svg>
 
-      <div className="graph-legend">
-        <div className="legend-item">
-          <div className="legend-box" style={{ backgroundColor: wineColor, opacity: 0.3 }}>
-          </div>
-          <span>Your Profile</span>
-        </div>
-        <div className="legend-item">
-          <div className="legend-line"></div>
-          <span>Average (baseline)</span>
-        </div>
-      </div>
-
       <div className="graph-interpretation">
         <h5>Your Preferences</h5>
         <ul>
           {dimensions.map((dim, i) => (
             <li key={i}>
-              <strong>{dim.name}:</strong> {dim.value}/100
+              <strong>{dim.name}:</strong> {dim.level}
             </li>
           ))}
         </ul>

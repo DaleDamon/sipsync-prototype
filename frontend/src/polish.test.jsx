@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import App from './App';
 import WineReviewTable from './components/WineReviewTable';
 import SearchableSelect from './components/SearchableSelect';
 import UserProfile from './components/UserProfile';
@@ -120,4 +121,16 @@ test('search offers a spelling and a plain message when offline', async () => {
   expect(await screen.findByText(/We couldn't reach SipSync/)).toBeTruthy();
   expect(screen.queryByText(/Failed to fetch/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+});
+
+describe('an address that names no page', () => {
+  it('says so, and offers Find Wines', async () => {
+    window.history.replaceState({}, '', '/wines/nothing-here');
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: "We couldn't find that page" })).toBeTruthy();
+    expect(document.title).toBe('Page not found | SipSync');
+    fireEvent.click(within(document.querySelector('.not-found-page')).getByRole('button', { name: 'Find Wines' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Find Your Perfect Wine' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/find');
+  });
 });

@@ -4,7 +4,7 @@
   padding: 40px 20px;
 }
 
-.discovery-container h2 {
+.discovery-container :is(h1, h2) {
   color: var(--brand-text);
   text-align: center;
   margin-bottom: 40px;
@@ -635,7 +635,7 @@
     padding: 16px 12px;
   }
 
-  .discovery-container h2 {
+  .discovery-container :is(h1, h2) {
     font-size: 22px;
     margin-bottom: 16px;
   }
@@ -1116,7 +1116,7 @@
 }
 
 .rating-pass   { background: var(--surface-shade); color: var(--text-muted); }
-.rating-pour   { background: var(--gold-tint); color: var(--gold-text); }
+.rating-pour   { background: var(--gold-tint); color: var(--gold-text-deep); }
 .rating-cellar { background: var(--brand); color: var(--on-accent); }
 
 .rating-skip {
