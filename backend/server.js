@@ -102,7 +102,10 @@ app.use('/api/friends', friendsRoutes);
 
 // Test route after routers
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'SipSync backend is running!' });
+  res.json({
+    status: 'SipSync backend is running!',
+    release: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), // which version is live
+  });
 });
 
 app.get('/api/test', (req, res) => {

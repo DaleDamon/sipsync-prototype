@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { db, admin } = require('../firebase');
+const { FieldValue } = require('firebase-admin/firestore');
+const { db } = require('../firebase');
 const { adminAuth, superAdminAuth, isAdminRequest } = require('../middleware/adminAuth');
 const { userAuth } = require('../middleware/userAuth');
 const { getWineCache, markChanged } = require('../utils/wineCache');
@@ -147,7 +148,7 @@ router.post('/restaurant/:restaurantId/add', adminAuth, superAdminAuth, async (r
         source: 'single-add',
         batchId: db.collection(HISTORY_COLLECTION).doc().id,
         by: req.admin && req.admin.email,
-        at: admin.firestore.FieldValue.serverTimestamp(),
+        at: FieldValue.serverTimestamp(),
       },
     });
     batch.set(db.collection(HISTORY_COLLECTION).doc(), historyEntry);
@@ -498,7 +499,7 @@ router.post('/restaurant/:restaurantId/batch', adminAuth, superAdminAuth, async 
       source: cleanSource(req.body.source),
       batchId: historyRef.doc().id,
       by: req.admin && req.admin.email,
-      at: admin.firestore.FieldValue.serverTimestamp(),
+      at: FieldValue.serverTimestamp(),
     };
 
     // Firestore batches cap at 500 writes. Commit the operations in chunks

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { cleanName } = require('../utils/names');
-const { db, auth } = require('../firebase');
+const { db } = require('../firebase');
 const { userAuth, forgetAccount } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { normalizePhone, toE164, accountIdsFor } = require('../utils/phone');

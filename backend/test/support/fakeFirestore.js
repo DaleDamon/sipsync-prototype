@@ -74,6 +74,6 @@ const db = {
   },
 };
 const id = require.resolve('../../firebase');
-require.cache[id] = { id, filename: id, loaded: true, exports: { db, admin: { firestore: require('firebase-admin').firestore }, bucket: {} } };
+require.cache[id] = { id, filename: id, loaded: true, exports: { db, bucket: {} } };
 
 module.exports = { store, count };

@@ -6,7 +6,7 @@
  * Usage: node scripts/deployHosting.js
  */
 
-const { admin } = require('../firebase');
+const { app } = require('../firebase');
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
@@ -53,7 +53,7 @@ async function deploy() {
   try {
     // Get access token from service account
     console.log('→ Getting access token from service account...');
-    const accessToken = await admin.app().options.credential.getAccessToken();
+    const accessToken = await app.options.credential.getAccessToken();
     const token = accessToken.access_token;
 
     const headers = {

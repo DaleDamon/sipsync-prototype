@@ -1,4 +1,6 @@
-const admin = require('firebase-admin');
+const { initializeApp, cert } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
 const fs = require('fs');
 const path = require('path');
 
@@ -14,19 +16,18 @@ if (fs.existsSync(keyPath)) {
   throw new Error('No Firebase credentials found. Provide serviceAccountKey.json or set FIREBASE_SERVICE_ACCOUNT_KEY env var.');
 }
 
-admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount),
+const app = initializeApp({
+  credential: cert(serviceAccount),
   projectId: process.env.FIREBASE_PROJECT_ID,
   storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
 });
 
-const db = admin.firestore();
-const auth = admin.auth();
+const db = getFirestore(app);
 
 let bucket = null;
 try {
   if (process.env.FIREBASE_STORAGE_BUCKET) {
-    bucket = admin.storage().bucket();
+    bucket = getStorage(app).bucket();
   } else {
     console.warn('[Firebase] FIREBASE_STORAGE_BUCKET not set — storage features disabled');
   }
@@ -34,4 +35,4 @@ try {
   console.warn('[Firebase] Storage bucket init failed (non-fatal):', err.message);
 }
 
-module.exports = { db, auth, admin, bucket };
+module.exports = { db, app, bucket };
