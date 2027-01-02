@@ -3,7 +3,7 @@ const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk').default;
 const { adminAuth, superAdminAuth } = require('../middleware/adminAuth');
 const { normalizeIdentityText, bottleSize } = require('../utils/wineIdentity');
-const { wineTypeOf } = require('../utils/wineTypes');
+const { menuWineType } = require('../utils/wineTypes');
 const { mergeSameWineRows, mergeSameBinRows, sameWordsMoved, cleanBin } = require('../utils/wineDedupe');
 const { db, bucket } = require('../firebase');
 const { PDFDocument } = require('pdf-lib');
@@ -398,7 +398,7 @@ function sanitizeWines(wines) {
     producer: wine.producer || '',
     varietal: wine.varietal || '',
     region: wine.region || '',
-    type: wineTypeOf(wine.type) || 'red',
+    type: menuWineType(wine) || 'red',
     price: resolvedBottlePrice,
     glassPrice,
     acidity: ['low', 'medium', 'high'].includes(wine.acidity) ? wine.acidity : 'medium',
@@ -618,7 +618,7 @@ Here are the wines to analyze:\n${JSON.stringify(rowsForAI(wines), null, 2)}`
     const CONFIDENCE_FIELDS = ['acidity', 'tannins', 'bodyWeight', 'sweetnessLevel', 'flavorProfile'];
     enrichedWines = withSheetPrices(enrichedWines, wines).map(wine => ({
       ...wine,
-      type: wineTypeOf(wine.type) || wine.type,
+      type: menuWineType(wine) || wine.type,
       acidity: ['low', 'medium', 'high'].includes(wine.acidity) ? wine.acidity : 'medium',
       tannins: ['low', 'medium', 'high'].includes(wine.tannins) ? wine.tannins : 'low',
       bodyWeight: ['light', 'medium', 'full'].includes(wine.bodyWeight) ? wine.bodyWeight : 'medium',

@@ -10,4 +10,12 @@ function wineTypeOf(value) {
   return WINE_TYPES.includes(type) ? type : '';
 }
 
-module.exports = { WINE_TYPES, wineTypeOf };
+// Sherry goes with the dessert wines, dry ones included, so one filter finds
+// them all. Menus and the AI often call the dry ones white.
+const SHERRY = /\b(sherry|manzanilla|amontillado|oloroso|palo cortado)\b/i;
+function menuWineType(wine) {
+  const type = wineTypeOf(wine.type);
+  return type === 'white' && SHERRY.test(`${wine.producer || ''} ${wine.varietal || ''}`) ? 'dessert' : type;
+}
+
+module.exports = { WINE_TYPES, wineTypeOf, menuWineType };
