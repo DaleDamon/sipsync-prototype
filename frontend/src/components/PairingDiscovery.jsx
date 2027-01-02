@@ -2160,6 +2160,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 className="profile-name-input"
                 placeholder="Name your profile (e.g. My Weekend Wines)"
                 value={newProfileName}
+                maxLength={40}
                 onChange={e => setNewProfileName(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && saveCustomProfile()}
                 autoFocus

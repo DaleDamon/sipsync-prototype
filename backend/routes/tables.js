@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
+const { cleanName } = require('../utils/names');
 const { db } = require('../firebase');
 const { userAuth, signedInUser } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
@@ -113,8 +114,7 @@ function sanitizeDealBreakers(d) {
 }
 
 function sanitizeName(name) {
-  const s = typeof name === 'string' ? name.trim().slice(0, 40) : '';
-  return s || 'Guest';
+  return cleanName(name) || 'Guest';
 }
 
 function sanitizeCeiling(v) {
@@ -318,6 +318,12 @@ async function sessionPayload(session, participants) {
 }
 
 // POST /api/tables — host creates a table (user JWT required)
+// Table codes can't be found by trying them: wrong codes on any route below
+// share one count per visitor.
+router.use('/:code', rateLimit({
+  windowMs: 15 * 60 * 1000, max: 60, missesOnly: true, message: 'Too many wrong codes. Please wait 15 minutes.',
+}));
+
 router.post('/', userAuth, createLimiter, async (req, res) => {
   try {
     const { restaurantId, ceiling, host } = req.body || {};

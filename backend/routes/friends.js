@@ -28,6 +28,10 @@ const inviteLookupLimiter = rateLimit({
   max: 60,
   message: 'Too many invite lookups. Please try again later.',
 });
+// Wrong invite links share one count per visitor, whichever links they try.
+const inviteGuessLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 60, missesOnly: true, message: 'Too many invite links tried. Please wait 15 minutes.',
+});
 const requestLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
@@ -154,7 +158,7 @@ router.post('/invite-link/reset', userAuth, async (req, res) => {
 
 // GET /api/friends/invite/:token — PUBLIC landing data: the inviter's
 // first name and nothing else.
-router.get('/invite/:token', inviteLookupLimiter, async (req, res) => {
+router.get('/invite/:token', inviteGuessLimiter, inviteLookupLimiter, async (req, res) => {
   try {
     const doc = await invitesRef().doc(req.params.token).get();
     if (!doc.exists || doc.data().status !== 'active') {
@@ -171,7 +175,7 @@ router.get('/invite/:token', inviteLookupLimiter, async (req, res) => {
 // POST /api/friends/invite/:token/request — ask the inviter to connect.
 // The link is the pre-approval to ASK; the connection exists only when
 // the inviter accepts.
-router.post('/invite/:token/request', userAuth, requestLimiter, async (req, res) => {
+router.post('/invite/:token/request', userAuth, inviteGuessLimiter, requestLimiter, async (req, res) => {
   try {
     const me = req.user.userId;
     const doc = await invitesRef().doc(req.params.token).get();

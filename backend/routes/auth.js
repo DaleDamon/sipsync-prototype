@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { cleanName } = require('../utils/names');
 const { db, auth } = require('../firebase');
 const { userAuth, forgetAccount } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
@@ -125,13 +126,13 @@ router.post('/complete-signup', rateLimit({ windowMs: HOUR / 4, max: 60 }), asyn
   } catch (error) {
     return res.status(401).json({ error: 'That took a while, so please start again with a new code.', expired: true });
   }
-  const cleanName = typeof name === 'string' ? name.trim().slice(0, 40) : '';
-  if (!cleanName) return res.status(400).json({ error: 'Enter your name.' });
+  const newName = cleanName(name);
+  if (!newName) return res.status(400).json({ error: 'Enter your name.' });
   try {
     // A second tap, or a second tab, signs in to the account just made.
     const existing = await findAccount(ten);
     if (existing) return signedIn(res, existing.id, ten, existing.data());
-    const data = { phoneNumber: ten, name: cleanName, savedPreferences: [], wineHistory: [], createdAt: new Date(), ...termsAgreed(req.body.termsVersion) };
+    const data = { phoneNumber: ten, name: newName, savedPreferences: [], wineHistory: [], createdAt: new Date(), ...termsAgreed(req.body.termsVersion) };
     await db.collection('users').doc(ten).set(data);
     return signedIn(res, ten, ten, data);
   } catch (error) {
@@ -222,10 +223,19 @@ router.put('/user/:userId', userAuth, async (req, res) => {
     const userRef = db.collection('users').doc(userId);
     const updateData = {};
 
-    if (name) updateData.name = name;
+    if (name !== undefined) {
+      updateData.name = cleanName(name);
+      if (!updateData.name) return res.status(400).json({ error: 'Enter your name.' });
+    }
     if (savedPreferences) updateData.savedPreferences = savedPreferences;
-    if (customProfiles !== undefined) updateData.customProfiles = customProfiles;
-    if (quizProfile !== undefined) updateData.quizProfile = quizProfile;
+    if (customProfiles !== undefined) {
+      const named = Array.isArray(customProfiles)
+        ? customProfiles.map((p) => p && typeof p === 'object' && { ...p, name: cleanName(p.name) }) : [null];
+      if (named.some((p) => !p?.name)) return res.status(400).json({ error: 'Give each profile a name.' });
+      updateData.customProfiles = named;
+    }
+    // The name of the profile in use, so it is cleaned the same way.
+    if (quizProfile !== undefined) updateData.quizProfile = cleanName(quizProfile) || null;
 
     if (Object.keys(updateData).length === 0) {
       return res.json({ message: 'Nothing to update', user: { userId } });

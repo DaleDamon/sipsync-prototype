@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { csvCell } = require('../utils/csvCell');
 const { db } = require('../firebase');
 const { calculateMatchScore, getWineDisplayName } = require('../utils/wineScoring');
 const { getWineCache } = require('../utils/wineCache');
@@ -1162,12 +1163,7 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
       wineMap[w.wineId] = [w.year, w.producer, w.varietal].filter(Boolean).join(' ') || w.name || '';
     });
 
-    // CSV helper — quotes any value containing a comma, quote, or newline
-    const cell = (v) => {
-      const s = v == null ? '' : String(v);
-      return s.includes(',') || s.includes('"') || s.includes('\n')
-        ? `"${s.replace(/"/g, '""')}"` : s;
-    };
+    const cell = csvCell;
 
     const EVENT_LABELS = {
       restaurant_view: 'Restaurant View',

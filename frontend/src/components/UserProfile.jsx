@@ -855,6 +855,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                     <input
                       className="custom-profile-rename-input"
                       value={editingProfileName}
+                      maxLength={40}
                       onChange={e => setEditingProfileName(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && renameCustomProfile(p.id)}
                       autoFocus

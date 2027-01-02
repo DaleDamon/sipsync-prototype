@@ -22,7 +22,10 @@ const clientAddress = (req) => {
 // keyBy(req) replaces the default key (the caller's address and path), for
 // limits that must hold however many addresses the requests come from.
 // skip(req) names requests the limit does not count.
-const rateLimit = ({ windowMs, max, keyBy, skip, message } = {}) => {
+// missesOnly counts only the requests that found nothing (404), all under one
+// count for the visitor: for codes and links that could be guessed. A table of
+// friends on one Wi-Fi using a real code is never slowed by it.
+const rateLimit = ({ windowMs, max, keyBy, skip, missesOnly, message } = {}) => {
   const hits = new Map();
 
   return (req, res, next) => {
@@ -36,7 +39,7 @@ const rateLimit = ({ windowMs, max, keyBy, skip, message } = {}) => {
       }
     }
 
-    const key = keyBy ? keyBy(req) : `${clientAddress(req)}:${req.baseUrl || ''}${req.path || ''}`;
+    const key = keyBy ? keyBy(req) : missesOnly ? clientAddress(req) : `${clientAddress(req)}:${req.baseUrl || ''}${req.path || ''}`;
 
     let entry = hits.get(key);
     if (!entry || now - entry.start >= windowMs) {
@@ -50,6 +53,9 @@ const rateLimit = ({ windowMs, max, keyBy, skip, message } = {}) => {
         error: message || 'Too many requests. Please try again later.',
       });
     }
+    // Counted up front, so many at once can't slip through, and given back
+    // when the answer wasn't a miss.
+    if (missesOnly) res.on('finish', () => { if (res.statusCode !== 404) entry.count -= 1; });
     next();
   };
 };
