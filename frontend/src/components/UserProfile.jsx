@@ -38,6 +38,8 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
   const [ratingError, setRatingError] = useState('');
   const [ratingSaving, setRatingSaving] = useState(false);
   const [removingPairingId, setRemovingPairingId] = useState(null);
+  const [askRemove, setAskRemove] = useState(null); // the saved wine, or custom profile, about to go
+  const [removeError, setRemoveError] = useState('');
   // Phase 1 item 2: the saved wine currently shown on the server card.
   const [serverWine, setServerWine] = useState(null);
   // Phase 1 item 5: "send this pick" share feedback.
@@ -153,12 +155,15 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
     if (inviteToken && user?.userId) {
       setFriendsOpen(true);
       setPendingInvite({ token: inviteToken, inviterFirstName: null });
+      setInviteRequestState('checking');
       fetch(`${API_URL}/friends/invite/${inviteToken}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d) setPendingInvite({ token: inviteToken, inviterFirstName: d.inviterFirstName || 'A friend' });
+        .then(async (r) => {
+          if (r.status === 404) { setInviteRequestState('expired'); return; }
+          if (r.ok) setPendingInvite({ token: inviteToken, inviterFirstName: (await r.json()).inviterFirstName || 'A friend' });
+          setInviteRequestState('');
         })
-        .catch(() => { /* the request call will surface any problem */ });
+        // No answer: the connect button will surface any problem.
+        .catch(() => setInviteRequestState(''));
       if (onInviteHandled) onInviteHandled();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,6 +179,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
         headers: friendsHeaders(),
       });
       const d = await res.json().catch(() => ({}));
+      if (res.status === 404) { setInviteRequestState('expired'); setFriendsBusy(false); return; }
       if (!res.ok) throw new Error(d.error || 'Could not send the request.');
       setInviteRequestState(d.status === 'connected' ? 'connected' : 'sent');
       await loadFriends();
@@ -330,6 +336,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
   const removePairing = async (historyId) => {
     if (removingPairingId) return;
     setRemovingPairingId(historyId);
+    setRemoveError('');
     try {
       const res = await fetch(`${API_URL}/pairings/save-pairing/${historyId}`, {
         method: 'DELETE',
@@ -343,13 +350,14 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
         if (onSavedWines) onSavedWines(updated);
         return updated;
       });
+      setAskRemove(null);
       // Keep the analytics "Saved Pairings" stat in step without a reload
       setUserAnalytics(prev => (prev && typeof prev.totalPairings === 'number')
         ? { ...prev, totalPairings: Math.max(0, prev.totalPairings - 1) }
         : prev);
     } catch (_) {
       // Never drop the card locally when the delete didn't go through
-      setError("Couldn't remove that saved wine — check your connection and try again.");
+      setRemoveError("Couldn't remove it. Check your connection and try again.");
     } finally {
       setRemovingPairingId(null);
     }
@@ -448,7 +456,7 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
         fetch(`${API_URL}/auth/user/me`, {
           headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         }),
-        fetch(`${API_URL}/auth/user/me/pairing-history?limit=50`, {
+        fetch(`${API_URL}/auth/user/me/pairing-history?limit=5000`, {
           headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
         }),
         fetch(`${API_URL}/auth/user/me/visited-restaurants`, {
@@ -499,32 +507,38 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
 
   const deleteCustomProfile = async (profileId) => {
     const updated = customProfiles.filter(p => p.id !== profileId);
+    // The account names its profile, so that goes with it. Their taste stays.
+    const inUse = customProfiles.some(p => p.id === profileId && p.name === quizProfile);
+    setRemoveError('');
     try {
       const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
-        body: JSON.stringify({ customProfiles: updated }),
+        body: JSON.stringify({ customProfiles: updated, ...(inUse && { quizProfile: null }) }),
       });
       if (!response.ok) throw new Error('Failed to delete');
       setCustomProfiles(updated);
+      if (inUse) setQuizProfile(null);
+      setAskRemove(null);
     } catch (err) {
-      setError("We couldn't delete that profile. Please try again.");
+      setRemoveError("Couldn't delete it. Check your connection and try again.");
     }
   };
 
   const renameCustomProfile = async (profileId) => {
-    if (!editingProfileName.trim()) return;
-    const updated = customProfiles.map(p =>
-      p.id === profileId ? { ...p, name: editingProfileName.trim() } : p
-    );
+    const name = editingProfileName.trim();
+    if (!name) return;
+    const updated = customProfiles.map(p => (p.id === profileId ? { ...p, name } : p));
+    const inUse = customProfiles.some(p => p.id === profileId && p.name === quizProfile);
     try {
       const response = await fetch(`${API_URL}/auth/user/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
-        body: JSON.stringify({ customProfiles: updated }),
+        body: JSON.stringify({ customProfiles: updated, ...(inUse && { quizProfile: name }) }),
       });
       if (!response.ok) throw new Error('Failed to rename');
       setCustomProfiles(updated);
+      if (inUse) setQuizProfile(name);
       setEditingProfileId(null);
       setEditingProfileName('');
     } catch (err) {
@@ -620,7 +634,8 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
               }}
               disabled={profileSaving}
             >
-              {!quizProfile && <option value="">— Select a profile —</option>}
+              {!QUIZ_PROFILES.some(p => p.name === quizProfile) && !customProfiles.some(p => p.name === quizProfile)
+                && <option value="">Select a profile</option>}
               <optgroup label="Standard Profiles">
                 {QUIZ_PROFILES.map(p => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -715,6 +730,10 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                   <p>🎉 You're connected with {pendingInvite.inviterFirstName || 'your friend'}!</p>
                 ) : inviteRequestState === 'sent' ? (
                   <p>Request sent to {pendingInvite.inviterFirstName || 'your friend'} — you'll be connected when they accept.</p>
+                ) : inviteRequestState === 'checking' ? (
+                  <p>Checking your invite…</p>
+                ) : inviteRequestState === 'expired' ? (
+                  <p>This invite link doesn't work anymore. Ask the person who sent it for a new one.</p>
                 ) : (
                   <>
                     <p><strong>{pendingInvite.inviterFirstName || 'A friend'}</strong> invited you to connect on SipSync. You'll see each other's saved wines and the ones you love.</p>
@@ -820,6 +839,16 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
           <h3>My Wine Profiles</h3>
           <div className="custom-profile-list">
             {customProfiles.map(p => (
+              askRemove === p.id ? (
+              <div key={p.id} className="friends-ask" role="alert">
+                <p>Delete “{p.name}”? You can't undo this.</p>
+                {removeError && <p className="friends-error">{removeError}</p>}
+                <div className="friends-actions">
+                  <button type="button" className="friends-quiet danger" onClick={() => deleteCustomProfile(p.id)}>Delete profile</button>
+                  <button type="button" className="friends-quiet" onClick={() => setAskRemove(null)}>Keep it</button>
+                </div>
+              </div>
+              ) : (
               <div key={p.id} className="custom-profile-item">
                 {editingProfileId === p.id ? (
                   <>
@@ -843,12 +872,13 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                     >✏️</button>
                     <button
                       className="custom-profile-icon-btn"
-                      onClick={() => deleteCustomProfile(p.id)}
+                      onClick={() => { setRemoveError(''); setAskRemove(p.id); }}
                       title="Delete"
                     >🗑️</button>
                   </>
                 )}
               </div>
+              )
             ))}
           </div>
         </div>
@@ -912,13 +942,25 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                         )}
                         <button
                           className="remove-pairing-btn"
-                          onClick={() => removePairing(pairing.historyId)}
-                          disabled={removingPairingId === pairing.historyId}
+                          onClick={() => { setRemoveError(''); setAskRemove(pairing.historyId); }}
+                          disabled={askRemove === pairing.historyId}
                         >
-                          {removingPairingId === pairing.historyId ? 'Removing…' : 'Remove'}
+                          Remove
                         </button>
                       </div>
                     </div>
+                    {askRemove === pairing.historyId && (
+                      <div className="friends-ask" role="alert">
+                        <p>Remove this wine{pairing.rating ? ' and your rating' : ''}?</p>
+                        {removeError && <p className="friends-error">{removeError}</p>}
+                        <div className="friends-actions">
+                          <button type="button" className="friends-quiet danger" disabled={!!removingPairingId} onClick={() => removePairing(pairing.historyId)}>
+                            {removingPairingId === pairing.historyId ? 'Removing…' : 'Yes, remove it'}
+                          </button>
+                          <button type="button" className="friends-quiet" disabled={!!removingPairingId} onClick={() => setAskRemove(null)}>Keep it</button>
+                        </div>
+                      </div>
+                    )}
                     <p className="saved-date">Saved {formatDate(pairing.saved_at)}</p>
                     {pairing.notes && <p className="pairing-notes">{pairing.notes}</p>}
                     <button
@@ -1168,7 +1210,11 @@ function UserProfile({ user, onRetakeQuiz, onSavedWines, focusUnrated, onFocusHa
                 {recsLoading ? (
                   <p className="ua-palate-check-sub">Finding wines for you…</p>
                 ) : recommendations.length === 0 ? (
-                  <p className="ua-palate-check-sub">Save more wines to unlock personalized recommendations.</p>
+                  savedPreferences ? (
+                    <p className="ua-palate-check-sub">No close matches for your profile right now.</p>
+                  ) : (
+                    <p className="ua-palate-check-sub"><button type="button" className="ua-retake-link" onClick={onRetakeQuiz}>Take the quiz</button> to get suggestions.</p>
+                  )
                 ) : (
                   <div className="ua-recs-row">
                     {recommendations.map((rec, i) => (

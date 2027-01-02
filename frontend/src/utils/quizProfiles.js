@@ -12,16 +12,16 @@
 // by slugifying the display name, producing 'crisp-&-acidic-white-
 // enthusiast', which matched nothing and silently did nothing.
 export const QUIZ_PROFILES = [
-  { id: 'full-bodied-red-enthusiast',      name: 'Tannin Titan', style: 'Full-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'high',   bodyWeight: 'full',   flavorNotes: ['oak', 'cherry'],          sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'medium-bodied-red-aficionado',    name: 'Mellow Merlot', style: 'Medium-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['cherry', 'berry', 'vanilla'], sweetness: 'dry', priceRange: { min: 0, max: 1000 } } },
-  { id: 'spiced-red-connoisseur',          name: 'Spice and Sizzle', style: 'Spiced red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'medium', bodyWeight: 'full',   flavorNotes: ['spice', 'cherry'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'light-bodied-red-devotee',        name: 'Beaujolais Breeze', style: 'Light-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['berry', 'earthy'],         sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'crisp-acidic-white-enthusiast',    name: 'Zest Blanc', style: 'Crisp & acidic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'full-bodied-white-aficionado',    name: 'Oak & Butter', style: 'Full-bodied white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'full',   flavorNotes: ['oak', 'vanilla', 'butter'],  sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'aromatic-white-connoisseur',      name: 'Riesling Rhapsody', style: 'Aromatic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['floral', 'honey'],         sweetness: 'medium', priceRange: { min: 0, max: 1000 } } },
-  { id: 'fruit-forward-white-devotee',     name: 'Chenin Charmer', style: 'Fruit-forward white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['pear', 'tropical'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'sparkling-wine-enthusiast',       name: 'Brut Force', style: 'Sparkling', preferences: { wineType: 'sparkling', acidity: 'high',  tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: 1000 } } },
-  { id: 'dessert-wine-aficionado',         name: 'Sweet Finish', style: 'Dessert wine', preferences: { wineType: 'dessert',  acidity: 'low',    tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['berry', 'vanilla'],        sweetness: 'sweet',  priceRange: { min: 0, max: 1000 } } },
+  { id: 'full-bodied-red-enthusiast',      name: 'Tannin Titan', style: 'Full-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'high',   bodyWeight: 'full',   flavorNotes: ['oak', 'cherry'],          sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'medium-bodied-red-aficionado',    name: 'Mellow Merlot', style: 'Medium-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['cherry', 'berry', 'vanilla'], sweetness: 'dry', priceRange: { min: 0, max: null } } },
+  { id: 'spiced-red-connoisseur',          name: 'Spice and Sizzle', style: 'Spiced red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'medium', bodyWeight: 'full',   flavorNotes: ['spice', 'cherry'],         sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'light-bodied-red-devotee',        name: 'Beaujolais Breeze', style: 'Light-bodied red', preferences: { wineType: 'red',      acidity: 'medium', tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['berry', 'earthy'],         sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'crisp-acidic-white-enthusiast',    name: 'Zest Blanc', style: 'Crisp & acidic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'full-bodied-white-aficionado',    name: 'Oak & Butter', style: 'Full-bodied white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'full',   flavorNotes: ['oak', 'vanilla', 'butter'],  sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'aromatic-white-connoisseur',      name: 'Riesling Rhapsody', style: 'Aromatic white', preferences: { wineType: 'white',    acidity: 'high',   tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['floral', 'honey'],         sweetness: 'medium', priceRange: { min: 0, max: null } } },
+  { id: 'fruit-forward-white-devotee',     name: 'Chenin Charmer', style: 'Fruit-forward white', preferences: { wineType: 'white',    acidity: 'medium', tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['pear', 'tropical'],        sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'sparkling-wine-enthusiast',       name: 'Brut Force', style: 'Sparkling', preferences: { wineType: 'sparkling', acidity: 'high',  tannins: 'low',    bodyWeight: 'light',  flavorNotes: ['citrus', 'floral'],        sweetness: 'dry',    priceRange: { min: 0, max: null } } },
+  { id: 'dessert-wine-aficionado',         name: 'Sweet Finish', style: 'Dessert wine', preferences: { wineType: 'dessert',  acidity: 'low',    tannins: 'low',    bodyWeight: 'medium', flavorNotes: ['berry', 'vanilla'],        sweetness: 'sweet',  priceRange: { min: 0, max: null } } },
 ];
 
 // Names before the 2026-12-19 rename, still stored on older accounts and
@@ -52,7 +52,12 @@ const BEFORE = {
   'aromatic-white-connoisseur': { acidity: 'medium', flavorNotes: ['floral', 'citrus'] },
   'fruit-forward-white-devotee': { flavorNotes: ['citrus'] },
 };
-export function currentPreferences(profileName, prefs) {
+// Until 2027-01-01 every price range started at a $1,000 maximum, which hid
+// dearer wines. Saved copies of that start with no maximum too.
+export const withoutOldCap = (range) => (range?.max === 1000 ? { ...range, max: null } : range);
+
+export function currentPreferences(profileName, saved) {
+  const prefs = saved?.priceRange ? { ...saved, priceRange: withoutOldCap(saved.priceRange) } : saved;
   const profile = getProfileByName(profileName);
   const before = profile && BEFORE[profile.id];
   if (!prefs || !before) return prefs;

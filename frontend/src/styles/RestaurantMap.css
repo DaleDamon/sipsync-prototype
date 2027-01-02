@@ -134,7 +134,8 @@
   gap: 12px;
 }
 
-.map-search-dropdown-item:hover {
+.map-search-dropdown-item:hover,
+.map-search-dropdown-item.active {
   background: var(--tint-cream-soft);
 }
 

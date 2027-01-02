@@ -16,7 +16,7 @@ import { RESTAURANT_COUNT } from '../utils/restaurantCount';
 import { restaurantLink, shareContent, wasShared } from '../utils/share';
 import { useEventTracker } from '../hooks/useEventTracker';
 import { formatListDate, isStaleList } from '../utils/freshness';
-import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName, currentPreferences } from '../utils/quizProfiles';
+import { QUIZ_PROFILES, getProfileById, getProfileByName, currentProfileName, currentPreferences, withoutOldCap } from '../utils/quizProfiles';
 import { handleSessionExpired } from '../utils/sessionExpiry';
 import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } from '../utils/geo';
 
@@ -26,6 +26,9 @@ import { getCurrentPosition, haversineMiles, formatDistance, restaurantCoords } 
 // kept / current: refs App uses to hand a guest's settings and search back
 // after the sign-in screen.
 // onRestaurantChange(id | null): App keeps the address on the open restaurant.
+// An emptied price box means no limit.
+const priceTyped = (text) => { const n = parseInt(text, 10); return n >= 0 ? n : null; };
+
 function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onStartQuiz, onRequestSignIn, tableJoinCode, onTableJoinHandled, initialProfileId, onInitialProfileHandled, kept, current, accountSavedIds, onWineSaved, justSaved, onJustSavedShown }) {
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState(preSelectedRestaurant || null);
@@ -40,7 +43,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     bodyWeight: 'medium',
     flavorNotes: [],
     sweetness: 'dry',
-    priceRange: { min: 0, max: 1000 },
+    priceRange: { min: 0, max: null },
     btgOnly: false,
   };
 
@@ -144,6 +147,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const resultsRef = useRef(null);
   const [emptyNote, setEmptyNote] = useState(null); // why there are no results: { title, hint }
   const [saveNote, setSaveNote] = useState(''); // the short note after a save
+  const [failNote, setFailNote] = useState(''); // the same bar, when a save or report didn't go through
   const [ratingsUsed, setRatingsUsed] = useState(0); // how many of their ratings shaped these matches
   const [loadingTimestamp, setLoadingTimestamp] = useState(false);
 
@@ -169,7 +173,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     setSearchBtgOnly(was.searchBtgOnly);
     setSearchMaxGlass(was.searchMaxGlass);
     setSearchSort(was.searchSort);
-    if (was.searchKeyword.trim().length >= 2 || hasFilters(was.searchFilters)) {
+    if (canSearch(was.searchKeyword, was.searchFilters, was.searchBtgOnly)) {
       performCrossRestaurantSearch(was.searchKeyword,
         buildSearchSuffix(was.searchBtgOnly, was.searchMaxGlass, was.searchSort, was.searchFilters));
     }
@@ -592,7 +596,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   const loadBudget = () => {
     try {
       const b = JSON.parse(localStorage.getItem(budgetKey()));
-      return b && typeof b === 'object' ? { min: b.min ?? 0, max: b.max ?? 1000 } : null;
+      if (!b || typeof b !== 'object') return null;
+      const range = { min: b.min ?? 0, max: b.max ?? null };
+      return b.own ? range : withoutOldCap(range); // saved before the $1,000 start was dropped
     } catch {
       return null;
     }
@@ -778,8 +784,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       clearTimeout(searchDebounceTimer.current);
     }
 
-    // Nothing to search for: under 2 characters and no filter chosen
-    if (keyword.trim().length < 2 && !hasFilters(searchFilters)) {
+    if (!canSearch(keyword, searchFilters, searchBtgOnly)) {
       clearSearchResults();
       return;
     }
@@ -792,6 +797,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       performCrossRestaurantSearch(keyword);
     }, 300);
   };
+
+  // A search needs two letters, a filter, or By the glass.
+  const canSearch = (keyword, filters, btg) => keyword.trim().length >= 2 || hasFilters(filters) || btg;
 
   const buildSearchSuffix = (btg = searchBtgOnly, maxGlass = searchMaxGlass, sort = searchSort, filters = searchFilters) => {
     let s = filterParams(filters);
@@ -810,14 +818,16 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     setSearchSort(sort);
     // A search still waiting from typing would run later without these controls.
     if (searchDebounceTimer.current) clearTimeout(searchDebounceTimer.current);
-    if (searchKeyword.trim().length >= 2 || hasFilters(searchFilters)) {
+    if (canSearch(searchKeyword, searchFilters, btg)) {
       performCrossRestaurantSearch(searchKeyword, buildSearchSuffix(btg, maxGlass, sort));
+    } else {
+      clearSearchResults();
     }
   };
 
   const handleSearchFiltersChange = (filters) => {
     setSearchFilters(filters);
-    if (searchKeyword.trim().length < 2 && !hasFilters(filters)) {
+    if (!canSearch(searchKeyword, filters, searchBtgOnly)) {
       clearSearchResults();
       return;
     }
@@ -982,7 +992,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
     console.log('[PAIRING] Searching with preferences:', preferences);
     try {
-      localStorage.setItem(`sipsync_budget_${user?.userId || 'guest'}`, JSON.stringify(preferences.priceRange));
+      localStorage.setItem(`sipsync_budget_${user?.userId || 'guest'}`, JSON.stringify({ ...preferences.priceRange, own: true }));
     } catch { /* storage full or blocked: budget just isn't remembered */ }
 
     try {
@@ -1097,8 +1107,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   };
   const showSaveNote = (text) => {
     clearTimeout(saveNoteTimer.current);
+    setFailNote('');
     setSaveNote(text);
     saveNoteTimer.current = setTimeout(() => setSaveNote(''), 4000);
+  };
+  const showFailNote = (text) => {
+    clearTimeout(saveNoteTimer.current);
+    setSaveNote('');
+    setFailNote(text);
+    saveNoteTimer.current = setTimeout(() => setFailNote(''), 8000);
   };
   // A guest tapped the heart, signed in, and the wine is in their account now.
   useEffect(() => {
@@ -1194,10 +1211,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
       } else if (response.status === 401) {
         handleSessionExpired(response); // this sign-in, or its account, is gone
       } else {
-        setError("Couldn't save that wine. Please try again.");
+        showFailNote("Couldn't save that wine. Please try again.");
       }
     } catch (err) {
-      setError("Couldn't save that wine. Check your connection and try again.");
+      showFailNote("Couldn't save that wine. Check your connection and try again.");
     }
   };
 
@@ -1227,11 +1244,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         setFlagType('');
         setFlagNote('');
       } else {
-        const data = await response.json();
-        setError(data.error || "We couldn't send that report. Please try again.");
+        const data = await response.json().catch(() => ({}));
+        showFailNote(data.error || "We couldn't send that report. Please try again.");
       }
     } catch (err) {
-      setError(OFFLINE);
+      showFailNote(OFFLINE);
     }
   };
 
@@ -1346,6 +1363,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     setSearchMode('matching');
     setSearchKeyword('');
     setSearchFilters(EMPTY_FILTERS);
+    setSearchBtgOnly(false);
+    setSearchMaxGlass('');
     clearSearchResults();
     setError('');
     setSelectedRestaurant(restaurantId);
@@ -1354,8 +1373,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
 
   // Render search results grouped by restaurant
   const renderSearchResults = () => {
-    if (searchKeyword.trim().length < 2 && !hasFilters(searchFilters)) {
-      return <p className="empty-state">Type a wine, or choose a grape, region, year or producer to search every restaurant</p>;
+    if (!canSearch(searchKeyword, searchFilters, searchBtgOnly)) {
+      return <p className="empty-state">Type a wine, or choose a grape, region, year, producer or By the glass to search every restaurant</p>;
     }
 
     if (searchResults.length === 0 && (searchLoading || searchPending)) {
@@ -1636,6 +1655,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           <span>♥ {saveNote}</span>
         </div>
       )}
+      {failNote && (
+        <div className="save-note save-note--failed" role="alert">
+          <span>{failNote}</span>
+          <button type="button" onClick={() => setFailNote('')}>OK</button>
+        </div>
+      )}
 
       {/* Phase 1 item 4: one-time Add to Home Screen tip */}
       {showInstallTip && (
@@ -1711,6 +1736,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
             setSearchMode('matching');
             setSearchKeyword('');
             setSearchFilters(EMPTY_FILTERS);
+            setSearchBtgOnly(false);
+            setSearchMaxGlass('');
             clearSearchResults();
             setError('');
           }}
@@ -2053,14 +2080,15 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               <input
                 type="number"
                 placeholder="Min"
-                value={preferences.priceRange.min}
+                value={preferences.priceRange.min ?? ''}
+                aria-label="Lowest price"
                 onChange={(e) => {
                   setActiveProfileName(null);
                   setPreferences((prev) => ({
                     ...prev,
                     priceRange: {
                       ...prev.priceRange,
-                      min: parseInt(e.target.value),
+                      min: priceTyped(e.target.value),
                     },
                   }));
                 }}
@@ -2068,20 +2096,24 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               <span>-</span>
               <input
                 type="number"
-                placeholder="Max"
-                value={preferences.priceRange.max}
+                placeholder="No max"
+                value={preferences.priceRange.max ?? ''}
+                aria-label="Highest price"
                 onChange={(e) => {
                   setActiveProfileName(null);
                   setPreferences((prev) => ({
                     ...prev,
                     priceRange: {
                       ...prev.priceRange,
-                      max: parseInt(e.target.value),
+                      max: priceTyped(e.target.value),
                     },
                   }));
                 }}
               />
             </div>
+            {preferences.priceRange.min > preferences.priceRange.max && preferences.priceRange.max !== null && (
+              <p className="price-note" role="alert">The lowest price is higher than the highest, so no wines can fit.</p>
+            )}
           </div>
         </div>
 

@@ -180,7 +180,7 @@ function App() {
   useEffect(() => {
     if (!user?.userId) { setSavedWines([]); return undefined; }
     let current = true;
-    fetch(`${API_URL}/auth/user/me/pairing-history?limit=50`, {
+    fetch(`${API_URL}/auth/user/me/pairing-history?limit=5000`, {
       headers: { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` },
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -195,7 +195,7 @@ function App() {
   // Last night's table bottle, unless it's among their saved wines, which
   // have their own reminder. Read again as they move around the app.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const tablePick = useMemo(() => tablePickToRate(), [currentScreen, ratingTablePick, user?.userId]);
+  const tablePick = useMemo(() => tablePickToRate(user?.userId), [currentScreen, ratingTablePick, user?.userId]);
   const askTablePick = tablePick && !savedIds.has(tablePick.wineId) ? tablePick : null;
 
   // Keep <html data-theme> in step with the preference and the system
@@ -444,7 +444,7 @@ function App() {
       setPreSelectedRestaurant(destination.restaurantId);
       setCurrentScreen('discovery');
     } else if (promptContext === 'rate') {
-      setRatingTablePick(tablePickToRate());
+      setRatingTablePick(tablePickToRate(userData.userId));
       setCurrentScreen('profile');
     } else if (promptContext === 'profile' || destination?.screen === 'profile') {
       setCurrentScreen('profile');
@@ -506,6 +506,16 @@ function App() {
       action();
     }
   };
+
+  // The links at the bottom of the page ask too. The question is shown at the
+  // top, so the page goes up to meet it.
+  useEffect(() => { if (pendingNav) window.scrollTo(0, 0); }, [pendingNav]);
+  const openFooterPage = (screen) => guardNav(() => {
+    closeQuiz();
+    setSignInPrompt(null);
+    setAnonInviteToken(null);
+    setCurrentScreen(screen);
+  });
 
   const confirmDiscardAndNav = () => {
     const action = pendingNav;
@@ -797,11 +807,11 @@ function App() {
       {/* Soft gate: the footer (About, Privacy, Terms) is for guests too —
           the wine-list disclaimer lives behind About instead of in a form. */}
       <footer className="app-footer">
-        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setAnonInviteToken(null); setCurrentScreen('about'); }}>About</button>
+        <button className="footer-link" onClick={() => openFooterPage('about')}>About</button>
         <span className="footer-sep">·</span>
-        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setAnonInviteToken(null); setCurrentScreen('privacy'); }}>Privacy</button>
+        <button className="footer-link" onClick={() => openFooterPage('privacy')}>Privacy</button>
         <span className="footer-sep">·</span>
-        <button className="footer-link" onClick={() => { setShowQuiz(false); setAnonQuizOpen(false); setSignInPrompt(null); setAnonInviteToken(null); setCurrentScreen('terms'); }}>Terms</button>
+        <button className="footer-link" onClick={() => openFooterPage('terms')}>Terms</button>
         {user && !showQuiz && (
           <>
             <span className="footer-sep">·</span>

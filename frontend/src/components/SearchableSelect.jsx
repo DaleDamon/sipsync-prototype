@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import '../styles/SearchableSelect.css';
+import { fold } from '../utils/fold';
 
-// Accents don't matter: "lyra" finds LÝRA.
-const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 // Options: { value, label, note (shown under the label), search (other words that find it) }
 function SearchableSelect({ options, value, onChange, placeholder = 'Select...', searchPlaceholder = 'Type to search...', disabled = false, openSignal = 0, loadingText = '' }) {
@@ -165,7 +164,6 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Select...',
                 placeholder={searchPlaceholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                onKeyDown={handleKeyDown}
               />
               {searchTerm && (
                 <button

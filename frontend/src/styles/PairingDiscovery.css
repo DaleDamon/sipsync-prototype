@@ -2020,6 +2020,21 @@
   cursor: pointer;
 }
 
+.save-note--failed {
+  z-index: 1100;
+  width: max-content;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: #7a1414;
+  white-space: normal;
+}
+
+.price-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--brand-text);
+}
+
 /* Phase 1 item 2: Show the server button */
 .server-card-btn-open {
   display: inline-block;

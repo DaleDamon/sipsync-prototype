@@ -20,7 +20,16 @@ const POLL_MS = 5000;
 const DEAL_TYPES = ['red', 'white', 'rosé', 'orange', 'sparkling', 'dessert'];
 const NEUTRAL_PREFS = {
   wineType: 'any', acidity: 'medium', tannins: 'medium', bodyWeight: 'medium',
-  flavorNotes: [], sweetness: 'medium', priceRange: { min: 0, max: 1000 },
+  flavorNotes: [], sweetness: 'medium', priceRange: { min: 0, max: null },
+};
+
+const NOT_SENT = "That didn't go through. Check your connection and try again.";
+// A bottle ceiling as typed. The browser hands over '' for "abc", so the box
+// itself is asked whether something unreadable is in it.
+const ceilingFrom = (input) => {
+  const n = Number(input?.value);
+  if (input?.validity?.badInput || (input?.value && !(n >= 1))) return { bad: true };
+  return { amount: input?.value ? Math.round(n) : null };
 };
 
 const firstName = (name) => (name || 'Guest').split(' ')[0];
@@ -265,6 +274,8 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const [myQuickPickId, setMyQuickPickId] = useState(null);
   const [myDealBreakers, setMyDealBreakers] = useState([]);
   const [ceilingDraft, setCeilingDraft] = useState('');
+  const ceilingRef = useRef(null);
+  const [failed, setFailed] = useState({}); // what didn't go through, by button
   const [serverWine, setServerWine] = useState(null); // { wine, backupPool }
   const [savedPick, setSavedPick] = useState(false);
   const [savingPick, setSavingPick] = useState(false);
@@ -486,17 +497,18 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
 
   const handleCreate = async () => {
     if (!restaurantId) return;
+    const { amount: ceiling, bad } = ceilingFrom(ceilingRef.current);
+    if (bad) { setError('Enter a dollar amount for the bottle ceiling, or leave it blank.'); return; }
     setBusy(true);
     setError('');
     try {
-      const ceiling = ceilingInput ? Number(ceilingInput) : null;
       const { preferences, source } = prefsForSelection(hasTaste ? 'profile' : 'quick', hostQuickPickId, myPreferences);
       const response = await fetch(`${API_URL}/tables`, {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({
           restaurantId,
-          ceiling: Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null,
+          ceiling,
           host: {
             displayName: nameInput,
             preferences,
@@ -580,6 +592,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const applyMyTastes = async () => {
     if (!creds) return;
     setBusy(true);
+    setFailed({});
     try {
       const { preferences, source } = prefsForSelection(myKind, myQuickPickId, myPreferences);
       const response = await fetch(`${API_URL}/tables/${creds.code}/me`, {
@@ -594,26 +607,41 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       if (response.ok) {
         setSession(await response.json());
         setShowMyTastes(false);
+      } else {
+        setFailed({ tastes: NOT_SENT });
       }
-    } catch (e) { /* the next poll reconciles */ } finally {
+    } catch (e) {
+      setFailed({ tastes: NOT_SENT });
+    } finally {
       setBusy(false);
     }
   };
 
-  const applyCeiling = async () => {
+  const applyCeiling = async (ceiling) => {
     if (!creds) return;
     setBusy(true);
+    setFailed({});
     try {
-      const ceiling = ceilingDraft ? Number(ceilingDraft) : null;
       const response = await fetch(`${API_URL}/tables/${creds.code}/ceiling`, {
         method: 'POST',
         headers: authHeaders(credHeaders(creds)),
-        body: JSON.stringify({ ceiling: Number.isFinite(ceiling) && ceiling > 0 ? ceiling : null }),
+        body: JSON.stringify({ ceiling }),
       });
-      if (response.ok) setSession(await response.json());
-    } catch (e) { /* reconciled on next poll */ } finally {
+      if (!response.ok) throw new Error('not saved');
+      setSession(await response.json());
+      setCeilingDraft('');
+    } catch (e) {
+      setFailed({ ceiling: NOT_SENT });
+    } finally {
       setBusy(false);
     }
+  };
+  // Removing the ceiling has its own button, so a blank or unreadable amount
+  // never removes it.
+  const setCeiling = () => {
+    const { amount } = ceilingFrom(ceilingRef.current);
+    if (amount) applyCeiling(amount);
+    else setFailed({ ceiling: 'Enter a dollar amount.' });
   };
 
   // Reading about a wine (openCard) and choosing it for everyone are two
@@ -656,6 +684,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   const handleEndTable = async () => {
     if (!creds) return;
     setBusy(true);
+    setFailed({});
     try {
       const response = await fetch(`${API_URL}/tables/${creds.code}/close`, {
         method: 'POST',
@@ -666,8 +695,12 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
         setSession(data);
         localStorage.removeItem(STORAGE_KEY);
         setPhase('ended');
+      } else {
+        setFailed({ end: NOT_SENT });
       }
-    } catch (e) { /* still open; try again */ } finally {
+    } catch (e) {
+      setFailed({ end: NOT_SENT });
+    } finally {
       setBusy(false);
     }
   };
@@ -689,7 +722,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
   };
   // Kept so tomorrow can ask how it was.
   useEffect(() => {
-    if (pickToSave) keepTablePick(pickToSave);
+    if (pickToSave) keepTablePick(pickToSave, user?.userId || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickToSave?.wineId]);
 
@@ -701,6 +734,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       return;
     }
     setSavingPick(true);
+    setFailed({});
     try {
       const response = await fetch(`${API_URL}/pairings/save-pairing`, {
         method: 'POST',
@@ -713,8 +747,12 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
       if (response.ok) {
         setSavedPick(true);
         trackEvent('table_pick_saved', { restaurantId: session.restaurantId, wineId: pick.wineId });
+      } else if (!handleSessionExpired(response)) {
+        setFailed({ save: NOT_SENT });
       }
-    } catch (e) { /* leave the button available */ } finally {
+    } catch (e) {
+      setFailed({ save: NOT_SENT });
+    } finally {
       setSavingPick(false);
     }
   };
@@ -846,6 +884,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
           <label className="tm-label" htmlFor="tm-ceiling">Bottle ceiling (optional)</label>
           <input
             id="tm-ceiling"
+            ref={ceilingRef}
             className="tm-input tm-input-short"
             type="number"
             inputMode="numeric"
@@ -975,6 +1014,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
                 Send this pick
               </button>
             </div>
+            {failed.save && <p className="tm-error" role="alert">{failed.save}</p>}
           </div>
         ) : (
           <p className="tm-note">No pick was recorded at this table.</p>
@@ -1111,6 +1151,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
             >
               Update my tastes
             </button>
+            {failed.tastes && <p className="tm-error" role="alert">{failed.tastes}</p>}
           </div>
         )}
       </div>
@@ -1123,13 +1164,21 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
             type="number"
             inputMode="numeric"
             min="1"
-            placeholder="No ceiling"
+            placeholder="Amount"
+            aria-label="New bottle ceiling in dollars"
+            ref={ceilingRef}
             value={ceilingDraft}
             onChange={(e) => setCeilingDraft(e.target.value)}
           />
-          <button type="button" className="tm-secondary" onClick={applyCeiling} disabled={busy}>
+          <button type="button" className="tm-secondary" onClick={setCeiling} disabled={busy}>
             Set
           </button>
+          {session.ceiling > 0 && (
+            <button type="button" className="tm-link" onClick={() => applyCeiling(null)} disabled={busy}>
+              Remove ceiling
+            </button>
+          )}
+          {failed.ceiling && <p className="tm-error" role="alert">{failed.ceiling}</p>}
         </div>
       )}
 
@@ -1143,6 +1192,7 @@ function TableMode({ user, restaurantId, restaurantName, myPreferences, hasTaste
             <button type="button" className="tm-danger" onClick={handleEndTable} disabled={busy}>
               {busy ? 'Ending…' : 'Yes, end it'}
             </button>
+            {failed.end && <p className="tm-error" role="alert">{failed.end}</p>}
           </div>
         ) : isHost ? (
           <button type="button" className="tm-danger" onClick={() => setConfirmEnd(true)}>

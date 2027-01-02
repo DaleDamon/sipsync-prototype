@@ -51,7 +51,7 @@ test('wine type and price filter the list but are not a taste', async () => {
   open();
   await card();
   fireEvent.click(screen.getByText('Red'));
-  fireEvent.change(screen.getByPlaceholderText('Max'), { target: { value: '80' } });
+  fireEvent.change(screen.getByPlaceholderText('No max'), { target: { value: '80' } });
   await waitFor(() => expect(global.fetch.mock.calls.filter(([u]) => u.includes('/pairings/find')).length).toBe(2));
   await card();
   expect(screen.queryByLabelText(/% match/)).toBeNull();

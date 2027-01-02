@@ -67,7 +67,8 @@
   border-radius: 6px;
   border: none;
   background-color: rgba(255, 255, 255, 0.9);
-  color: var(--brand-text);
+  color: var(--brand); /* the box stays light in dark mode */
+  color-scheme: light;
   font-weight: 600;
   cursor: pointer;
   max-width: 260px;
@@ -395,7 +396,7 @@
 .match-score,
 .pairing-count {
   background-color: var(--gold-bright);
-  color: var(--brand-text);
+  color: var(--brand); /* gold in both modes */
   padding: 6px 12px;
   border-radius: 4px;
   font-size: 12px;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { fold } from '../utils/fold';
 import { restaurantLinkProps } from '../utils/links';
 import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
@@ -226,6 +227,7 @@ function RestaurantMap({ onRestaurantSelect }) {
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [activeMatch, setActiveMatch] = useState(-1); // the suggestion the arrow keys are on
   const [selectedHoods, setSelectedHoods] = useState([]);
   // Phase 1 item 3: near-me state (position kept on device only).
   const [userPos, setUserPos] = useState(null);
@@ -353,8 +355,28 @@ function RestaurantMap({ onRestaurantSelect }) {
 
   // A search looks at every restaurant; otherwise the picked neighborhoods
   // decide, and with none picked everything shows.
-  const query = searchQuery.trim().toLowerCase();
-  const matches = searching ? restaurantsWithCoords.filter((r) => r.name.toLowerCase().includes(query)) : null;
+  const query = fold(searchQuery.trim());
+  const matches = searching ? restaurantsWithCoords.filter((r) => fold(r.name).includes(query)) : null;
+
+  // Arrow keys move through the suggestions and Enter opens one. Enter with
+  // none chosen opens the only match, or just shows the pins.
+  const handleSearchKey = (e) => {
+    if (!searching || !matches?.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = !dropdownOpen ? 0
+        : e.key === 'ArrowDown' ? Math.min(activeMatch + 1, matches.length - 1) : Math.max(activeMatch - 1, 0);
+      setDropdownOpen(true);
+      setActiveMatch(next);
+      document.getElementById(`map-match-${next}`)?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      const chosen = (dropdownOpen && matches[activeMatch]) || (matches.length === 1 && matches[0]);
+      if (chosen) handleDropdownSelect(chosen);
+      else setDropdownOpen(false);
+    } else if (e.key === 'Escape') {
+      setDropdownOpen(false);
+    }
+  };
   const visibleRestaurants = matches
     || (selectedHoods.length > 0
       ? restaurantsWithCoords.filter((r) => selectedHoods.includes(hoodById.get(r.id)))
@@ -431,8 +453,15 @@ function RestaurantMap({ onRestaurantSelect }) {
             aria-label="Search restaurants by name"
             placeholder="Search restaurants by name..."
             value={searchQuery}
+            role="combobox"
+            aria-expanded={dropdownOpen && matches?.length > 0}
+            aria-controls="map-search-list"
+            aria-autocomplete="list"
+            aria-activedescendant={dropdownOpen && matches?.[activeMatch] ? `map-match-${activeMatch}` : undefined}
+            onKeyDown={handleSearchKey}
             onChange={(e) => {
               setSearchQuery(e.target.value);
+              setActiveMatch(-1);
               setDropdownOpen(e.target.value.trim().length > 0);
             }}
             onFocus={() => {
@@ -450,11 +479,14 @@ function RestaurantMap({ onRestaurantSelect }) {
           )}
 
           {dropdownOpen && matches?.length > 0 && (
-            <ul className="map-search-dropdown">
-              {matches.map((restaurant) => (
+            <ul className="map-search-dropdown" id="map-search-list" role="listbox" aria-label="Restaurants">
+              {matches.map((restaurant, i) => (
                 <li
                   key={restaurant.id}
-                  className="map-search-dropdown-item"
+                  id={`map-match-${i}`}
+                  role="option"
+                  aria-selected={i === activeMatch}
+                  className={`map-search-dropdown-item${i === activeMatch ? ' active' : ''}`}
                   onMouseDown={() => handleDropdownSelect(restaurant)}
                 >
                   <span className="dropdown-name">{restaurant.name}</span>

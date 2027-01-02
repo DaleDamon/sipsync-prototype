@@ -5,6 +5,7 @@ import TasteRanges from './TasteRanges';
 import { wineNameParts, wineMeta, priceParts, wineTypeLabel } from '../utils/wineDisplay';
 import { bottleSize } from '../utils/wineIdentity';
 import { binnysUrlForWine } from '../utils/binnys';
+import { isAlcoholFree } from '../utils/alcoholFree';
 
 // A Find Wines result: who made it and what it is, the price, the colour-
 // coded match %, the four taste ranges against the user's taste, and the
@@ -48,6 +49,7 @@ function WineMatchCard({
           </h4>
           {grapes && <p className="match-card-wine">{grapes}</p>}
           {meta && <p className="match-card-meta">{meta}</p>}
+          {isAlcoholFree(wine) && <p className="match-card-na">Alcohol-free</p>}
         </div>
         {typeof wine.matchScore === 'number' && <MatchRing score={wine.matchScore} />}
       </div>

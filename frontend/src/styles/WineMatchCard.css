@@ -48,6 +48,17 @@
   color: var(--text-aa);
 }
 
+.match-card-na {
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 2px 9px;
+  border: 1px solid var(--text-aa);
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
 .match-card-price {
   margin: 8px 0 0;
   font-size: 14px;

@@ -32,7 +32,7 @@ test("the table's bottle is asked about the next day, once", () => {
   keepTablePick({ wineId: 'w', wineName: 'Barolo' });
   expect(tablePickToRate()).toBeNull();
   const tomorrow = Date.now() + 15 * 3600e3;
-  expect(tablePickToRate(tomorrow).wineName).toBe('Barolo');
+  expect(tablePickToRate(null, tomorrow).wineName).toBe('Barolo');
   dropTablePick();
-  expect(tablePickToRate(tomorrow)).toBeNull();
+  expect(tablePickToRate(null, tomorrow)).toBeNull();
 });

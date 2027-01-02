@@ -6,6 +6,7 @@ import { useBackCloses } from '../utils/backCloses';
 import TasteRanges from './TasteRanges';
 import { wineNameParts, wineMeta, wineTypeLabel, sameWineType, matchBand, tellsTaste } from '../utils/wineDisplay';
 import { pronunciationsFor } from '../utils/pronunciations';
+import { isAlcoholFree } from '../utils/alcoholFree';
 
 // How far a backup's price may be from the chosen wine's, at the same
 // size (glass vs glass, bottle vs bottle).
@@ -194,6 +195,7 @@ function ServerCard({ wine, restaurantName, preferences, backupPool, userId, onC
           </h2>
           {grapes && <p className="sc-line">{grapes}</p>}
           {meta && <p className="sc-meta">{meta}</p>}
+          {isAlcoholFree(wine) && <p className="match-card-na">Alcohol-free</p>}
         </div>
         {sayings.length > 0 && (
           <div className="sc-say">

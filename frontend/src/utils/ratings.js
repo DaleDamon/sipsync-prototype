@@ -19,17 +19,20 @@ export const ratingsNote = (history) => {
 // The bottle a table chose. Everyone at the table is asked about it the next
 // day, on their own phone, whether or not they saved it.
 const PICK_KEY = 'sipsync_table_pick';
-export const keepTablePick = (wine) => {
+// It belongs to the account that was signed in, so the next person on a shared
+// phone isn't asked. A guest's has no account, and is asked of whoever is there.
+export const keepTablePick = (wine, userId = null) => {
   try {
     const kept = JSON.parse(localStorage.getItem(PICK_KEY) || 'null');
-    if (kept?.wine.wineId === wine.wineId) return;
-    localStorage.setItem(PICK_KEY, JSON.stringify({ wine, at: Date.now() }));
+    if (kept?.wine.wineId === wine.wineId && (kept.userId || null) === userId) return;
+    localStorage.setItem(PICK_KEY, JSON.stringify({ wine, userId, at: Date.now() }));
   } catch (e) { /* storage blocked: no reminder */ }
 };
 export const dropTablePick = () => { try { localStorage.removeItem(PICK_KEY); } catch (e) { /* ignore */ } };
-export const tablePickToRate = (now = Date.now()) => {
+export const tablePickToRate = (userId = null, now = Date.now()) => {
   try {
     const kept = JSON.parse(localStorage.getItem(PICK_KEY) || 'null');
+    if (kept?.userId && kept.userId !== userId) return null;
     return kept && winesToRate([{ saved_at: kept.at }], now).length ? kept.wine : null;
   } catch (e) { return null; }
 };
