@@ -98,6 +98,8 @@ function repairJSONArray(text) {
   return null;
 }
 
+const { rowsForAI, withSheetPrices } = require('../utils/sheetRows');
+
 const SENSORY_PROMPT = `You are an expert sommelier. For each wine provided, estimate its sensory profile based on your knowledge of the varietal, region, producer, and winemaking traditions.
 
 Return a JSON array where each wine object has these fields:
@@ -591,7 +593,9 @@ router.post('/parse-csv', adminAuth, superAdminAuth, async (req, res) => {
       messages: [
         {
           role: 'user',
-          content: `${SENSORY_PROMPT}\n\nHere are the wines to analyze:\n${JSON.stringify(wines, null, 2)}`
+          content: `${SENSORY_PROMPT}\n\nEach wine has a "row" number. Return it unchanged with that wine.
+
+Here are the wines to analyze:\n${JSON.stringify(rowsForAI(wines), null, 2)}`
         }
       ]
     }).finalMessage();
@@ -612,7 +616,7 @@ router.post('/parse-csv', adminAuth, superAdminAuth, async (req, res) => {
 
     // Validate and sanitize each wine
     const CONFIDENCE_FIELDS = ['acidity', 'tannins', 'bodyWeight', 'sweetnessLevel', 'flavorProfile'];
-    enrichedWines = enrichedWines.map(wine => ({
+    enrichedWines = withSheetPrices(enrichedWines, wines).map(wine => ({
       ...wine,
       type: wineTypeOf(wine.type) || wine.type,
       acidity: ['low', 'medium', 'high'].includes(wine.acidity) ? wine.acidity : 'medium',

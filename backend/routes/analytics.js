@@ -1135,7 +1135,7 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
     const { fromDate, toDate } = dayRange({ from, to });
 
     // Fetch events + lookup data in parallel
-    const [snap, wineCache, usersSnap, team] = await Promise.all([
+    const [snap, wineCache, usersSnap, team, guestSnap, linksSnap] = await Promise.all([
       db.collection('events')
         .where('timestamp', '>=', fromDate)
         .where('timestamp', '<=', toDate)
@@ -1144,6 +1144,9 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
       getWineCache(db),
       db.collection('users').select('name', 'phoneNumber').get(),
       teamIds(),
+      db.collection('guest_events')
+        .where('timestamp', '>=', fromDate).where('timestamp', '<=', toDate).get(),
+      db.collection('visitor_links').get(),
     ]);
 
     // Build lookup maps
@@ -1170,6 +1173,18 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
       restaurant_view: 'Restaurant View',
       filter_applied: 'Filter Applied',
       pairing_result_viewed: 'Matches Viewed',
+      visit: 'Visit',
+      wine_search: 'Wine Search',
+      server_card_opened: 'Server Card Opened',
+      server_card_helpful: 'Server Card Rated',
+      quiz_started: 'Quiz Started',
+      quiz_completed: 'Quiz Completed',
+      wine_saved: 'Wine Saved',
+      guest_wine_saved: 'Save Tapped (Guest)',
+      signin_prompt_shown: 'Sign-in Shown',
+      binnys_click: "Binny's Click",
+      table_joined: 'Table Joined',
+      content_shared: 'Shared',
     };
 
     const headers = [
@@ -1177,12 +1192,17 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
       'Restaurant', 'Wine', 'Session ID', 'Filters Applied',
     ];
 
-    const lines = withoutTeam(rows(snap), team).map(e => {
+    // Everyone, newest first. A visit by someone signed in isn't a guest's.
+    const guests = withoutTeam(rows(guestSnap), team, linksById(linksSnap))
+      .filter((e) => !e.signedIn).map((e) => ({ ...e, guest: true }));
+    const everyone = [...withoutTeam(rows(snap), team), ...guests].sort((a, b) => b.at - a.at);
+
+    const lines = everyone.map(e => {
       const ts = e.timestamp?.toDate ? e.timestamp.toDate() : null;
       const date = ts ? chicago(ts).day : '';
       const time = ts ? chicago(ts).time : '';
       const eventLabel = EVENT_LABELS[e.eventType] || e.eventType || '';
-      const userName = userMap[e.userId] || '';
+      const userName = e.guest ? 'Guest' : (userMap[e.userId] || '');
       const restaurantName = restaurantMap[e.restaurantId] || e.restaurantId || '';
       const wineName = wineMap[e.wineId] || (e.wineId ? e.wineId : '');
 
@@ -1194,9 +1214,9 @@ router.get('/events/export.csv', adminAuth, async (req, res) => {
         if (f.acidity && f.acidity !== 'any') parts.push(`acidity:${f.acidity}`);
         if (f.tannins && f.tannins !== 'any') parts.push(`tannins:${f.tannins}`);
         if (f.bodyWeight && f.bodyWeight !== 'any') parts.push(`body:${f.bodyWeight}`);
-        if (f.sweetnessLevel && f.sweetnessLevel !== 'any') parts.push(`sweetness:${f.sweetnessLevel}`);
+        if (f.sweetness && f.sweetness !== 'any') parts.push(`sweetness:${f.sweetness}`);
         if (f.btgOnly) parts.push('btg:yes');
-        if (f.flavorProfile?.length) parts.push(`flavors:${f.flavorProfile.join('+')}`);
+        if (f.flavorNotes?.length) parts.push(`flavors:${f.flavorNotes.join('+')}`);
         filters = parts.join(' | ');
       }
 
