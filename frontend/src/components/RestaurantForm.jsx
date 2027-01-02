@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { API_URL } from '../config';
+import { adminFetch } from '../utils/adminFetch';
 import '../styles/RestaurantForm.css';
 
 function RestaurantForm({ restaurant, adminToken, onSave, onCancel }) {
@@ -34,7 +35,7 @@ function RestaurantForm({ restaurant, adminToken, onSave, onCancel }) {
 
       const method = restaurant ? 'PUT' : 'POST';
 
-      const response = await fetch(url, {
+      const response = await adminFetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',

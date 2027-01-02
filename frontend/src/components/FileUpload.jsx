@@ -1,7 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Papa from 'papaparse';
 import '../styles/FileUpload.css';
+import { readPrice, glassColumn } from '../utils/sheetPrices';
 import { API_URL } from '../config';
+import { adminFetch } from '../utils/adminFetch';
 
 const REQUIRED_COLUMNS = ['producer', 'varietal', 'type', 'price'];
 
@@ -17,8 +19,47 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
   const fileInputRef = useRef(null);
   const imageInputRef = useRef(null);
 
-  const handleCSVSelect = (e) => {
-    const selectedFile = e.target.files[0];
+  const [dragging, setDragging] = useState(false);
+
+  // A file let go anywhere else on the page would open in its place, and take
+  // the portal with it.
+  useEffect(() => {
+    const stay = (e) => e.preventDefault();
+    window.addEventListener('dragover', stay);
+    window.addEventListener('drop', stay);
+    return () => {
+      window.removeEventListener('dragover', stay);
+      window.removeEventListener('drop', stay);
+    };
+  }, []);
+
+  const KINDS = {
+    csv: { take: (files) => takeCSV(files[0]), fits: (f) => /\.csv$/i.test(f.name), wrong: "That isn't a CSV file." },
+    pdf: { take: (files) => takePDF(files[0]), fits: (f) => /\.pdf$/i.test(f.name), wrong: "That isn't a PDF." },
+    photo: { take: (files) => takeImages(files), fits: (f) => f.type.startsWith('image/'), wrong: "That isn't a photo." },
+  };
+  // The input is emptied each time, so the same file can be chosen again.
+  const handleChosen = (e) => {
+    const files = Array.from(e.target.files);
+    e.target.value = '';
+    if (files.length > 0) KINDS[uploadMethod].take(files);
+  };
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragging(false);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length === 0) return;
+    const fitting = files.filter(KINDS[uploadMethod].fits);
+    if (fitting.length === 0) setError(KINDS[uploadMethod].wrong);
+    else KINDS[uploadMethod].take(fitting);
+  };
+  const dropTarget = {
+    onDragOver: (e) => { e.preventDefault(); setDragging(true); },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); },
+    onDrop: handleDrop,
+  };
+
+  const takeCSV = (selectedFile) => {
     if (!selectedFile) return;
 
     setError('');
@@ -49,10 +90,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
     });
   };
 
-  const handleImageSelect = (e) => {
-    const files = Array.from(e.target.files);
-    if (files.length === 0) return;
-
+  const takeImages = (files) => {
     setError('');
 
     files.forEach(file => {
@@ -73,10 +111,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
     });
   };
 
-  const handlePDFSelect = (e) => {
-    const selectedFile = e.target.files[0];
-    if (!selectedFile) return;
-
+  const takePDF = (selectedFile) => {
     if (selectedFile.size > 25 * 1024 * 1024) {
       setError('File is too large (max 25MB)');
       return;
@@ -126,13 +161,23 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
     setProgress(`Sending ${csvData.length} wines to AI for sensory estimation...`);
 
     // Prepare wines for AI - only send basic fields
-    const wines = csvData.map(row => ({
+    const glassCol = glassColumn(csvColumns);
+    const wines = csvData.map(row => {
+      const bottle = readPrice(row.price);
+      const glass = readPrice(glassCol && row[glassCol]);
+      const unreadPrice = {
+        ...(bottle.unread && { price: bottle.unread }),
+        ...(glass.unread && { glassPrice: glass.unread }),
+      };
+      return {
       year: row.year || '',
       producer: row.producer || '',
       varietal: row.varietal || '',
       region: row.region || '',
       type: row.type || '',
-      price: parseFloat(row.price) || 0,
+      price: bottle.amount,
+      glassPrice: glass.amount || null,
+      ...(Object.keys(unreadPrice).length > 0 && { unreadPrice }),
       // Include any existing sensory data so AI can validate/improve
       acidity: row.acidity || '',
       tannins: row.tannins || '',
@@ -141,9 +186,10 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
       flavorProfile: row.flavorProfile
         ? row.flavorProfile.split(',').map(f => f.trim())
         : []
-    }));
+      };
+    });
 
-    const response = await fetch(`${API_URL}/ai/parse-csv`, {
+    const response = await adminFetch(`${API_URL}/ai/parse-csv`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -181,7 +227,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
     // Extract base64 data from data URLs
     const base64Images = images.map(img => img.dataUrl);
 
-    const response = await fetch(`${API_URL}/ai/parse-menu`, {
+    const response = await adminFetch(`${API_URL}/ai/parse-menu`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -234,7 +280,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
   }
 
   return (
-    <div className="file-upload">
+    <div className="file-upload" {...dropTarget}>
       {/* Method Tabs */}
       <div className="upload-tabs">
         <button
@@ -263,7 +309,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
       {uploadMethod === 'csv' && (
         <>
           <div
-            className="drop-zone"
+            className={`drop-zone${dragging ? ' drag-over' : ''}`}
             onClick={() => fileInputRef.current?.click()}
           >
             <div className="drop-zone-icon">CSV</div>
@@ -274,7 +320,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
             ref={fileInputRef}
             type="file"
             accept=".csv"
-            onChange={handleCSVSelect}
+            onChange={handleChosen}
             style={{ display: 'none' }}
           />
 
@@ -284,7 +330,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
                 <span className="file-name">{file.name}</span>
                 <span className="file-size">({formatFileSize(file.size)})</span>
               </div>
-              <button className="file-remove-btn" onClick={() => { setFile(null); setCsvData(null); setCsvColumns([]); }}>
+              <button className="file-remove-btn" onClick={() => { setFile(null); setCsvData(null); setCsvColumns([]); setError(''); }}>
                 X
               </button>
             </div>
@@ -317,7 +363,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
           <div className="format-help">
             <p>
               CSV should have columns: <code>producer</code>, <code>varietal</code>, <code>type</code>, <code>price</code>.
-              Optional: <code>year</code>, <code>region</code>. AI will auto-fill acidity, tannins, body, sweetness, and flavor profiles.
+              Optional: <code>year</code>, <code>region</code>, <code>glass price</code>. AI will auto-fill acidity, tannins, body, sweetness, and flavor profiles.
             </p>
           </div>
         </>
@@ -327,7 +373,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
       {uploadMethod === 'pdf' && (
         <>
           <div
-            className="drop-zone"
+            className={`drop-zone${dragging ? ' drag-over' : ''}`}
             onClick={() => fileInputRef.current?.click()}
           >
             <div className="drop-zone-icon">PDF</div>
@@ -338,7 +384,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
             ref={fileInputRef}
             type="file"
             accept=".pdf"
-            onChange={handlePDFSelect}
+            onChange={handleChosen}
             style={{ display: 'none' }}
           />
 
@@ -348,7 +394,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
                 <span className="file-name">{file.name}</span>
                 <span className="file-size">({formatFileSize(file.size)})</span>
               </div>
-              <button className="file-remove-btn" onClick={() => { setFile(null); setImages([]); }}>
+              <button className="file-remove-btn" onClick={() => { setFile(null); setImages([]); setError(''); }}>
                 X
               </button>
             </div>
@@ -368,7 +414,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
         <>
           {images.length === 0 ? (
             <div
-              className="drop-zone"
+              className={`drop-zone${dragging ? ' drag-over' : ''}`}
               onClick={() => imageInputRef.current?.click()}
             >
               <div className="drop-zone-icon">IMG</div>
@@ -393,7 +439,7 @@ function FileUpload({ adminToken, restaurantId, onWinesParsed, initialMethod = '
             type="file"
             accept="image/*"
             multiple
-            onChange={handleImageSelect}
+            onChange={handleChosen}
             style={{ display: 'none' }}
           />
 

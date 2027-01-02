@@ -3,7 +3,7 @@ import '../styles/AdminLogin.css';
 import { OFFLINE } from '../utils/messages';
 import { API_URL } from '../config';
 
-function AdminLogin({ onAdminLogin }) {
+function AdminLogin({ onAdminLogin, notice }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -48,6 +48,7 @@ function AdminLogin({ onAdminLogin }) {
         <h2>Admin Portal</h2>
         <p className="subtitle">Manage your restaurant's wine menu</p>
 
+        {notice && !error && <div className="admin-login-notice" role="alert">{notice}</div>}
         {error && <div className="error-message">{error}</div>}
 
         <form onSubmit={handleLogin}>

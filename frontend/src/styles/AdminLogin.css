@@ -79,3 +79,13 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.admin-login-notice {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #ffcc02;
+  border-radius: 8px;
+  background: #fff8e1;
+  color: #5f4e00;
+  font-size: 14px;
+}

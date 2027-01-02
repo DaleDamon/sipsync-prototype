@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import '../styles/WineListFilter.css';
 
-function WineListFilter({ wines, onFilterChange }) {
+// `startWith`: show only this wine until someone searches, filters or clears.
+function WineListFilter({ wines, onFilterChange, startWith = null }) {
+  const [onlyWine, setOnlyWine] = useState(startWith);
   const [searchText, setSearchText] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [filteredWines, setFilteredWines] = useState(wines);
 
   useEffect(() => {
     applyFilters();
-  }, [wines, searchText, typeFilter]);
+  }, [wines, searchText, typeFilter, onlyWine]);
 
   const applyFilters = () => {
-    let filtered = wines;
+    let filtered = onlyWine ? wines.filter(wine => wine.wineId === onlyWine) : wines;
 
     // Search filter (case-insensitive, matches producer, varietal, or region)
     if (searchText.trim()) {
@@ -33,19 +35,22 @@ function WineListFilter({ wines, onFilterChange }) {
   };
 
   const handleSearch = (e) => {
+    setOnlyWine(null);
     setSearchText(e.target.value);
   };
 
   const handleTypeFilter = (e) => {
+    setOnlyWine(null);
     setTypeFilter(e.target.value);
   };
 
   const handleClearFilters = () => {
+    setOnlyWine(null);
     setSearchText('');
     setTypeFilter('');
   };
 
-  const hasActiveFilters = searchText.trim() || typeFilter;
+  const hasActiveFilters = onlyWine || searchText.trim() || typeFilter;
 
   return (
     <div className="wine-list-filter">
@@ -73,7 +78,7 @@ function WineListFilter({ wines, onFilterChange }) {
 
       {hasActiveFilters && (
         <button className="clear-filters-btn" onClick={handleClearFilters}>
-          Clear Filters
+          {onlyWine ? 'Show the whole list' : 'Clear Filters'}
         </button>
       )}
 

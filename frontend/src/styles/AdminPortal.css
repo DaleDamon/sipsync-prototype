@@ -571,3 +571,58 @@
   font-size: 13px;
   color: #666;
 }
+
+.admin-working-on {
+  margin: 0 0 20px;
+  font-size: 15px;
+}
+
+.flag-actions {
+  white-space: nowrap;
+}
+
+.flag-actions button + button {
+  margin-left: 8px;
+}
+
+/* Leaving a review */
+.leave-ask {
+  width: 100%;
+  max-width: 380px;
+  padding: 24px;
+  border-radius: 12px;
+  background: #fff;
+  color: #333;
+}
+
+.leave-ask h3 {
+  margin: 0 0 8px;
+  color: #333;
+}
+
+.leave-ask p {
+  margin: 0 0 18px;
+}
+
+.leave-ask button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.leave-ask-keep {
+  margin-bottom: 10px;
+  border: 1px solid #8b0000;
+  background: #8b0000;
+  color: #fff;
+}
+
+.leave-ask-leave {
+  border: 1px solid #8b0000;
+  background: #fff;
+  color: #8b0000;
+}

@@ -3,6 +3,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend,
 } from 'recharts';
 import { API_URL } from '../config';
+import { adminFetch } from '../utils/adminFetch';
 import '../styles/AdminAnalytics.css';
 
 const chicagoDay = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
@@ -17,7 +18,7 @@ function getDefaultTo() {
   return chicagoDay(new Date());
 }
 
-export default function AdminAnalytics({ restaurantId, token }) {
+export default function AdminAnalytics({ token }) {
   // Batch E2 (2026-12-02): the B2B "Wine List Health" tab — per-restaurant
   // markup metrics, benchmarks, wine-list CSV — is mothballed with the
   // consumer-first pivot; its backend routes are removed too. This view is
@@ -27,7 +28,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
 
   const downloadCsv = async (url, filename) => {
     try {
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await adminFetch(url, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('Export failed');
       const blob = await res.blob();
       const a = document.createElement('a');
@@ -50,7 +51,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
     setEngLoading(true);
     setEngError('');
     try {
-      const res = await fetch(`${API_URL}/analytics/engagement?from=${from}&to=${to}`, {
+      const res = await adminFetch(`${API_URL}/analytics/engagement?from=${from}&to=${to}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load engagement');
@@ -76,7 +77,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
     setFunnelLoading(true);
     setFunnelError('');
     try {
-      const res = await fetch(`${API_URL}/analytics/activation-funnel`, {
+      const res = await adminFetch(`${API_URL}/analytics/activation-funnel`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load activation funnel');
@@ -100,7 +101,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
   const fetchGuestFunnel = useCallback(async () => {
     setGuestFunnelError('');
     try {
-      const res = await fetch(`${API_URL}/analytics/guest-funnel`, {
+      const res = await adminFetch(`${API_URL}/analytics/guest-funnel`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load guest funnel');
@@ -121,7 +122,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
   const fetchSources = useCallback(async () => {
     setSourcesError('');
     try {
-      const res = await fetch(`${API_URL}/analytics/sources?from=${from}&to=${to}`, {
+      const res = await adminFetch(`${API_URL}/analytics/sources?from=${from}&to=${to}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load sources');
@@ -144,7 +145,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
   const fetchDailyUniques = useCallback(async () => {
     setDailyUniquesError('');
     try {
-      const res = await fetch(`${API_URL}/analytics/daily-uniques?from=${from}&to=${to}`, {
+      const res = await adminFetch(`${API_URL}/analytics/daily-uniques?from=${from}&to=${to}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load daily unique users');
@@ -165,7 +166,7 @@ export default function AdminAnalytics({ restaurantId, token }) {
   const fetchCrashes = useCallback(async () => {
     setCrashesError('');
     try {
-      const res = await fetch(`${API_URL}/analytics/crashes?from=${from}&to=${to}`, {
+      const res = await adminFetch(`${API_URL}/analytics/crashes?from=${from}&to=${to}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error('Failed to load crashes');
@@ -178,10 +179,6 @@ export default function AdminAnalytics({ restaurantId, token }) {
   useEffect(() => {
     fetchCrashes();
   }, [fetchCrashes]);
-
-  if (!restaurantId) {
-    return <div className="analytics-empty">Select a restaurant to view analytics.</div>;
-  }
 
   return (
     <div className="admin-analytics">

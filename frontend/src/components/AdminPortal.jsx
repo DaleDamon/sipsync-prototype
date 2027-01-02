@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import '../styles/AdminPortal.css';
 import { API_URL } from '../config';
+import { adminFetch, ADMIN_EXPIRED } from '../utils/adminFetch';
 import AdminLogin from './AdminLogin';
 import FileUpload from './FileUpload';
 import WineReviewTable from './WineReviewTable';
@@ -17,6 +18,9 @@ import { createParseSnapshot, downloadParseSnapshot } from '../utils/parseExport
 const FEEDBACK_SCREENS = {
   discovery: 'Find Wines', map: 'Map', profile: 'Profile', about: 'About', privacy: 'Privacy', terms: 'Terms', admin: 'Admin',
 };
+
+// The tabs. Everything but the dashboard covers every restaurant.
+const TABS = ['dashboard', 'analytics', 'flags', 'feedback', 'portfolio'];
 
 function AdminPortal() {
   const [adminUser, setAdminUser] = useState(null);
@@ -46,6 +50,22 @@ function AdminPortal() {
   const [feedbackFailed, setFeedbackFailed] = useState(false);
   const [portfolio, setPortfolio] = useState(null);
   const [portfolioLoading, setPortfolioLoading] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [leaving, setLeaving] = useState(null); // what to do if they do leave the review
+  const [editedByHand, setEditedByHand] = useState(false);
+  const [editOnly, setEditOnly] = useState(null); // the one wine opened from a flag
+  const noteEdit = useCallback(() => setEditedByHand(true), []);
+
+  // Answers that arrive after another restaurant was chosen are dropped.
+  const selectedNow = useRef(null);
+  selectedNow.current = selectedRestaurant;
+  const tokenNow = useRef(null);
+  tokenNow.current = adminUser?.token;
+  useEffect(() => {
+    const onExpired = (e) => { if (e.detail === `Bearer ${tokenNow.current}`) setExpired(true); };
+    window.addEventListener(ADMIN_EXPIRED, onExpired);
+    return () => window.removeEventListener(ADMIN_EXPIRED, onExpired);
+  }, []);
 
   // Restore admin session from localStorage
   useEffect(() => {
@@ -78,7 +98,7 @@ function AdminPortal() {
 
   const fetchRestaurants = async () => {
     try {
-      const response = await fetch(`${API_URL}/admin/restaurants`, {
+      const response = await adminFetch(`${API_URL}/admin/restaurants`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (response.ok) {
@@ -92,11 +112,12 @@ function AdminPortal() {
 
   const fetchWineCount = async () => {
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (response.ok) {
         const data = await response.json();
+        if (selectedNow.current !== selectedRestaurant) return;
         setWineCount(data.wines ? data.wines.length : 0);
         setExistingWines(data.wines || []);
       }
@@ -107,11 +128,12 @@ function AdminPortal() {
 
   const fetchUploadHistory = async () => {
     try {
-      const response = await fetch(`${API_URL}/admin/upload-history/${selectedRestaurant}`, {
+      const response = await adminFetch(`${API_URL}/admin/upload-history/${selectedRestaurant}`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (response.ok) {
         const data = await response.json();
+        if (selectedNow.current !== selectedRestaurant) return;
         setUploadHistory(data.history || []);
       }
     } catch (error) {
@@ -120,6 +142,13 @@ function AdminPortal() {
   };
 
   const handleAdminLogin = (loginData) => {
+    // Someone else signing in doesn't get the last person's review.
+    if (adminUser && adminUser.adminId !== loginData.adminId) {
+      closeReview();
+      setSelectedRestaurant(null);
+    }
+    setExpired(false);
+    setError('');
     setAdminUser(loginData);
     localStorage.setItem('sipsyncAdminToken', loginData.token);
     localStorage.setItem('sipsyncAdminData', JSON.stringify({
@@ -131,6 +160,8 @@ function AdminPortal() {
   };
 
   const handleAdminLogout = () => {
+    closeReview();
+    setExpired(false);
     setAdminUser(null);
     setSelectedRestaurant(null);
     localStorage.removeItem('sipsyncAdminToken');
@@ -166,7 +197,7 @@ function AdminPortal() {
   // dropped, so a save is not trusted until the live list agrees.
   const verifySavedList = async (expectedWines) => {
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (!response.ok) {
@@ -280,7 +311,7 @@ function AdminPortal() {
         }
       }));
 
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -295,7 +326,7 @@ function AdminPortal() {
       }
 
       const result = await response.json();
-      await fetch(`${API_URL}/admin/upload-history`, {
+      await adminFetch(`${API_URL}/admin/upload-history`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -352,7 +383,7 @@ function AdminPortal() {
         }
       }));
 
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -367,7 +398,7 @@ function AdminPortal() {
       }
 
       const result = await response.json();
-      await fetch(`${API_URL}/admin/upload-history`, {
+      await adminFetch(`${API_URL}/admin/upload-history`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -405,7 +436,7 @@ function AdminPortal() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -425,7 +456,7 @@ function AdminPortal() {
       if (result.updated) parts.push(`Updated ${result.updated}`);
       if (result.deleted) parts.push(`Removed ${result.deleted}`);
 
-      await fetch(`${API_URL}/admin/upload-history`, {
+      await adminFetch(`${API_URL}/admin/upload-history`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -462,7 +493,7 @@ function AdminPortal() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`${API_URL}/ai/reanalyze`, {
+      const response = await adminFetch(`${API_URL}/ai/reanalyze`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -490,7 +521,7 @@ function AdminPortal() {
   const fetchFlags = async () => {
     setFlagsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/wines/flags`, {
+      const response = await adminFetch(`${API_URL}/wines/flags`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (response.ok) {
@@ -507,7 +538,7 @@ function AdminPortal() {
   const fetchFeedback = async () => {
     setFeedbackFailed(false);
     try {
-      const response = await fetch(`${API_URL}/analytics/feedback`, {
+      const response = await adminFetch(`${API_URL}/analytics/feedback`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -522,7 +553,7 @@ function AdminPortal() {
   const fetchPortfolio = async () => {
     setPortfolioLoading(true);
     try {
-      const response = await fetch(`${API_URL}/admin/portfolio-health`, {
+      const response = await adminFetch(`${API_URL}/admin/portfolio-health`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (response.ok) {
@@ -537,7 +568,7 @@ function AdminPortal() {
 
   const resolveFlag = async (flagId) => {
     try {
-      const response = await fetch(`${API_URL}/wines/flags/${flagId}/resolve`, {
+      const response = await adminFetch(`${API_URL}/wines/flags/${flagId}/resolve`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
@@ -549,7 +580,16 @@ function AdminPortal() {
     }
   };
 
-  const handleBackToDashboard = () => {
+  // Leaving a menu review, or a list with edits, asks first.
+  const unsaved = ((currentView === 'review' || currentView === 'diff' || currentView === 'appendReview') && parsedWines?.length > 0)
+    || (currentView === 'manualEdit' && editedByHand);
+  const askToLeave = (leave) => (unsaved ? setLeaving(() => leave) : leave());
+  const handleBackToDashboard = () => askToLeave(closeReview);
+
+  const closeReview = () => {
+    setLeaving(null);
+    setEditedByHand(false);
+    setEditOnly(null);
     setCurrentView('dashboard');
     setParsedWines(null);
     setParseAccounting(null);
@@ -558,18 +598,26 @@ function AdminPortal() {
     setUploadMode('replace');
   };
 
-  const handleManualEdit = async () => {
+  const handleManualEdit = () => {
     if (wineCount === 0) {
       setError('No wines to edit. Upload a menu first.');
       setTimeout(() => setError(''), 5000);
       return;
     }
+    openEditor(selectedRestaurant);
+  };
 
+  // A flag opens its own wine, in its own restaurant's list.
+  const editFlagged = (flag) => openEditor(flag.restaurantId, flag);
+  const canEdit = (flag) => flag.restaurantId
+    && (adminUser.role === 'superadmin' || adminUser.restaurantId === flag.restaurantId);
+
+  const openEditor = async (restaurantId, flag = null) => {
     setError('');
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${restaurantId}`, {
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
       if (!response.ok) {
@@ -577,6 +625,16 @@ function AdminPortal() {
       }
 
       const data = await response.json();
+      const list = data.wines || [];
+      if (flag && !list.some(w => w.wineId === flag.wineId)) {
+        throw new Error(`${flag.wineName || 'That wine'} is no longer on the ${flag.restaurantName || 'restaurant'} list. You can resolve this flag.`);
+      }
+      // Saving compares with this list, so it has to be this restaurant's.
+      setSelectedRestaurant(restaurantId);
+      setExistingWines(list);
+      setWineCount(list.length);
+      setEditOnly(flag ? flag.wineId : null);
+      setEditedByHand(false);
       setParseSnapshot(null);
       setParsedWines(data.wines || []);
       setFilteredWines(null);
@@ -649,12 +707,14 @@ function AdminPortal() {
         setSuccessMsg('No changes to save.');
         setParsedWines(null);
         setFilteredWines(null);
+        setEditedByHand(false);
+        setEditOnly(null);
         setCurrentView('dashboard');
         setTimeout(() => setSuccessMsg(''), 5000);
         return;
       }
 
-      const response = await fetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
+      const response = await adminFetch(`${API_URL}/wines/restaurant/${selectedRestaurant}/batch`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -671,7 +731,7 @@ function AdminPortal() {
       const result = await response.json();
 
       // Log to upload history
-      await fetch(`${API_URL}/admin/upload-history`, {
+      await adminFetch(`${API_URL}/admin/upload-history`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -692,6 +752,8 @@ function AdminPortal() {
       setParseAccounting(null);
       setParseSnapshot(null);
       setFilteredWines(null);
+      setEditedByHand(false);
+      setEditOnly(null);
       setCurrentView('dashboard');
       fetchWineCount();
       fetchUploadHistory();
@@ -724,7 +786,7 @@ function AdminPortal() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`${API_URL}/restaurants/${selectedRestaurant}/menu-sync`, {
+      const response = await adminFetch(`${API_URL}/restaurants/${selectedRestaurant}/menu-sync`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
@@ -754,7 +816,7 @@ function AdminPortal() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`${API_URL}/restaurants/${selectedRestaurant}`, {
+      const response = await adminFetch(`${API_URL}/restaurants/${selectedRestaurant}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${adminUser.token}` }
       });
@@ -805,18 +867,32 @@ function AdminPortal() {
   const selectedRestaurantName = restaurants.find(r => r.id === selectedRestaurant)?.name || 'Your Restaurant';
   const selectedRestaurantObj = restaurants.find(r => r.id === selectedRestaurant) || null;
 
+  const onTab = TABS.includes(currentView);
+
   return (
-    <div className="admin-portal">
+    <>
+    {expired && (
+      <AdminLogin
+        onAdminLogin={handleAdminLogin}
+        notice={`Your admin sign-in expired. Please sign in again.${unsaved ? ' Your review is still here.' : ''}`}
+      />
+    )}
+    {/* Kept in the page, out of sight, so an open review survives the sign-in */}
+    <div className="admin-portal" hidden={expired}>
       <div className="admin-header">
         <h2>Admin Portal</h2>
         <div className="admin-header-right">
           <span className="admin-email">{adminUser.email} ({adminUser.role})</span>
-          <button className="admin-logout-btn" onClick={handleAdminLogout}>Logout</button>
+          <button className="admin-logout-btn" onClick={() => askToLeave(handleAdminLogout)}>Logout</button>
         </div>
       </div>
 
       {/* Restaurant Selector + Add New (super admin only) */}
-      {adminUser.role === 'superadmin' && (
+      {/* One restaurant at a time: an open upload or review saves to the one it began with */}
+      {adminUser.role === 'superadmin' && (!onTab || loading) && selectedRestaurant && (
+        <p className="admin-working-on">Restaurant: <strong>{selectedRestaurantName}</strong></p>
+      )}
+      {adminUser.role === 'superadmin' && onTab && !loading && (
         <div className="restaurant-selector-row">
           {restaurants.length > 0 && (
             <div className="restaurant-selector">
@@ -858,7 +934,7 @@ function AdminPortal() {
         </div>
       )}
 
-      {(currentView === 'dashboard' || currentView === 'analytics' || currentView === 'flags' || currentView === 'feedback' || currentView === 'portfolio') && selectedRestaurant && (
+      {onTab && (
         <div className="admin-nav">
           <button
             className={`admin-nav-btn ${currentView === 'dashboard' ? 'active' : ''}`}
@@ -895,8 +971,8 @@ function AdminPortal() {
         </div>
       )}
 
-      {currentView === 'analytics' && selectedRestaurant && (
-        <AdminAnalytics restaurantId={selectedRestaurant} token={adminUser.token} />
+      {currentView === 'analytics' && (
+        <AdminAnalytics token={adminUser.token} />
       )}
 
       {currentView === 'flags' && (
@@ -936,7 +1012,12 @@ function AdminPortal() {
                         ? new Date(flag.timestamp._seconds ? flag.timestamp._seconds * 1000 : flag.timestamp).toLocaleDateString()
                         : '—'}
                     </td>
-                    <td>
+                    <td className="flag-actions">
+                      {canEdit(flag) && (
+                        <button className="reanalyze-btn" disabled={loading} onClick={() => editFlagged(flag)}>
+                          Edit
+                        </button>
+                      )}
                       <button className="reanalyze-btn" onClick={() => resolveFlag(flag.flagId)}>
                         Resolve
                       </button>
@@ -1221,19 +1302,32 @@ function AdminPortal() {
           <WineListFilter
             wines={parsedWines}
             onFilterChange={(filtered) => setFilteredWines(filtered)}
+            startWith={editOnly}
           />
 
           <WineReviewTable
             wines={parsedWines}
             shown={filteredWines}
+            onEdit={noteEdit}
             onConfirm={handleManualEditSave}
           />
         </>
       )}
 
-      {!selectedRestaurant && (
+      {currentView === 'dashboard' && !selectedRestaurant && (
         <div className="history-empty">
           Select a restaurant to get started.
+        </div>
+      )}
+
+      {leaving && (
+        <div className="modal-overlay">
+          <div className="leave-ask" role="alertdialog" aria-modal="true" aria-labelledby="leave-ask-title">
+            <h3 id="leave-ask-title">Leave without saving?</h3>
+            <p>Your changes to the {selectedRestaurantName} list will be lost.</p>
+            <button type="button" className="leave-ask-keep" autoFocus onClick={() => setLeaving(null)}>Keep reviewing</button>
+            <button type="button" className="leave-ask-leave" onClick={leaving}>Leave without saving</button>
+          </div>
         </div>
       )}
 
@@ -1260,6 +1354,7 @@ function AdminPortal() {
         </div>
       )}
     </div>
+    </>
   );
 }
 

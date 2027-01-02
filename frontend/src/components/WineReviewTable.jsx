@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import '../styles/WineReviewTable.css';
 import { looksLikePour } from '../utils/pourPrice';
 
@@ -15,10 +15,13 @@ const SWEETNESS_OPTIONS = ['dry', 'medium', 'sweet'];
 
 // `shown`: the wines a filter lets through (null: all). Filtering only hides
 // rows. Saving deletes any wine missing from the list, so every row stays in it.
-function WineReviewTable({ wines, onConfirm, shown = null }) {
+// `onEdit` is called once something here has been changed.
+function WineReviewTable({ wines, onConfirm, shown = null, onEdit }) {
   const [rows, setRows] = useState(() =>
     wines.map((w, i) => ({ ...w, _id: i }))
   );
+  const firstRows = useRef(rows);
+  useEffect(() => { if (rows !== firstRows.current) onEdit?.(); }, [rows, onEdit]);
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState('asc');
 
@@ -134,9 +137,13 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
     setRows(prev => prev.map(r => r._id === id ? { ...r, glassPrice: parseFloat(r.price), price: 0 } : r));
   };
 
+  // Spreadsheet prices that weren't a number ("market"), until one is typed in.
+  const isUnread = (row, field) => !!row.unreadPrice?.[field] && !parseFloat(row[field]);
+  const unread = rows.flatMap(r => ['price', 'glassPrice'].filter(f => isUnread(r, f)).map(f => ({ row: r, field: f })));
+
   const handleConfirm = () => {
     // Strip internal _id and lowConfidence before passing up
-    const cleaned = rows.map(({ _id, lowConfidence, ...rest }) => rest);
+    const cleaned = rows.map(({ _id, lowConfidence, unreadPrice, ...rest }) => rest);
     onConfirm(cleaned);
   };
 
@@ -175,6 +182,19 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
       {lowConfidenceCount > 0 && (
         <div className="confidence-summary">
           {lowConfidenceCount} wine{lowConfidenceCount > 1 ? 's have' : ' has'} fields flagged with low AI confidence (highlighted in amber). Please review these values.
+        </div>
+      )}
+
+      {unread.length > 0 && (
+        <div className="confidence-summary pour-summary" role="status">
+          <p>{unread.length === 1 ? "1 price couldn't be read" : `${unread.length} prices couldn't be read`}. Type the price below, or leave it blank.</p>
+          <ul>
+            {unread.map(({ row, field }) => (
+              <li key={`${row._id}-${field}`}>
+                <span>{[row.producer, row.varietal].filter(Boolean).join(' ')}, {field === 'price' ? 'bottle' : 'glass'}: “{row.unreadPrice[field]}”</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -239,10 +259,10 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
                     {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </td>
-                <td className={`col-price ${isPour(row) ? 'low-confidence' : ''}`}>
+                <td className={`col-price ${isPour(row) || isUnread(row, 'price') ? 'low-confidence' : ''}`}>
                   <input type="number" value={row.price || ''} onChange={e => updateRow(row._id, 'price', e.target.value)} min="0" step="0.5" />
                 </td>
-                <td className="col-glass-price">
+                <td className={`col-glass-price ${isUnread(row, 'glassPrice') ? 'low-confidence' : ''}`}>
                   <input type="number" value={row.glassPrice || ''} onChange={e => updateRow(row._id, 'glassPrice', e.target.value || null)} min="0" step="0.5" placeholder="—" />
                 </td>
                 <td className={`col-acidity ${isLowConfidence(row, 'acidity') ? 'low-confidence' : ''}`}>
@@ -308,11 +328,11 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
                   {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
-              <div className={`mobile-field ${isPour(row) ? 'low-confidence' : ''}`}>
+              <div className={`mobile-field ${isPour(row) || isUnread(row, 'price') ? 'low-confidence' : ''}`}>
                 <label>Bottle ($)</label>
                 <input type="number" value={row.price || ''} onChange={e => updateRow(row._id, 'price', e.target.value)} min="0" step="0.5" placeholder="0" />
               </div>
-              <div className="mobile-field">
+              <div className={`mobile-field ${isUnread(row, 'glassPrice') ? 'low-confidence' : ''}`}>
                 <label>Glass ($)</label>
                 <input type="number" value={row.glassPrice || ''} onChange={e => updateRow(row._id, 'glassPrice', e.target.value || null)} min="0" step="0.5" placeholder="—" />
               </div>
