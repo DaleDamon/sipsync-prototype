@@ -120,8 +120,6 @@ if (require.main === module) {
     console.log(`SipSync backend running on port ${PORT}`);
     require('./utils/tableCleanup').startTableCleanup();
     require('./utils/wineCache').warmWineCache(require('./firebase').db);
-    require('./scripts/drySherryType').fixDrySherryType()
-      .catch((error) => console.error('[CORRECTION] Dry sherries:', error.message));
   });
 }
 
