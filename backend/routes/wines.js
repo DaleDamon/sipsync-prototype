@@ -209,7 +209,7 @@ router.get('/search', async (req, res) => {
   try {
     const q = readQuery(req.query);
     const { keyword } = q;
-    if (q.tokens.length === 0 && !hasFilters(q)) {
+    if (q.tokens.length === 0 && !hasFilters(q) && !q.btgOnly) {
       return res.status(400).json({
         error: 'Enter at least 2 characters, or choose a filter'
       });
@@ -258,6 +258,7 @@ router.get('/search', async (req, res) => {
     if (!(parseInt(req.query.offset, 10) > 0)) db.collection('searchLogs').add({
       term: keyword,
       ...(hasFilters(q) && { filters: q.filters }),
+      ...(q.btgOnly && { btgOnly: true }),
       resultCount: totalMatched,
       createdAt: new Date(),
     }).catch(() => {});

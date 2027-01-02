@@ -71,7 +71,9 @@ function calculateMatchScoreDetailed(userPreferences, wine) {
   if (userPreferences.priceRange) {
     const { min, max } = userPreferences.priceRange;
     const priceToCheck = userPreferences.btgOnly && wine.glassPrice ? wine.glassPrice : wine.price;
-    add('price', priceToCheck >= min && priceToCheck <= max ? 1 : 0.5,
+    // A blank bound means no limit.
+    const fits = (!Number.isFinite(min) || priceToCheck >= min) && (!Number.isFinite(max) || priceToCheck <= max);
+    add('price', fits ? 1 : 0.5,
       userPreferences.priceRange, priceToCheck);
   }
 

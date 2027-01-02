@@ -381,7 +381,7 @@ router.post('/quiz/submit', userAuth, async (req, res) => {
       sweetness: winningProfile.characteristics.sweetness,
       flavorNotes: winningProfile.characteristics.flavorNotes,
       dimensions: winningProfile.dimensions,
-      priceRange: { min: 0, max: 1000 }
+      priceRange: { min: 0, max: null }
     };
 
     try {
@@ -448,7 +448,7 @@ router.post('/quiz/score', quizScoreLimiter, async (req, res) => {
       sweetness: winningProfile.characteristics.sweetness,
       flavorNotes: winningProfile.characteristics.flavorNotes,
       dimensions: winningProfile.dimensions,
-      priceRange: { min: 0, max: 1000 }
+      priceRange: { min: 0, max: null }
     };
 
     res.json({

@@ -99,7 +99,7 @@ function sanitizePreferences(p) {
     const max = Number(p.priceRange.max);
     out.priceRange = {
       min: Number.isFinite(min) && min >= 0 ? min : 0,
-      max: Number.isFinite(max) && max > 0 ? max : 1000,
+      max: Number.isFinite(max) && max > 0 ? max : null, // no limit
     };
   }
   return Object.keys(out).length > 0 ? out : null;

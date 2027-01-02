@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { db } = require('../firebase');
+const { isAlcoholFree } = require('../utils/alcoholFree');
 const { getWineDisplayName, calculateMatchScore, calculateMatchScoreDetailed, effectivePrice } = require('../utils/wineScoring');
 const { getWineCache } = require('../utils/wineCache');
 const { wineTypeOf } = require('../utils/wineTypes');
@@ -102,8 +103,10 @@ router.post('/find', async (req, res) => {
     const byPrice = (a, b) =>
       (menuPrice(userPreferences, a) - menuPrice(userPreferences, b)) ||
       getWineDisplayName(a).localeCompare(getWineDisplayName(b));
+    // At the same score, wines without alcohol follow the ones with it.
     const byMatch = (a, b) =>
-      (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100)) || byPrice(a, b);
+      (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100))
+      || (isAlcoholFree(a) - isAlcoholFree(b)) || byPrice(a, b);
 
     // With tastes: every wine that matches 60% or more, then the rest of the
     // list. Without any ("browse"): the whole list, lowest price first.
