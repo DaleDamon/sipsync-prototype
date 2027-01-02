@@ -1479,11 +1479,21 @@ router.get('/feedback', adminAuth, async (req, res) => {
       .limit(100)
       .get();
 
-    const items = snap.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      timestamp: doc.data().timestamp?.toDate?.()?.toISOString() || null,
-    }));
+    // The name, not the account ID: that is the person's phone number.
+    const ids = [...new Set(snap.docs.map((doc) => doc.data().userId).filter(Boolean))];
+    const people = ids.length ? await db.getAll(...ids.map((id) => db.collection('users').doc(id))) : [];
+    const names = Object.fromEntries(people.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data().name || '']));
+    const items = snap.docs.map((doc) => {
+      const { userId, text, rating, currentScreen, timestamp } = doc.data();
+      return {
+        id: doc.id,
+        name: names[userId] || '',
+        text: text || '',
+        rating: rating || null,
+        currentScreen: currentScreen || null,
+        timestamp: timestamp?.toDate?.()?.toISOString() || null,
+      };
+    });
 
     res.json({ feedback: items, count: items.length });
   } catch (err) {

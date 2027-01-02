@@ -97,3 +97,25 @@ test('phone numbers never reach the logs', async () => {
   // Ordinary numbers are left alone.
   for (const text of ['1798121582590', '2026-12-24T14:58:17.432Z', 'took 3125 ms', '41.8866743, -87.648961', 'price 2047']) assert.equal(hidePhones(text), text);
 });
+
+test('a phone still signed in to a deleted account cannot bring it back', async () => {
+  const save = { userId: ANA, restaurantId: 'r1', wineId: 'w1' };
+  assert.equal((await call(ANA, 'POST', 'pairings/save-pairing', save)).status, 200);
+  assert.equal((await call(ANA, 'DELETE', 'auth/account')).status, 200);
+  for (const [method, path, body] of [
+    ['POST', 'pairings/save-pairing', save],
+    ['POST', 'analytics/event', { userId: ANA, eventType: 'wine_saved' }],
+    ['POST', 'auth/quiz/submit', { userId: ANA, answers: [] }],
+    ['GET', 'auth/user/me'],
+  ]) assert.equal((await call(ANA, method, path, body)).status, 401, path);
+  assert.deepEqual([...store.keys()].filter((k) => k.includes(ANA)), []);
+});
+
+test('a sign-in from before the account was made is refused', async () => {
+  const NEW = '3125550077';
+  store.set(`users/${NEW}`, { name: 'New owner', createdAt: new Date(Date.now() + 10 * 60 * 1000) });
+  assert.equal((await call(NEW, 'GET', 'auth/user/me')).status, 401);
+  const FRESH = '3125550078';
+  store.set(`users/${FRESH}`, { name: 'Fresh', createdAt: new Date() });
+  assert.equal((await call(FRESH, 'GET', 'auth/user/me')).status, 200);
+});

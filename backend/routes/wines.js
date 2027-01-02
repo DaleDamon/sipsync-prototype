@@ -344,6 +344,21 @@ router.get('/facets', async (req, res) => {
   }
 });
 
+// The mark guests see on a wine counts its open reports, so it goes down as
+// they are resolved. A wine that has left the list has nothing to mark.
+async function countOpenReports(restaurantId, wineId) {
+  const wineRef = db.collection('restaurants').doc(restaurantId).collection('wines').doc(wineId);
+  const [wine, reports] = await Promise.all([
+    wineRef.get(),
+    db.collection('wine_flags').where('wineId', '==', wineId).get(),
+  ]);
+  if (!wine.exists) return;
+  const flagCount = reports.docs.filter((doc) => !doc.data().resolved).length;
+  if ((wine.data().flagCount || 0) === flagCount) return;
+  await wineRef.update({ flagCount });
+  await markChanged(db, restaurantId);
+}
+
 // POST /api/wines/flag
 // User flags a wine as having an issue
 router.post('/flag', userAuth, async (req, res) => {
@@ -360,13 +375,14 @@ router.post('/flag', userAuth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid flagType' });
     }
 
-    // Prevent duplicate flags from the same user on the same wine
+    // One open report per person and wine. Once it's resolved they can
+    // report the wine again.
     const existing = await db.collection('wine_flags')
       .where('userId', '==', userId)
       .where('wineId', '==', wineId)
       .get();
 
-    if (!existing.empty) {
+    if (existing.docs.some((doc) => !doc.data().resolved)) {
       return res.status(409).json({ error: 'You have already reported this wine' });
     }
 
@@ -382,10 +398,7 @@ router.post('/flag', userAuth, async (req, res) => {
       resolved: false,
     });
 
-    // Increment flagCount on the wine document
-    const wineRef = db.collection('restaurants').doc(restaurantId).collection('wines').doc(wineId);
-    await wineRef.update({ flagCount: admin.firestore.FieldValue.increment(1) });
-    await markChanged(db, restaurantId);
+    await countOpenReports(restaurantId, wineId);
 
     res.json({ success: true });
   } catch (error) {
@@ -424,11 +437,12 @@ router.get('/flags', adminAuth, async (req, res) => {
 // Admin: mark a flag as resolved
 router.post('/flags/:flagId/resolve', adminAuth, async (req, res) => {
   try {
-    const { flagId } = req.params;
-    await db.collection('wine_flags').doc(flagId).update({
-      resolved: true,
-      resolvedAt: new Date(),
-    });
+    const flagRef = db.collection('wine_flags').doc(req.params.flagId);
+    const flag = await flagRef.get();
+    if (!flag.exists) return res.status(404).json({ error: 'Report not found' });
+    await flagRef.update({ resolved: true, resolvedAt: new Date() });
+    const { restaurantId, wineId } = flag.data();
+    if (restaurantId && wineId) await countOpenReports(restaurantId, wineId);
     res.json({ success: true });
   } catch (error) {
     console.error('Error resolving flag:', error);

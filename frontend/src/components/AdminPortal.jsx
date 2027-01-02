@@ -13,6 +13,11 @@ import { wineIdentityKey } from '../utils/wineIdentity';
 import { winesNotInList } from '../utils/wineMatching';
 import { createParseSnapshot, downloadParseSnapshot } from '../utils/parseExport';
 
+// The screen someone was on when they sent feedback, in the app's own words.
+const FEEDBACK_SCREENS = {
+  discovery: 'Find Wines', map: 'Map', profile: 'Profile', about: 'About', privacy: 'Privacy', terms: 'Terms', admin: 'Admin',
+};
+
 function AdminPortal() {
   const [adminUser, setAdminUser] = useState(null);
   const [currentView, setCurrentView] = useState('dashboard');
@@ -37,6 +42,8 @@ function AdminPortal() {
   const [showEditRestaurantForm, setShowEditRestaurantForm] = useState(false);
   const [flags, setFlags] = useState([]);
   const [flagsLoading, setFlagsLoading] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [feedbackFailed, setFeedbackFailed] = useState(false);
   const [portfolio, setPortfolio] = useState(null);
   const [portfolioLoading, setPortfolioLoading] = useState(false);
 
@@ -497,6 +504,20 @@ function AdminPortal() {
     }
   };
 
+  const fetchFeedback = async () => {
+    setFeedbackFailed(false);
+    try {
+      const response = await fetch(`${API_URL}/analytics/feedback`, {
+        headers: { 'Authorization': `Bearer ${adminUser.token}` }
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setFeedback((await response.json()).feedback || []);
+    } catch (err) {
+      console.error('Error fetching feedback:', err);
+      setFeedbackFailed(true);
+    }
+  };
+
   // H4: portfolio freshness / data-quality view (superadmin endpoint)
   const fetchPortfolio = async () => {
     setPortfolioLoading(true);
@@ -837,7 +858,7 @@ function AdminPortal() {
         </div>
       )}
 
-      {(currentView === 'dashboard' || currentView === 'analytics' || currentView === 'flags' || currentView === 'portfolio') && selectedRestaurant && (
+      {(currentView === 'dashboard' || currentView === 'analytics' || currentView === 'flags' || currentView === 'feedback' || currentView === 'portfolio') && selectedRestaurant && (
         <div className="admin-nav">
           <button
             className={`admin-nav-btn ${currentView === 'dashboard' ? 'active' : ''}`}
@@ -856,6 +877,12 @@ function AdminPortal() {
             onClick={() => { setCurrentView('flags'); fetchFlags(); }}
           >
             Flags {flags.length > 0 && <span className="flag-nav-badge">{flags.length}</span>}
+          </button>
+          <button
+            className={`admin-nav-btn ${currentView === 'feedback' ? 'active' : ''}`}
+            onClick={() => { setCurrentView('feedback'); fetchFeedback(); }}
+          >
+            Feedback
           </button>
           {adminUser.role === 'superadmin' && (
             <button
@@ -918,6 +945,34 @@ function AdminPortal() {
                 ))}
               </tbody>
             </table>
+          )}
+        </div>
+      )}
+
+      {currentView === 'feedback' && (
+        <div className="flags-view">
+          <h3>Feedback</h3>
+          {feedbackFailed ? (
+            <div className="admin-error-msg">Couldn't load feedback. Tap Feedback to try again.</div>
+          ) : !feedback ? (
+            <p style={{ color: '#666', padding: 20 }}>Loading feedback...</p>
+          ) : feedback.length === 0 ? (
+            <div className="history-empty">No feedback yet.</div>
+          ) : (
+            <ul className="feedback-list">
+              {feedback.map(item => (
+                <li key={item.id}>
+                  <p>{item.text || `${item.rating} of 5`}</p>
+                  <span>
+                    {[
+                      item.name || 'Deleted account',
+                      FEEDBACK_SCREENS[item.currentScreen] || item.currentScreen,
+                      item.timestamp && new Date(item.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+                    ].filter(Boolean).join(' · ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

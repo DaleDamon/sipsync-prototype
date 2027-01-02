@@ -22,6 +22,9 @@ const signedInAs = (req) => {
   try { return readUserToken((req.headers.authorization || '').replace(/^Bearer /, '')).userId || null; } catch { return null; }
 };
 
+// How many wines one "Show more" request returns.
+const PAGE = 48;
+
 // Someone's saved wines that carry a rating. Every slider move searches
 // again, so they're kept for a few minutes and dropped when a rating changes.
 const RATED_FOR = 5 * 60 * 1000;
@@ -74,45 +77,59 @@ router.post('/find', async (req, res) => {
       };
     });
 
-    // Filter and sort by match score
-    let matchedWines = scoredWines
-      .filter((wine) => {
-        // BTG-only hard filter
-        if (userPreferences.btgOnly && !wine.glassPrice) return false;
-        // Budget hard filter (Dale's rule, 2026-12-18): a wine outside the
-        // price range is never shown, the same as a wrong wine type. A
-        // blank bound (null/NaN from an emptied input) means no limit.
-        // Checks the same price the scorer checks, so a glass-only wine
-        // (bottle price 0) still passes a bottle budget, as before.
-        if (userPreferences.priceRange) {
-          const { min, max } = userPreferences.priceRange;
-          const p = userPreferences.btgOnly && wine.glassPrice ? wine.glassPrice : (wine.price || 0);
-          if (Number.isFinite(min) && p < min) return false;
-          if (Number.isFinite(max) && p > max) return false;
-        }
-        // If wine type is specified, filter to only that type
-        if (userPreferences.wineType && userPreferences.wineType !== 'any') {
-          return wineTypeOf(wine.type) === wineTypeOf(userPreferences.wineType);
-        }
-        return true; // If no type specified, include all wines
-      })
-      .filter((wine) => wine.baseScore >= 0.6) // Only show wines with 60%+ match
-      // Best match % first, as shown on the card (82.7 and 83.3 are both
-      // "83%"); ties go to the lowest effective price (Dale's rule,
-      // 2026-12-02), then name, so ordering is fully deterministic.
-      .sort((a, b) =>
-        (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100)) ||
-        (menuPrice(userPreferences, a) - menuPrice(userPreferences, b)) ||
-        getWineDisplayName(a).localeCompare(getWineDisplayName(b))
-      )
+    // The wine type and by-the-glass choices.
+    const rightKind = scoredWines.filter((wine) => {
+      if (userPreferences.btgOnly && !wine.glassPrice) return false;
+      if (userPreferences.wineType && userPreferences.wineType !== 'any') {
+        return wineTypeOf(wine.type) === wineTypeOf(userPreferences.wineType);
+      }
+      return true;
+    });
+    // Budget hard filter (Dale's rule, 2026-12-18): a wine outside the
+    // price range is never shown, the same as a wrong wine type. A
+    // blank bound (null/NaN from an emptied input) means no limit.
+    // Checks the same price the scorer checks, so a glass-only wine
+    // (bottle price 0) still passes a bottle budget, as before.
+    const inBudget = rightKind.filter((wine) => {
+      const { min, max } = userPreferences.priceRange || {};
+      const p = userPreferences.btgOnly && wine.glassPrice ? wine.glassPrice : (wine.price || 0);
+      return !(Number.isFinite(min) && p < min) && !(Number.isFinite(max) && p > max);
+    });
+
+    // Best match % first, as shown on the card (82.7 and 83.3 are both
+    // "83%"); ties go to the lowest effective price (Dale's rule,
+    // 2026-12-02), then name, so ordering is fully deterministic.
+    const byPrice = (a, b) =>
+      (menuPrice(userPreferences, a) - menuPrice(userPreferences, b)) ||
+      getWineDisplayName(a).localeCompare(getWineDisplayName(b));
+    const byMatch = (a, b) =>
+      (Math.round(b.matchScore * 100) - Math.round(a.matchScore * 100)) || byPrice(a, b);
+
+    // With tastes: every wine that matches 60% or more, then the rest of the
+    // list. Without any ("browse"): the whole list, lowest price first.
+    const browse = req.body.browse === true;
+    const isMatch = (wine) => browse || wine.baseScore >= 0.6;
+    const matching = inBudget.filter(isMatch).sort(browse ? byPrice : byMatch);
+    const ranked = [...matching, ...inBudget.filter((wine) => !isMatch(wine)).sort(byMatch)]
       .map(({ baseScore, ...wine }) => wine);
+    const plain = ({ scoreBreakdown, ...wine }) => wine;
+    const counts = {
+      matchCount: matching.length,
+      listCount: ranked.length,
+      outsideBudget: rightKind.length - inBudget.length,
+    };
+
+    // "Show more" asks for the next stretch of the same ranking.
+    const from = req.body.offset;
+    if (Number.isInteger(from) && from >= 0) {
+      return res.json({ restaurantId, wines: ranked.slice(from, from + PAGE).map(plain), ...counts });
+    }
 
     // The next matches after the top 8, for the Server Card's "If it's out"
     // backup (a match within $10 of the chosen wine). Up to 40, without the
     // score breakdown, so the response stays small.
-    const moreMatches = matchedWines.slice(8, 48)
-      .map(({ scoreBreakdown, ...wine }) => wine);
-    matchedWines = matchedWines.slice(0, 8); // Return top 8 matches
+    const moreMatches = ranked.slice(8, Math.min(48, matching.length)).map(plain);
+    const matchedWines = ranked.slice(0, Math.min(8, matching.length));
     console.log(`[PAIRINGS] restaurant=${restaurantId} matched=${matchedWines.length}`);
 
     res.json({
@@ -124,6 +141,7 @@ router.post('/find', async (req, res) => {
       // that fit the other choices.
       typeOnList: wines.some((w) => wineTypeOf(w.type) === wineTypeOf(userPreferences.wineType)),
       moreMatches,
+      ...counts,
       ratingsUsed: learned ? rated.length : 0,
     });
   } catch (error) {

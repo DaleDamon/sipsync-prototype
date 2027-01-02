@@ -217,3 +217,20 @@ test('stepping out of a table offers the way back at once', async () => {
   fireEvent.click(await screen.findByText('Rejoin'));
   expect(await screen.findByText(/Leave table|Leave the table/i)).toBeTruthy();
 });
+
+test('a list not checked for a month says so where people order', async () => {
+  const base = global.fetch;
+  const synced = (days) => {
+    global.fetch = vi.fn(async (url, o) => (url.endsWith('/last-updated')
+      ? { ok: true, status: 200, json: async () => ({ lastUpdated: new Date(Date.now() - days * 86400000).toISOString() }) } : base(url, o)));
+  };
+  synced(31);
+  const { unmount } = open();
+  expect(await screen.findByText(/Menu last synced/)).toBeTruthy();
+  expect(screen.getByText(/Not synced recently/)).toBeTruthy();
+  unmount();
+  synced(29);
+  open();
+  expect(await screen.findByText(/Menu last synced/)).toBeTruthy();
+  expect(screen.queryByText(/Not synced recently/)).toBeNull();
+});

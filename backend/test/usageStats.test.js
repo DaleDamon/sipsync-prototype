@@ -135,3 +135,17 @@ test('the same crash is one record with a count and no phone number', async (t) 
   assert.equal(crashes[0].count, 2); assert.equal(crashes[0].sawErrorPage, true); assert.equal(crashes[0].screen, 'find');
   assert.equal(crashes[0].message, 'x is undefined for [phone]');
 });
+
+test("a guest's tap on the heart is not a save until it is kept", () => {
+  const ev = (eventType, at, more) => ({ eventType, at, ...more });
+  const guest = (id, more) => [ev('visit', 1, { visitorId: id, source: 'ig' }), ev('guest_wine_saved', 2, { visitorId: id }), ...(more || [])];
+  const [row] = sourceTable({
+    guestEvents: [...guest('left'), ...guest('kept')],
+    userEvents: [ev('wine_saved', 3, { userId: 'u' })],
+    links: { kept: { userId: 'u', newAccount: true } },
+  });
+  assert.deepEqual([row.visitors, row.saved, row.signedUp], [2, 1, 1]);
+  const quiz = [ev('quiz_started', 1), ev('quiz_completed', 2), ev('restaurant_view', 3), ev('guest_wine_saved', 4)];
+  assert.equal(activationFor(quiz).saved, null);
+  assert.equal(activationFor([...quiz, ev('wine_saved', 5)]).saved, 5);
+});

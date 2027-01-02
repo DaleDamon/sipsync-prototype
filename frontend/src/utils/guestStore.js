@@ -2,6 +2,7 @@
 // and moves into the account the moment they link a phone number.
 // Nothing here is ever sent to the server while the visitor is a guest.
 import { API_URL } from '../config';
+import { logUserEvent } from '../hooks/useEventTracker';
 
 const SAVES_KEY = 'sipsync_guest_saves';
 const QUIZ_KEY = 'sipsync_guest_quiz';
@@ -70,8 +71,12 @@ export const migrateGuestData = async ({ userId, token }) => {
         headers,
         body: JSON.stringify({ ...payload, userId }),
       });
-      if (res.ok) result.savesMoved += 1;
-      else remaining.push(save);
+      if (res.ok) {
+        result.savesMoved += 1;
+        // Now it is a save, so now it counts as one.
+        const { alreadySaved } = await res.json().catch(() => ({}));
+        if (!alreadySaved) logUserEvent(userId, 'wine_saved', { wineId: payload.wineId, restaurantId: payload.restaurantId, wineName: payload.wineName }, headers);
+      } else remaining.push(save);
     } catch (e) {
       remaining.push(save);
     }

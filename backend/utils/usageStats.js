@@ -8,7 +8,9 @@ function activationFor(events) {
   const after = (types, since) => events
     .filter((e) => types.includes(e.eventType) && e.at >= since)
     .reduce((first, e) => (first === null || e.at < first ? e.at : first), null);
-  const SAVED = ['wine_saved', 'guest_wine_saved'];
+  // Only a save that was kept. A guest's tap on the heart (guest_wine_saved)
+  // isn't one until they sign in, and then wine_saved is recorded.
+  const SAVED = ['wine_saved'];
   const started = after(['quiz_started'], 0);
   const completed = started === null ? null : after(['quiz_completed'], started);
   const viewed = completed === null ? null : after(['restaurant_view'], completed);
@@ -42,7 +44,7 @@ function sourceTable({ guestEvents, userEvents, links }) {
     row.visits += visits.length;
     if (did('pairing_result_viewed')) row.sawMatches++;
     if (did('wine_search')) row.searched++;
-    if (did('wine_saved', 'guest_wine_saved')) row.saved++;
+    if (did('wine_saved')) row.saved++;
     if (link && link.newAccount) row.signedUp++;
   }
   return Object.values(rows).sort((a, b) => b.visitors - a.visitors || a.source.localeCompare(b.source));

@@ -127,6 +127,13 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
   // Matches after the top 8, used only for the Server Card's backup pick.
   const [moreMatches, setMoreMatches] = useState([]);
   const [moreShown, setMoreShown] = useState(0); // how many of those are on screen
+  // How long the list is: { matchCount, listCount, outsideBudget }. Wines under
+  // 60% follow the matches, and show once the visitor asks for them.
+  const [counts, setCounts] = useState({});
+  const [restOpen, setRestOpen] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState('');
+  const findRequestId = useRef(0);
   // Wines saved this session, so the heart stays filled.
   const [savedWineIds, setSavedWineIds] = useState(new Set());
   // After the Server Card closes, its result card asks "Did you get it?"
@@ -955,6 +962,11 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     }
   };
 
+  // Without a taste the wines carry no score.
+  const scored = useCallback((wines) => (hasTaste
+    ? wines || []
+    : (wines || []).map(({ matchScore, scoreBreakdown, ratingNote, ...wine }) => wine)), [hasTaste]);
+
   const handleFindMatches = useCallback(async () => {
     if (!selectedRestaurant) {
       setError('Please select a restaurant');
@@ -964,6 +976,9 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     setLoading(true);
     setError('');
     setEmptyNote(null);
+    setMoreError('');
+    setLoadingMore(false);
+    findRequestId.current += 1; // a "Show more" still on its way is out of date
 
     console.log('[PAIRING] Searching with preferences:', preferences);
     try {
@@ -981,6 +996,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         body: JSON.stringify({
           restaurantId: selectedRestaurant,
           userPreferences: preferences,
+          browse: !hasTaste,
         }),
       });
 
@@ -998,12 +1014,12 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
             console.log(`     Score: ${exactScore} → ${roundedPercent}% (body: ${wine.bodyWeight})`);
           });
         }
-        const scored = (wines) => (hasTaste
-          ? wines || []
-          : (wines || []).map(({ matchScore, scoreBreakdown, ratingNote, ...wine }) => wine));
         setMatches(scored(data.matches));
         setMoreMatches(scored(data.moreMatches));
         setMoreShown(0);
+        setRestOpen(false);
+        const { matchCount, listCount, outsideBudget } = data;
+        setCounts({ matchCount, listCount, outsideBudget });
         setRatingsUsed(hasTaste ? data.ratingsUsed || 0 : 0);
         if (data.matches.length === 0) {
           const type = preferences.wineType;
@@ -1021,7 +1037,51 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     } finally {
       setLoading(false);
     }
-  }, [selectedRestaurant, preferences, hasTaste, trackEvent, user?.userId]);
+  }, [selectedRestaurant, preferences, hasTaste, scored, trackEvent, user?.userId]);
+
+  // The list as far as it is loaded, and as much of it as is on screen.
+  const loadedWines = useMemo(() => [...matches, ...moreMatches], [matches, moreMatches]);
+  const matchCount = counts.matchCount ?? loadedWines.length;
+  const listCount = Math.max(counts.listCount ?? 0, matchCount);
+  const reach = restOpen ? listCount : matchCount;
+  const shownWines = loadedWines.slice(0, Math.min(matches.length + moreShown, reach));
+  const restCount = listCount - matchCount;
+
+  // "Show more" puts the next stretch on screen, fetching it when needed.
+  const MORE_STEP = 24;
+  const showMore = async (toRest = false) => {
+    const want = shownWines.length - matches.length + MORE_STEP;
+    const goal = Math.min(matches.length + want, toRest ? listCount : reach);
+    setMoreError('');
+    if (loadedWines.length < goal) {
+      const requestId = findRequestId.current;
+      setLoadingMore(true);
+      try {
+        const response = await fetch(`${API_URL}/pairings/find`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(user?.userId ? { 'Authorization': `Bearer ${localStorage.getItem('sipsyncToken')}` } : {}),
+          },
+          body: JSON.stringify({
+            restaurantId: selectedRestaurant, userPreferences: preferences, browse: !hasTaste, offset: loadedWines.length,
+          }),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (requestId !== findRequestId.current) return; // the choices changed meanwhile
+        const have = new Set(loadedWines.map((w) => w.wineId));
+        setMoreMatches((prev) => [...prev, ...scored(data.wines).filter((w) => !have.has(w.wineId))]);
+      } catch (err) {
+        if (requestId === findRequestId.current) setMoreError("Couldn't load more wines. Check your connection and try again.");
+        return;
+      } finally {
+        if (requestId === findRequestId.current) setLoadingMore(false);
+      }
+    }
+    if (toRest) setRestOpen(true);
+    setMoreShown(want);
+  };
 
   // The first save explains where wines go; after that a short note is enough.
   const saveNoteTimer = useRef(null);
@@ -1131,6 +1191,8 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
           });
         }
         confirmSave({ wineName: getWineDisplayName(wine), alreadySaved: !!data.alreadySaved });
+      } else if (response.status === 401) {
+        handleSessionExpired(response); // this sign-in, or its account, is gone
       } else {
         setError("Couldn't save that wine. Please try again.");
       }
@@ -1248,7 +1310,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
     // Soft gate: "Yes, I got it" is the strongest moment to offer keeping
     // the wine: a guest's yes goes to sign-in, with the wine.
     if (helpful && (!user || !user.userId)) {
-      const wine = [...matches, ...moreMatches].find(w => w.wineId === servedWine.wineId);
+      const wine = loadedWines.find(w => w.wineId === servedWine.wineId);
       if (wine) savePairing(wine);
     }
     setServedWine(null);
@@ -1761,7 +1823,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
         {selectedRestaurant && lastUpdated && (
           <div className="wine-list-updated">
             <span className="updated-icon">📅</span>
-            <span>Menu last synced: {formatDate(lastUpdated)}</span>
+            <span>
+              Menu last synced: {formatDate(lastUpdated)}
+              {isStaleList(lastUpdated) && <span className="stale-note"> · Not synced recently</span>}
+            </span>
           </div>
         )}
 
@@ -2185,11 +2250,14 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 </button>
               </div>
             )}
+            {!hasTaste && counts.listCount > 0 && (
+              <p className="taste-estimate-note">{listCount === 1 ? '1 wine' : `${listCount.toLocaleString()} wines, lowest price first`}.</p>
+            )}
             {loading && <p className="loading-indicator">Searching...</p>}
-            {matches.length > 0 ? (
+            {shownWines.length > 0 ? (
           <>
           <div className={`wine-list${loading ? ' results-loading' : ''}`}>
-            {[...matches, ...moreMatches.slice(0, moreShown)].map((wine) => {
+            {shownWines.map((wine) => {
               const restaurantName = restaurants.find(r => r.restaurantId === selectedRestaurant)?.name || '';
               return (
                 <WineMatchCard
@@ -2198,7 +2266,7 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                   preferences={tasteForCards}
                   saved={isSaved(wine.wineId)}
                   onSave={() => savePairing(wine)}
-                  onShowServer={() => openServerCard(wine, restaurantName, [...matches, ...moreMatches])}
+                  onShowServer={() => openServerCard(wine, restaurantName, loadedWines.slice(0, matchCount))}
                   onBinnysClick={() => trackEvent('binnys_click', { restaurantId: selectedRestaurant, wineName: getWineDisplayName(wine) })}
                   flagged={flaggedWineIds.has(wine.wineId)}
                   flagOpen={flaggingWineId === wine.wineId}
@@ -2215,10 +2283,10 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
               );
             })}
           </div>
-          {moreShown < moreMatches.length && (
+          {shownWines.length < reach && (
             <div className="search-show-more">
-              <button type="button" className="show-more-btn" onClick={() => setMoreShown(n => n + 8)}>
-                Show more {hasTaste ? 'matches' : 'wines'}
+              <button type="button" className="show-more-btn" onClick={() => showMore()} disabled={loadingMore}>
+                {loadingMore ? 'Loading…' : `Show more ${hasTaste && !restOpen ? 'matches' : 'wines'} — ${shownWines.length.toLocaleString()} of ${reach.toLocaleString()} shown`}
               </button>
             </div>
           )}
@@ -2230,6 +2298,22 @@ function PairingDiscovery({ user, preSelectedRestaurant, onRestaurantChange, onS
                 : error || loading ? null : 'Finding wines…'}
           </div>
         )}
+            {selectedRestaurant && !loading && !error && shownWines.length >= reach && (restCount > 0 || counts.outsideBudget > 0) && (
+              <div className="list-end">
+                {!restOpen && restCount > 0 && (
+                  <>
+                    {shownWines.length > 0 && <p>That's every match. The rest of the list is further from your taste.</p>}
+                    <button type="button" className="show-more-btn" onClick={() => showMore(true)} disabled={loadingMore}>
+                      {loadingMore ? 'Loading…' : `Show the other ${restCount === 1 ? 'wine' : `${restCount.toLocaleString()} wines`}`}
+                    </button>
+                  </>
+                )}
+                {counts.outsideBudget > 0 && (
+                  <p>{counts.outsideBudget.toLocaleString()}{listCount > 0 ? ' more' : ''} {counts.outsideBudget === 1 ? 'wine is' : 'wines are'} outside your price range.</p>
+                )}
+              </div>
+            )}
+            {moreError && <p className="list-end" role="alert">{moreError}</p>}
           </>
         ) : (
           <>

@@ -28,7 +28,7 @@ function colAt(path) {
   return {
     ...query(inCol),
     doc: (id = `auto${nextId++}`) => docAt(`${path}/${id}`),
-    add: async (d) => { store.set(`${path}/auto${nextId++}`, d); },
+    add: async (d) => { const ref = docAt(`${path}/auto${nextId++}`); await ref.set(d); return ref; },
   };
 }
 // Enough of doc.ref.parent.parent for the wine catalog.

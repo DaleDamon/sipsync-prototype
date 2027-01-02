@@ -165,20 +165,21 @@ export function linkVisitor(userId, token) {
   }).catch(err => console.warn('[analytics] failed to link visitor:', err));
 }
 
+export function logUserEvent(userId, eventType, extra = {}, headers = authHeaders()) {
+  fetch(`${API_URL}/analytics/event`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ userId, eventType, sessionId: getSessionId(), ...extra }),
+    // Batch B: failures are logged, not silently swallowed — a broken
+    // analytics pipeline should be visible in the console, not read as
+    // zero engagement.
+  }).catch(err => console.warn(`[analytics] failed to log ${eventType}:`, err));
+}
+
 export function useEventTracker(userId) {
   const trackEvent = useCallback((eventType, extra = {}) => {
-    if (!userId) {
-      trackGuestEvent(eventType, extra);
-      return;
-    }
-    fetch(`${API_URL}/analytics/event`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ userId, eventType, sessionId: getSessionId(), ...extra }),
-      // Batch B: failures are logged, not silently swallowed — a broken
-      // analytics pipeline should be visible in the console, not read as
-      // zero engagement.
-    }).catch(err => console.warn(`[analytics] failed to log ${eventType}:`, err));
+    if (userId) logUserEvent(userId, eventType, extra);
+    else trackGuestEvent(eventType, extra);
   }, [userId]);
 
   return { trackEvent };

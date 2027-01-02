@@ -12,6 +12,7 @@ test.after(() => server.close());
 
 const wine = (over) => ({ producer: 'P', varietal: 'V', price: 60, glassPrice: 12, acidity: 'medium', tannins: 'medium', bodyWeight: 'medium', sweetnessLevel: 'dry', flavorProfile: [], ...over });
 store.set('restaurants/r1', { name: 'Aba' });
+store.set('users/3125550009', { name: 'Dee' });
 store.set('restaurants/r1/wines/middle', wine({ type: 'white' }));
 store.set('restaurants/r1/wines/bold', wine({ type: 'red', acidity: 'high', tannins: 'high', bodyWeight: 'full' }));
 store.set('restaurants/r1/wines/fizz', wine({ type: 'sparkling' }));

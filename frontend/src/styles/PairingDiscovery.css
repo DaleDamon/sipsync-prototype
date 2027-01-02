@@ -1769,6 +1769,22 @@
   cursor: default;
 }
 
+/* What comes after the last match: the rest of the list, and wines outside the budget */
+.list-end {
+  text-align: center;
+  margin: 24px 0 8px;
+  color: var(--text-aa);
+  font-size: 14px;
+}
+
+.list-end p {
+  margin: 0 0 12px;
+}
+
+.list-end button + p {
+  margin: 16px 0 0;
+}
+
 /* Trust layer (Phase 1.3) */
 .prices-note {
   color: var(--text-subtle);

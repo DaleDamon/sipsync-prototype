@@ -91,6 +91,38 @@
   background: #fffbef;
 }
 
+/* Bottle prices that look like a pour */
+.pour-summary p {
+  margin: 0 0 8px;
+}
+
+.pour-summary ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pour-summary li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.pour-summary button {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #b07d00;
+  border-radius: 6px;
+  background: #fff;
+  color: #5f4e00;
+  cursor: pointer;
+}
+
 /* Table container */
 .review-table-container {
   overflow-x: auto;

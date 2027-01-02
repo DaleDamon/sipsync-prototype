@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import '../styles/WineReviewTable.css';
+import { looksLikePour } from '../utils/pourPrice';
 
 const APPROVED_FLAVORS = [
   'oak', 'cherry', 'citrus', 'berry', 'vanilla', 'spice', 'floral',
@@ -122,6 +123,17 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
     return rows.filter(r => Array.isArray(r.lowConfidence) && r.lowConfidence.length > 0).length;
   }, [rows]);
 
+  // Bottle prices that looked like a pour when the list was read, until the
+  // price is changed or moved.
+  const pourPrices = useMemo(() => new Map(
+    wines.map((w, i) => [i, w]).filter(([, w]) => looksLikePour(w, wines)).map(([i, w]) => [i, parseFloat(w.price)])
+  ), [wines]);
+  const isPour = (row) => pourPrices.has(row._id) && parseFloat(row.price) === pourPrices.get(row._id) && !parseFloat(row.glassPrice);
+  const pours = rows.filter(isPour);
+  const moveToGlass = (id) => {
+    setRows(prev => prev.map(r => r._id === id ? { ...r, glassPrice: parseFloat(r.price), price: 0 } : r));
+  };
+
   const handleConfirm = () => {
     // Strip internal _id and lowConfidence before passing up
     const cleaned = rows.map(({ _id, lowConfidence, ...rest }) => rest);
@@ -166,6 +178,20 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
         </div>
       )}
 
+      {pours.length > 0 && (
+        <div className="confidence-summary pour-summary">
+          <p>{pours.length === 1 ? '1 bottle price looks' : `${pours.length} bottle prices look`} like the price of a glass. Check the menu.</p>
+          <ul>
+            {pours.map(r => (
+              <li key={r._id}>
+                <span>{[r.producer, r.varietal].filter(Boolean).join(' ')}, ${parseFloat(r.price)} bottle</span>
+                <button type="button" onClick={() => moveToGlass(r._id)}>It's a glass</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Desktop table */}
       <div className="review-table-container">
         <table className="review-table">
@@ -177,7 +203,7 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
               <th className={`col-varietal ${sortCol === 'varietal' ? 'sort-active' : ''}`} onClick={() => handleSort('varietal')}>Varietal{renderSortArrow('varietal')}</th>
               <th className={`col-region ${sortCol === 'region' ? 'sort-active' : ''}`} onClick={() => handleSort('region')}>Region{renderSortArrow('region')}</th>
               <th className={`col-type ${sortCol === 'type' ? 'sort-active' : ''}`} onClick={() => handleSort('type')}>Type{renderSortArrow('type')}</th>
-              <th className={`col-price ${sortCol === 'price' ? 'sort-active' : ''}`} onClick={() => handleSort('price')}>Bottle $${renderSortArrow('price')}</th>
+              <th className={`col-price ${sortCol === 'price' ? 'sort-active' : ''}`} onClick={() => handleSort('price')}>Bottle ${renderSortArrow('price')}</th>
               <th className="col-glass-price">Glass $</th>
               <th className="col-acidity" onClick={() => handleSort('acidity')}>Acidity{renderSortArrow('acidity')}</th>
               <th className="col-tannins" onClick={() => handleSort('tannins')}>Tannins{renderSortArrow('tannins')}</th>
@@ -213,7 +239,7 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
                     {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </td>
-                <td className="col-price">
+                <td className={`col-price ${isPour(row) ? 'low-confidence' : ''}`}>
                   <input type="number" value={row.price || ''} onChange={e => updateRow(row._id, 'price', e.target.value)} min="0" step="0.5" />
                 </td>
                 <td className="col-glass-price">
@@ -282,7 +308,7 @@ function WineReviewTable({ wines, onConfirm, shown = null }) {
                   {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
-              <div className="mobile-field">
+              <div className={`mobile-field ${isPour(row) ? 'low-confidence' : ''}`}>
                 <label>Bottle ($)</label>
                 <input type="number" value={row.price || ''} onChange={e => updateRow(row._id, 'price', e.target.value)} min="0" step="0.5" placeholder="0" />
               </div>

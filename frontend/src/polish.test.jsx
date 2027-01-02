@@ -60,21 +60,42 @@ test('friends: the link shows, and reset, remove and block all ask first', async
   expect(await screen.findByText("We couldn't block Ben. Please try again.")).toBeTruthy();
 });
 
-test('more matches come eight at a time, and sliders have names', async () => {
+test('a long list opens up as far as its end, and sliders have names', async () => {
   const wine = (i) => ({ wineId: `w${i}`, producer: `Maker ${i}`, varietal: 'Merlot', type: 'red', price: 50, matchScore: 0.9, flavorProfile: [] });
-  global.fetch = vi.fn(async (url) => {
+  global.fetch = vi.fn(async (url, options) => {
     if (String(url).endsWith('/restaurants')) return reply({ restaurants: [{ restaurantId: 'r1', name: 'Aba', city: 'Chicago' }] });
-    if (String(url).endsWith('/pairings/find')) return reply({ matches: [...Array(8)].map((_, i) => wine(i)), moreMatches: [...Array(10)].map((_, i) => wine(i + 8)) });
+    if (String(url).endsWith('/pairings/find')) {
+      const { offset, browse } = JSON.parse(options.body);
+      const counts = { matchCount: browse ? 90 : 60, listCount: 90, outsideBudget: 2 };
+      const some = (from, to) => [...Array(Math.max(0, to - from))].map((_, i) => wine(from + i));
+      if (offset !== undefined) return reply({ wines: some(offset, Math.min(offset + 48, 90)), ...counts });
+      return reply({ matches: some(0, 8), moreMatches: some(8, 48), ...counts });
+    }
     return reply({});
   });
   render(<PairingDiscovery user={null} preSelectedRestaurant="r1" onStartQuiz={() => {}} />);
-  const more = await screen.findByRole('button', { name: /^Show more (matches|wines)$/ }, { timeout: 4000 });
-  expect(screen.getAllByRole('article')).toHaveLength(8);
-  fireEvent.click(more);
-  expect(screen.getAllByRole('article')).toHaveLength(16);
-  fireEvent.click(screen.getByRole('button', { name: /^Show more/ }));
-  expect(screen.getAllByRole('article')).toHaveLength(18);
-  expect(screen.queryByRole('button', { name: /^Show more/ })).toBeNull();
+  const tap = async (name, count) => {
+    fireEvent.click(await screen.findByRole('button', { name }, { timeout: 4000 }));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(count));
+  };
+  // No taste yet: the whole list, cheapest first.
+  await tap('Show more wines — 8 of 90 shown', 32);
+  expect(screen.getByText('90 wines, lowest price first.')).toBeTruthy();
+  await tap('Show more wines — 32 of 90 shown', 56);
+  await tap('Show more wines — 56 of 90 shown', 80);
+  await tap('Show more wines — 80 of 90 shown', 90);
+  expect(screen.getByText('2 more wines are outside your price range.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Show (more|the other)/ })).toBeNull();
+
+  // With a taste: the matches, and then the rest for those who want it.
+  fireEvent.change(screen.getByRole('slider', { name: 'Acidity' }), { target: { value: '3' } });
+  await tap('Show more matches — 8 of 60 shown', 32);
+  await tap('Show more matches — 32 of 60 shown', 56);
+  await tap('Show more matches — 56 of 60 shown', 60);
+  expect(screen.getByText(/That's every match/)).toBeTruthy();
+  await tap('Show the other 30 wines', 84);
+  await tap('Show more wines — 84 of 90 shown', 90);
+  expect(screen.queryByText(/That's every match/)).toBeNull();
   for (const name of ['Acidity', 'Tannins', 'Body Weight', 'Sweetness']) expect(screen.getByRole('slider', { name })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Learn about acidity' })).toBeTruthy();
 });

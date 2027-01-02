@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { db, auth } = require('../firebase');
-const { userAuth } = require('../middleware/userAuth');
+const { userAuth, forgetAccount } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { normalizePhone, toE164, accountIdsFor } = require('../utils/phone');
 const { sendCode, checkCode } = require('../utils/phoneVerify');
@@ -179,6 +179,7 @@ router.delete('/account', rateLimit({ windowMs: HOUR, max: 20 }), userAuth, asyn
       return res.status(409).json({ error: "This account manages SipSync, so it can't be deleted here." });
     }
     await deleteAccount(db, req.user.userId);
+    forgetAccount(req.user.userId);
     console.log('[ACCOUNT] An account was deleted at its owner\'s request');
     return res.json({ deleted: true });
   } catch (error) {

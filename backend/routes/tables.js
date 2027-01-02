@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
 const { db } = require('../firebase');
-const { userAuth } = require('../middleware/userAuth');
+const { userAuth, signedInUser } = require('../middleware/userAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 const { readUserToken } = require('../utils/userTokens');
 const { getWineCache } = require('../utils/wineCache');
@@ -466,14 +466,7 @@ router.post('/:code/join', joinLimiter, async (req, res) => {
     const { displayName, preferences, dealBreakers, source } = req.body || {};
     // Optional identity: if a valid user JWT came along, tie the
     // participant to the account (used for saving the pick later).
-    let userId = null;
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      try {
-        const decoded = readUserToken(authHeader.split(' ')[1]);
-        if (decoded && decoded.userId) userId = decoded.userId;
-      } catch (e) { /* anonymous participant */ }
-    }
+    const userId = await signedInUser(req);
 
     // Idempotent per account: a signed-in caller who already holds a
     // seat at this table resumes THAT participant — the secret rotates
